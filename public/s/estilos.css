@@ -233,4 +233,4 @@ textarea { min-height: 120px; resize: vertical; }
 .protegido input, .protegido textarea { -webkit-user-select: text; user-select: text; }
 .marca-agua { position: absolute; inset: 0; pointer-events: none; z-index: 5; background-repeat: repeat; opacity: .13; }
 .marca-video { position: absolute; z-index: 6; pointer-events: none; color: rgba(255, 255, 255, .55); font: 600 13px "Poppins"; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); transition: top 1.5s, left 1.5s; white-space: nowrap; }
-@media print { body * { display: none !important; } body::after { content: "Contenido protegido · Teacher Diego"; display: block; font: 20px sans-serif; padding: 40px; } }
+@media print { body:not(.manual-pagina) * { display: none !important; } body:not(.manual-pagina)::after { content: "Contenido protegido · Teacher Diego"; display: block; font: 20px sans-serif; padding: 40px; } }

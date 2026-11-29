@@ -28,15 +28,14 @@
     // Dominios viejos que redirigen (301) al principal, separados por coma.
     "REDIRIGIR": "teacherdiego.asesorsebas.com",
     // Pueden entrar al panel /admin (con el mismo código por correo). Agregar el correo de Diego.
-    "ADMIN_EMAILS": "srab17.6@gmail.com",
+    "ADMIN_EMAILS": "srab17.6@gmail.com,teacherdiegoramirez@gmail.com",
     "REMITENTE": "Teacher Diego <teacherdiego@asesorsebas.com>",
-    // WhatsApp para dudas (52 + 10 dígitos). Temporal: el de Sebas, hasta tener el de Diego.
-    "WHATSAPP": "526142355166",
-    // Precio mensual en pesos (vacío = "por confirmar" y no deja pagar).
-    "PRECIO_NORMAL": "",
-    "PRECIO_VIP": "",
-    // Días que sigue entrando después de que vence su mes si el cobro falló.
-    "GRACIA_DIAS": "3",
+    // WhatsApp de Diego (52 + 10 dígitos).
+    "WHATSAPP": "523337081210",
+    // Precios en pesos, pago único (vacío = no deja pagar en línea y manda a WhatsApp).
+    // PRECIO_NIVEL: cada nivel (para siempre + 1 mes de asesorías). PRECIO_ASESORIAS: renovar 1 mes de asesorías (por definir con Diego).
+    "PRECIO_NIVEL": "400",
+    "PRECIO_ASESORIAS": "",
     // Cuenta de Cloudflare de Sebas (videos en Cloudflare Stream).
     "CF_ACCOUNT_ID": "a09ffdd2bda672d4af69975e08ddaaca"
   },

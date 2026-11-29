@@ -4,7 +4,9 @@ import { esc } from "./comun.js";
 const enLinea = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 
 export function pintarHoja(titulo, bloques, datos = {}) {
-  let html = `<h1>${esc(titulo)}</h1>`;
+  // Si el texto empieza con "# Título", ese es el título (no se repite el del panel).
+  if (bloques[0]?.t === "h1") { titulo = bloques[0].texto; bloques = bloques.slice(1); }
+  let html = `<h1>${enLinea(titulo)}</h1>`;
   for (const b of bloques) {
     if (b.t === "h1") html += `<h2 style="font-size:1.6rem;color:var(--marino)">${enLinea(b.texto)}</h2>`;
     else if (b.t === "h2") html += `<h2>${enLinea(b.texto)}</h2>`;

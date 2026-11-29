@@ -37,7 +37,7 @@
 
   <form class="tarjeta" id="paso-registro" hidden>
     <h1>Crea tu cuenta</h1>
-    <p class="sub">Un minuto y listo. Después eliges tu membresía.</p>
+    <p class="sub">Un minuto y listo. Después eliges tu nivel.</p>
     <label for="r-nombre">Nombre</label>
     <input id="r-nombre" autocomplete="name" required>
     <label for="r-correo">Correo</label>
@@ -65,7 +65,7 @@ import { $, api, LOGO } from "/s/comun.js";
 
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Inglés fácil y rápido</small></span>`;
 const q = new URLSearchParams(location.search);
-if (q.get("plan")) sessionStorage.setItem("td_plan", q.get("plan"));
+if (q.get("nivel")) sessionStorage.setItem("td_nivel", q.get("nivel"));
 let correo = "";
 
 function ver(paso) {

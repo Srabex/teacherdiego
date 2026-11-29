@@ -58,7 +58,7 @@ test("Diego sube un video a Stream; aparece hasta que está listo y se ve con pe
   const c = await entrar("ana@demo.mx", { nombre: "Ana", whatsapp: "6141112233" });
   env.DB._db.prepare("UPDATE alumnos SET cortesia = 1 WHERE correo = 'ana@demo.mx'").run();
   let cat = await llamar("/api/catalogo", { cookie: c });
-  assert.equal(cat.j.modulos[0].videos.length, 0);
+  assert.equal(cat.j.niveles[0].temas[0].videos.length, 0);
 
   let e = await llamar("/api/admin/videos/1/estado", { metodo: "POST", cookie: admin });
   assert.equal(e.j.listo, false); assert.equal(e.j.avance, 40);
@@ -67,7 +67,7 @@ test("Diego sube un video a Stream; aparece hasta que está listo y se ve con pe
   e = await llamar("/api/admin/videos/1/estado", { metodo: "POST", cookie: admin });
   assert.equal(e.j.listo, true);
   cat = await llamar("/api/catalogo", { cookie: c });
-  assert.equal(cat.j.modulos[0].videos[0].minutos, 59);
+  assert.equal(cat.j.niveles[0].temas[0].videos[0].minutos, 59);
 
   const v = await llamar("/api/video/1", { cookie: c });
   assert.equal(v.status, 200, JSON.stringify(v.j));

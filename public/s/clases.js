@@ -1,142 +1,224 @@
-// Área del alumno: estado de su membresía, su manual (módulos, videos y lecciones) y su cuenta.
-import { $, api, esc, aviso, pesos, fechaCorta, ligaWA, marcaDeAgua, LOGO } from "./comun.js";
+// Área del alumno: sus niveles; en cada nivel comprado, sus asesorías en vivo y 3 pestañas (Clase, Actividades, Manual).
+// Rutas: #/n/<nivel>/<clase|actividades|manual> · #/video/<id> · #/actividad/<id>
+import { $, $$, api, esc, aviso, pesos, fechaCorta, ligaWA, marcaDeAgua, LOGO } from "./comun.js";
 import { pintarHoja, leerRespuestas, marcar } from "./hoja.js";
 
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Inglés fácil y rápido</small></span>`;
 let yo = null;
-let catalogo = null;
+let niveles = [];
 
-const ESTADOS = {
-  al_corriente: ["ok", "Al corriente"], gracia: ["gracia", "Pago pendiente"], cortesia: ["cortesia", "Cortesía"],
-  vencido: ["no", "Sin acceso"], sin_pago: ["no", "Sin membresía"], baja: ["no", "Baja"],
+export const DIAS = ["", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+const DIAS_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
+const PESTANAS = [["clase", "Clase"], ["actividades", "Actividades"], ["manual", "Manual"]];
+const PARA = {
+  basico: "Si empiezas de cero o se te olvidó todo.",
+  intermedio: "Si ya te defiendes pero te trabas al hablar.",
+  avanzado: "Para pulir tu inglés y comprobarlo.",
 };
+
+/** "8:00 a 9:00 pm" */
+export function horario(ini, fin) {
+  const h = (t) => { const [hh, mm] = t.split(":").map(Number); return { t: `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, "0")}`, pm: hh >= 12 }; };
+  const a = h(ini), b = h(fin);
+  return a.pm === b.pm ? `${a.t} a ${b.t} ${b.pm ? "pm" : "am"}` : `${a.t} ${a.pm ? "pm" : "am"} a ${b.t} ${b.pm ? "pm" : "am"}`;
+}
+const fechaDia = (f) => { const d = new Date(`${f}T12:00:00Z`); return `${DIAS_CORTOS[d.getUTCDay()]} ${fechaCorta(f)}`; };
+const colorNota = (p) => (p == null ? "" : p >= 80 ? "alto" : p >= 60 ? "medio" : "bajo");
 
 async function iniciar() {
   try { yo = await api("/api/yo"); }
   catch (e) { if (e.status === 401) { location.replace("/entrar"); return; } throw e; }
+  $("#hola").textContent = `Hi, ${yo.nombre}!`;
 
   const q = new URLSearchParams(location.search);
-  if (q.get("pago") === "listo") await confirmarPago();
+  if (q.get("pago") === "listo") await confirmarPago(q.get("payment_id"));
+  if (q.get("pago") === "fallo") { aviso("El pago no se completó. Puedes intentarlo de nuevo.", 6000); history.replaceState(null, "", "/clases"); }
 
-  $("#mi-plan").innerHTML = yo.acceso.ok ? `<span class="pill ${yo.plan}">${yo.plan === "vip" ? "VIP" : "Normal"}</span>` : "";
-  $("#hola").textContent = `Hi, ${yo.nombre}!`;
-  pintarEstado();
-  catalogo = await api("/api/catalogo");
-  pintarManual();
+  await cargar();
   $("#cargando").hidden = true;
+  // Viene de la landing con un nivel elegido: lo abrimos directo.
+  const quiere = q.get("comprar") || sessionStorage.getItem("td_nivel");
+  sessionStorage.removeItem("td_nivel");
+  if (quiere && niveles.some((n) => n.nivel === quiere) && !location.hash) location.hash = `#/n/${quiere}/clase`;
+  if (q.has("comprar")) history.replaceState(null, "", `/clases${location.hash}`);
   ruta();
 }
 
-/** Al volver de Mercado Pago: preguntamos a MP unas veces hasta que aparezca el cobro. */
-async function confirmarPago() {
-  aviso("Estamos confirmando tu pago…", 8000);
-  for (let i = 0; i < 5 && !yo.acceso.ok; i++) {
-    await api("/api/pago/revisar", { metodo: "POST" }).catch(() => {});
+async function cargar() { niveles = (await api("/api/catalogo")).niveles; }
+
+/** Al volver de Mercado Pago: preguntamos unas veces hasta que aparezca el pago. */
+async function confirmarPago(paymentId) {
+  aviso("Estamos confirmando tu pago…", 9000);
+  const antes = JSON.stringify(yo.niveles);
+  for (let i = 0; i < 5; i++) {
+    await api("/api/pago/revisar", { metodo: "POST", datos: { payment_id: paymentId } }).catch(() => {});
     yo = await api("/api/yo");
-    if (!yo.acceso.ok) await new Promise((r) => setTimeout(r, 2500));
+    if (JSON.stringify(yo.niveles) !== antes) break;
+    await new Promise((r) => setTimeout(r, 2500));
   }
   history.replaceState(null, "", "/clases");
-  aviso(yo.acceso.ok ? "¡Listo! Tu membresía está activa. Welcome!" : "Tu pago se está procesando. En unos minutos se activa tu acceso.", 6000);
+  aviso(JSON.stringify(yo.niveles) !== antes ? "¡Listo! Tu nivel ya está abierto. Welcome!" : "Tu pago se está procesando. En unos minutos se abre tu nivel.", 7000);
 }
 
-function pintarEstado() {
-  const e = $("#estado");
-  const a = yo.acceso;
-  if (a.estado === "gracia") {
-    e.innerHTML = `<div class="banda gracia"><p><b>Tu último pago no ha pasado.</b> Sigues entrando unos días más; revisa tu tarjeta en Mercado Pago para no perder el acceso.</p>
-      ${yo.whatsapp ? `<a class="btn btn-claro btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Tengo un problema con mi pago.")}">Pedir ayuda</a>` : ""}</div>`;
+// ---------- Navegación ----------
+window.addEventListener("hashchange", ruta);
+$("#volver").addEventListener("click", () => { history.length > 1 ? history.back() : (location.hash = ""); });
+
+let moverMarca = null;
+let ultimoNivel = null;
+async function ruta() {
+  clearInterval(moverMarca);
+  const h = location.hash;
+  const v = /^#\/(video|actividad)\/(\d+)$/.exec(h);
+  $("#inicio").hidden = !!v; $("#vista").hidden = !v;
+  window.scrollTo(0, 0);
+  if (v) {
+    const cont = $("#vista-cont");
+    cont.innerHTML = `<p class="ayuda" style="margin-top:16px">Cargando…</p>`;
+    try { await (v[1] === "video" ? verVideo(cont, v[2]) : verActividad(cont, v[2])); }
+    catch (e) { cont.innerHTML = `<div class="tarjeta" style="margin-top:18px"><p>${esc(e.message)}</p></div>`; }
     return;
   }
-  if (a.ok) { e.innerHTML = ""; return; }
-  const sugerido = sessionStorage.getItem("td_plan");
-  const tarjeta = (plan, titulo, puntos, clase) => `
-    <article class="plan ${clase}">
-      ${plan === "vip" ? `<span class="etiqueta">Más completo</span>` : ""}
-      <h3>${titulo}</h3>
-      <div class="precio">${pesos(yo.precios[plan])} <small>/ mes</small></div>
-      <div class="nota">Cobro mensual automático · cancelas cuando quieras</div>
-      <ul>${puntos.map((p) => `<li>${p}</li>`).join("")}</ul>
-      <button class="btn ${plan === "vip" ? "btn-rojo" : "btn-azul"}" data-pagar="${plan}">${sugerido === plan ? "✓ " : ""}Pagar con Mercado Pago</button>
-    </article>`;
-  e.innerHTML = `<div class="activar">
-    <span class="kicker">${a.estado === "vencido" ? "Tu membresía se pausó" : "Último paso"}</span>
-    <h2>${a.estado === "vencido" ? "Reactiva tu manual" : "Activa tu membresía"}</h2>
-    <p class="ayuda">Ya ves los títulos de tu manual; al activar tu membresía se abren los videos y las lecciones.</p>
-    <div class="planes">
-      ${tarjeta("normal", "Normal", ["Todas las videoclases del programa", "Lecciones y ejercicios", "Tu avance guardado"], "")}
-      ${tarjeta("vip", "VIP", ["Todo lo de Normal", "Material exclusivo VIP", "Más acompañamiento de Diego"], "vip")}
-    </div>
-    ${!yo.pago_en_linea && yo.whatsapp ? `<p class="ayuda" style="margin-top:16px">¿Prefieres pagar por transferencia? <a target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Quiero activar mi membresía.")}">Escríbenos por WhatsApp</a>.</p>` : ""}
+  $("#vista-cont").innerHTML = "";
+  const n = /^#\/n\/([a-z]+)(?:\/([a-z]+))?$/.exec(h);
+  const comprados = niveles.filter((x) => x.comprado);
+  const nivel = niveles.find((x) => x.nivel === n?.[1]) || (ultimoNivel && niveles.find((x) => x.nivel === ultimoNivel)) || comprados[0] || null;
+  ultimoNivel = nivel?.nivel || null;
+  pintarTabs(nivel);
+  if (!nivel) return pintarSinNiveles();
+  if (!nivel.comprado) return pintarComprar(nivel);
+  pintarNivel(nivel, PESTANAS.some(([k]) => k === n?.[2]) ? n[2] : "clase");
+}
+
+function pintarTabs(actual) {
+  $("#niveles-tabs").innerHTML = niveles.map((n) => `<a href="#/n/${n.nivel}/clase" aria-current="${n === actual}">
+    ${esc(n.nombre)} ${n.comprado ? "" : `<span class="comprar">Comprar</span>`}</a>`).join("");
+}
+
+// ---------- Sin niveles: elegir el primero ----------
+function pintarSinNiveles() {
+  $("#niveles-tabs").innerHTML = "";
+  $("#nivel").innerHTML = `
+    <div class="comprar-nivel">
+      <span class="kicker">Empieza en tu nivel</span>
+      <h2>Elige tu nivel y paga solo ese</h2>
+      <p class="ayuda">Un solo pago por nivel. Los temas, las clases grabadas y el manual son tuyos para siempre, y tienes un mes de asesorías en vivo.</p>
+      <div class="planes" style="margin-top:18px">
+        ${niveles.map((n, i) => `<article class="plan ${i === 0 ? "vip" : ""}">
+          ${i === 0 ? `<span class="etiqueta">Empieza aquí</span>` : ""}
+          <h3>${esc(n.nombre)}</h3>
+          <div class="precio">${pesos(yo.precios.nivel)} <small>pago único</small></div>
+          <div class="nota">${PARA[n.nivel]}</div>
+          <a class="btn ${i === 0 ? "btn-rojo" : "btn-azul"}" href="#/n/${n.nivel}/clase">Ver el ${esc(n.nombre)}</a>
+        </article>`).join("")}
+      </div>
+      ${yo.whatsapp ? `<p class="ayuda" style="margin-top:18px">¿No sabes en qué nivel estás? <a target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "No sé en qué nivel estoy, ¿me ayudas?")}">Pregúntale a Diego por WhatsApp</a>.</p>` : ""}
+    </div>`;
+}
+
+// ---------- Nivel sin comprar ----------
+function pintarComprar(n) {
+  const a = n.asesoria;
+  const temas = n.temas.map((t) => t.titulo);
+  $("#nivel").innerHTML = `
+    <div class="comprar-nivel">
+      <span class="kicker">Nivel ${esc(n.nombre)}</span>
+      <h2>${PARA[n.nivel]}</h2>
+      <div class="precio">${pesos(yo.precios.nivel)} <small>MXN · pago único</small></div>
+      <ul>
+        <li><b>Para siempre:</b> la clase grabada de cada tema</li>
+        <li><b>Para siempre:</b> actividades y examen de cada tema; repítelos las veces que quieras y ve cómo mejoras</li>
+        <li><b>Para siempre:</b> el manual del nivel para descargar</li>
+        <li><b>Un mes de asesorías en vivo</b>${a ? `: cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}` : ""}</li>
+      </ul>
+      <div class="fila-btns">
+        <button class="btn btn-rojo" data-pagar="nivel" data-nivel="${n.nivel}">Comprar el ${esc(n.nombre)}</button>
+        ${yo.whatsapp ? `<a class="btn btn-claro" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, `Tengo una duda del nivel ${n.nombre}.`)}">Tengo una duda</a>` : ""}
+      </div>
+      <p class="ayuda" style="margin-top:12px">Pagas con tarjeta, OXXO o tu cuenta de Mercado Pago. Se abre en cuanto se confirma el pago.</p>
+      ${temas.length ? `<div class="temas-previa"><b>Lo que vas a ver</b><ol>${temas.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>` : ""}
+    </div>`;
+}
+
+// ---------- Nivel comprado ----------
+function pintarNivel(n, pestana) {
+  $("#nivel").innerHTML = `${bandaAsesoria(n)}
+    <nav class="pestanas alumno" role="tablist">${PESTANAS.map(([k, t]) => `<a role="tab" href="#/n/${n.nivel}/${k}" aria-selected="${k === pestana}" class="tab">${t}</a>`).join("")}</nav>
+    <div id="pestana"></div>`;
+  $("#pestana").innerHTML = { clase: pestanaClase, actividades: pestanaActividades, manual: pestanaManual }[pestana](n);
+}
+
+function bandaAsesoria(n) {
+  const a = n.asesoria;
+  if (!a) return "";
+  const cuando = `Cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)} (hora de Chihuahua)`;
+  if (n.asesorias) {
+    const hasta = n.asesorias_hasta ? ` · tus asesorías van hasta el ${fechaCorta(n.asesorias_hasta)}` : "";
+    return `<div class="asesoria">
+      <div><span class="en-vivo">Asesoría en vivo</span><h3>Próxima: ${fechaDia(a.proxima)}</h3><p>${cuando}${hasta}${a.nota ? ` · ${esc(a.nota)}` : ""}</p></div>
+      ${a.liga ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${esc(a.liga)}">Entrar a la asesoría</a>` : `<p>La liga aparece aquí antes de la clase.</p>`}
+    </div>`;
+  }
+  const renovar = yo.precios.asesorias
+    ? `<button class="btn btn-rojo btn-chico" data-pagar="asesorias" data-nivel="${n.nivel}">Renovar un mes · ${pesos(yo.precios.asesorias)}</button>`
+    : yo.whatsapp ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, `Quiero renovar mis asesorías del nivel ${n.nombre}.`)}">Quiero renovar</a>` : "";
+  return `<div class="asesoria vencida">
+    <div><h3>Tus asesorías en vivo terminaron${n.asesorias_hasta ? ` el ${fechaCorta(n.asesorias_hasta)}` : ""}</h3><p>Tus temas siguen abiertos para siempre. Si quieres seguir en las asesorías en vivo, renuévalas otro mes: ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}.</p></div>
+    ${renovar}</div>`;
+}
+
+const vacio = (txt) => `<div class="vacio">${txt}</div>`;
+const conTemas = (n, fn) => (n.temas.length ? n.temas.map((t, i) => fn(t, i)).join("") : vacio("Este nivel se está preparando. Muy pronto verás aquí tus temas."));
+const cabTema = (t, i) => `<div class="modulo-cab"><div class="modulo-num">${i + 1}</div><div><h2>${esc(t.titulo)}</h2>${t.descripcion ? `<p>${esc(t.descripcion)}</p>` : ""}</div></div>`;
+
+function pestanaClase(n) {
+  return conTemas(n, (t, i) => `<article class="modulo">${cabTema(t, i)}<ul class="items">
+    ${t.videos.map((v) => `<li><a class="item" href="#/video/${v.id}"><span class="ico video">▶</span><span class="titulo">${esc(v.titulo)}</span><span class="meta">${v.minutos ? `${v.minutos} min` : "Clase"}</span></a></li>`).join("")
+      || `<li class="vacio" style="padding:14px 22px;text-align:left">La clase de este tema se sube muy pronto.</li>`}</ul></article>`);
+}
+
+function pestanaActividades(n) {
+  return conTemas(n, (t, i) => `<article class="modulo">${cabTema(t, i)}<ul class="items">
+    ${t.actividades.map((l) => `<li><a class="item" href="#/actividad/${l.id}">
+      <span class="ico ${l.tipo === "examen" ? "examen" : "leccion"}">${l.tipo === "examen" ? "★" : "✍"}</span>
+      <span class="titulo">${esc(l.titulo)}</span>
+      <span class="meta">${l.intentos ? `<span class="mejor ${colorNota(l.mejor)}">${l.mejor ?? "—"}${l.mejor != null ? "%" : ""}</span> · ${l.intentos} ${l.intentos === 1 ? "intento" : "intentos"}` : l.tipo === "examen" ? "Examen" : "Sin hacer"}</span>
+    </a></li>`).join("") || `<li class="vacio" style="padding:14px 22px;text-align:left">Las actividades de este tema se suben muy pronto.</li>`}</ul></article>`);
+}
+
+function pestanaManual(n) {
+  const con = n.temas.filter((t) => t.manual);
+  return `<div class="manual-tab">
+    <h2 style="font-size:1.4rem">Manual del nivel ${esc(n.nombre)}</h2>
+    <p class="ayuda">La explicación de cada tema, lista para leer o descargar en PDF. Lleva tu nombre: es para tu uso personal.</p>
+    ${con.length ? `<ol>${con.map((t) => `<li>${esc(t.titulo)}</li>`).join("")}</ol>
+      <div class="fila-btns"><a class="btn btn-rojo" href="/manual?nivel=${n.nivel}" target="_blank" rel="noopener">Abrir y descargar el manual</a></div>`
+      : `<p>El manual de este nivel se sube muy pronto.</p>`}
   </div>`;
 }
 
+// ---------- Pagar ----------
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-pagar]");
   if (!b) return;
+  const { pagar: concepto, nivel } = b.dataset;
+  const nombre = niveles.find((x) => x.nivel === nivel)?.nombre || "";
   b.disabled = true;
   try {
-    const r = await api("/api/pago/suscribir", { metodo: "POST", datos: { plan: b.dataset.pagar } });
-    if (r.liga) location.href = r.liga;
-    else { aviso(r.cambio ? "Listo: tu plan cambia desde tu próximo cobro." : "Ya tienes ese plan."); setTimeout(() => location.reload(), 1500); }
+    const r = await api("/api/pago/crear", { metodo: "POST", datos: { concepto, nivel } });
+    location.href = r.liga;
   } catch (e) {
-    if (e.codigo === "sin_mp" && yo.whatsapp) location.href = ligaWA(yo.whatsapp, `Quiero activar la membresía ${b.dataset.pagar === "vip" ? "VIP" : "Normal"}.`);
-    else aviso(e.message);
-  } finally { b.disabled = false; }
+    if (["sin_mp", "sin_precio"].includes(e.codigo) && yo.whatsapp) {
+      location.href = ligaWA(yo.whatsapp, concepto === "asesorias" ? `Quiero renovar mis asesorías del nivel ${nombre}.` : `Quiero comprar el nivel ${nombre}.`);
+    } else aviso(e.message);
+    b.disabled = false;
+  }
 });
 
-function pintarManual() {
-  const mods = catalogo.modulos;
-  $("#modulos").innerHTML = mods.length ? mods.map((m, i) => `
-    <article class="modulo">
-      <div class="modulo-cab">
-        <div class="modulo-num">${i + 1}</div>
-        <div><h2>${esc(m.titulo)} ${m.plan_min === "vip" ? `<span class="pill vip">VIP</span>` : ""}</h2>${m.descripcion ? `<p>${esc(m.descripcion)}</p>` : ""}</div>
-      </div>
-      <ul class="items">
-        ${m.videos.map((v) => `<li><button class="item ${v.bloqueado ? "bloqueado" : ""}" data-ir="#/video/${v.id}" data-bloq="${v.bloqueado ? v.plan_min : ""}">
-          <span class="ico video">${v.bloqueado ? "🔒" : "▶"}</span><span class="titulo">${esc(v.titulo)}</span><span class="meta">${v.minutos ? `${v.minutos} min` : "Video"}</span></button></li>`).join("")}
-        ${m.lecciones.map((l) => `<li><button class="item ${l.bloqueado ? "bloqueado" : ""}" data-ir="#/leccion/${l.id}" data-bloq="${l.bloqueado ? l.plan_min : ""}">
-          <span class="ico leccion">${l.bloqueado ? "🔒" : "✍"}</span><span class="titulo">${esc(l.titulo)}</span>
-          <span class="meta">${l.avance ? (l.avance.total ? `${l.avance.aciertos}/${l.avance.total} ✓` : "Guardada") : "Lección"}</span></button></li>`).join("")}
-        ${!m.videos.length && !m.lecciones.length ? `<li class="vacio">Muy pronto.</li>` : ""}
-      </ul>
-    </article>`).join("") : `<div class="vacio">Tu manual se está preparando. Muy pronto verás aquí tus módulos.</div>`;
-  $("#manual").hidden = false;
-}
-
-document.addEventListener("click", (ev) => {
-  const b = ev.target.closest("[data-ir]");
-  if (!b) return;
-  if (b.dataset.bloq) {
-    aviso(yo.acceso.ok ? "Esto es parte de la membresía VIP. Puedes cambiarte desde Mi cuenta." : "Activa tu membresía para abrirlo.");
-    if (!yo.acceso.ok) $("#estado").scrollIntoView({ behavior: "smooth" });
-    return;
-  }
-  location.hash = b.dataset.ir;
-});
-
-$("#volver").addEventListener("click", () => { location.hash = ""; });
-window.addEventListener("hashchange", ruta);
-
-let moverMarca = null;
-async function ruta() {
-  clearInterval(moverMarca);
-  const m = /^#\/(video|leccion)\/(\d+)$/.exec(location.hash);
-  $("#manual").hidden = !!m; $("#vista").hidden = !m; $("#estado").hidden = !!m;
-  if (!m) { $("#vista-cont").innerHTML = ""; return; }
-  const cont = $("#vista-cont");
-  cont.innerHTML = `<p class="ayuda" style="margin-top:16px">Cargando…</p>`;
-  window.scrollTo(0, 0);
-  try {
-    if (m[1] === "video") await verVideo(cont, m[2]);
-    else await verLeccion(cont, m[2]);
-  } catch (e) {
-    cont.innerHTML = `<div class="tarjeta" style="margin-top:18px"><p>${esc(e.message)}</p></div>`;
-  }
-}
-
+// ---------- Video ----------
 async function verVideo(cont, id) {
   const v = await api(`/api/video/${id}`);
+  ultimoNivel = v.nivel;
   // Stream: el Worker manda la URL con permiso firmado. Vimeo (respaldo): id + hash.
   const src = v.src || `https://player.vimeo.com/video/${encodeURIComponent(v.vimeo_id)}?${v.vimeo_h ? `h=${encodeURIComponent(v.vimeo_h)}&` : ""}dnt=1&title=0&byline=0&portrait=0&badge=0`;
   cont.innerHTML = `
@@ -145,58 +227,79 @@ async function verVideo(cont, id) {
       <iframe src="${src}" allow="accelerometer; gyroscope; autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen title="${esc(v.titulo)}"></iframe>
       <div class="marca-video" aria-hidden="true">${esc(yo.correo)}</div>
     </div>
-    ${v.descripcion ? `<p>${esc(v.descripcion)}</p>` : ""}`;
+    ${v.descripcion ? `<p>${esc(v.descripcion)}</p>` : ""}
+    <a class="btn btn-azul btn-chico" href="#/n/${v.nivel}/actividades">Ir a las actividades →</a>`;
   // El correo del alumno se mueve sobre el video: si alguien graba la pantalla, se sabe de qué cuenta salió.
   const marca = cont.querySelector(".marca-video");
   const mover = () => { marca.style.top = `${8 + Math.random() * 70}%`; marca.style.left = `${4 + Math.random() * 60}%`; };
   mover(); moverMarca = setInterval(mover, 9000);
 }
 
-async function verLeccion(cont, id) {
+// ---------- Actividad o examen: cada vez que califica se guarda un intento ----------
+async function verActividad(cont, id) {
   const l = await api(`/api/leccion/${id}`);
-  cont.innerHTML = `
-    <article class="hoja protegido" oncontextmenu="return false" oncopy="return false">
-      <div class="marca-agua" style="background-image:${marcaDeAgua(l.marca)}"></div>
-      <div class="cuerpo">${pintarHoja(l.titulo, l.bloques, l.datos)}</div>
-      <div class="resultado">
-        <span id="calif">${l.resultado ? calif(l.resultado) : "Contesta y guarda: tus respuestas se califican solas."}</span>
-        <button class="btn btn-rojo btn-chico" id="guardar">Guardar y calificar</button>
-      </div>
-    </article>`;
-  if (l.resultado) marcar(cont, l.resultado.detalle);
-  $("#guardar").addEventListener("click", async (e) => {
-    e.target.disabled = true;
+  ultimoNivel = l.nivel;
+  const pintar = () => {
+    cont.innerHTML = `
+      <p class="ayuda" style="margin:16px 0 0">${esc(l.tema)} · ${l.tipo === "examen" ? "<b>Examen</b>" : "Actividad"}</p>
+      <article class="hoja protegido" oncontextmenu="return false" oncopy="return false">
+        <div class="marca-agua" style="background-image:${marcaDeAgua(l.marca)}"></div>
+        <div class="cuerpo">${pintarHoja(l.titulo, l.bloques)}</div>
+        <div class="resultado">
+          <span id="calif">Contesta y califica. Puedes repetirlo las veces que quieras.</span>
+          <button class="btn btn-rojo btn-chico" id="calificar">Calificar</button>
+        </div>
+      </article>
+      <div id="historial">${historial(l.intentos)}</div>`;
+    $("#calificar").addEventListener("click", calificarIntento);
+  };
+  async function calificarIntento(e) {
+    const btn = e.target;
+    if (btn.dataset.otra) { pintar(); window.scrollTo(0, 0); return; }
+    btn.disabled = true;
     try {
       const r = await api(`/api/leccion/${id}/respuestas`, { metodo: "POST", datos: { datos: leerRespuestas(cont) } });
       marcar(cont, r.resultado.detalle);
+      l.intentos = r.intentos;
       $("#calif").innerHTML = calif(r.resultado);
-      aviso("Respuestas guardadas ✓");
-      const it = catalogo.modulos.flatMap((m) => m.lecciones).find((x) => String(x.id) === String(id));
-      if (it) { it.avance = r.resultado; pintarManual(); $("#manual").hidden = true; }
-    } catch (err) { aviso(err.message); } finally { e.target.disabled = false; }
-  });
+      $("#historial").innerHTML = historial(l.intentos);
+      cont.querySelectorAll(".hoja input, .hoja textarea").forEach((x) => { x.disabled = true; });
+      btn.textContent = "Intentar de nuevo"; btn.dataset.otra = "1";
+      await cargar().catch(() => {});
+    } catch (err) { aviso(err.message); } finally { btn.disabled = false; }
+  }
+  pintar();
 }
 
-const calif = (r) => (r.total ? `<b>${r.aciertos}/${r.total}</b> correctas${r.aciertos === r.total ? " · Excellent! 🎉" : ""}` : "Respuestas guardadas ✓");
+const calif = (r) => {
+  if (!r.total) return "Respuestas guardadas ✓";
+  const p = Math.round((100 * r.aciertos) / r.total);
+  return `<b>${r.aciertos}/${r.total}</b> correctas · ${p}%${p === 100 ? " · Excellent! 🎉" : p >= 80 ? " · Great job!" : " · Keep practicing!"}`;
+};
+
+function historial(ints) {
+  if (!ints?.length) return "";
+  const pct = (x) => (x.total ? Math.round((100 * x.aciertos) / x.total) : null);
+  const mejor = Math.max(...ints.map((x) => pct(x) ?? -1));
+  return `<section class="intentos"><h3>Tus intentos${mejor >= 0 ? ` · mejor calificación <span class="mejor ${colorNota(mejor)}">${mejor}%</span>` : ""}</h3>
+    ${ints.map((x, i) => `<div class="fila"><div>Intento ${ints.length - i}<div class="sub">${fechaCorta(x.fecha)} · ${new Date(x.fecha).toLocaleTimeString("es-MX", { hour: "numeric", minute: "2-digit" })}</div></div>
+      <div>${x.total ? `${x.aciertos}/${x.total}` : "—"}</div><div class="mejor ${colorNota(pct(x))}">${pct(x) ?? "—"}${pct(x) != null ? "%" : ""}</div></div>`).join("")}
+  </section>`;
+}
 
 // ---------- Mi cuenta ----------
 $("#btn-cuenta").addEventListener("click", () => {
-  const [cls, txt] = ESTADOS[yo.acceso.estado] || ["gris", yo.acceso.estado];
-  const sus = { authorized: "Activa", pending: "Pendiente", paused: "Pausada", cancelled: "Cancelada" }[yo.suscripcion] || "—";
-  const otro = yo.plan === "vip" ? "normal" : "vip";
+  const mios = niveles.filter((n) => n.comprado);
   $("#cuenta-cont").innerHTML = `
     <dl class="datos">
       <dt>Correo</dt><dd>${esc(yo.correo)}</dd>
-      <dt>Membresía</dt><dd>${yo.acceso.ok ? (yo.plan === "vip" ? "VIP" : "Normal") : "—"}</dd>
-      <dt>Estado</dt><dd><span class="pill ${cls}">${txt}</span></dd>
-      ${yo.acceso.hasta ? `<dt>Pagado hasta</dt><dd>${fechaCorta(yo.acceso.hasta)}</dd>` : ""}
-      <dt>Cobro automático</dt><dd>${sus}</dd>
+      <dt>Mis niveles</dt><dd>${mios.length ? mios.map((n) => esc(n.nombre)).join(", ") : "Ninguno todavía"}</dd>
+      ${mios.filter((n) => n.asesorias_hasta).map((n) => `<dt>Asesorías ${esc(n.nombre)}</dt><dd>${n.asesorias ? "Hasta" : "Terminaron el"} ${fechaCorta(n.asesorias_hasta)}</dd>`).join("")}
     </dl>
     <div class="fila-btns">
-      ${yo.suscripcion === "authorized" && !yo.admin ? `<button class="btn btn-azul btn-chico" data-pagar="${otro}">Cambiar a ${otro === "vip" ? "VIP" : "Normal"}</button>
-        <button class="btn btn-claro btn-chico" id="cancelar">Cancelar suscripción</button>` : ""}
       ${yo.admin ? `<a class="btn btn-marino btn-chico" href="/admin">Ir al panel</a>` : ""}
-      ${yo.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Tengo una duda con mi cuenta.")}">WhatsApp</a>` : ""}
+      ${yo.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Quiero clases particulares.")}">Clases particulares</a>
+        <a class="btn btn-claro btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Tengo una duda con mi cuenta.")}">Ayuda por WhatsApp</a>` : ""}
       <button class="btn btn-claro btn-chico" id="salir">Salir</button>
     </div>`;
   $("#cuenta").showModal();
@@ -204,11 +307,6 @@ $("#btn-cuenta").addEventListener("click", () => {
 
 document.addEventListener("click", async (e) => {
   if (e.target.id === "salir") { await api("/api/salir", { metodo: "POST" }).catch(() => {}); location.href = "/"; }
-  if (e.target.id === "cancelar") {
-    if (!confirm("¿Cancelar tu suscripción? Sigues entrando hasta el fin del mes que ya pagaste.")) return;
-    try { const r = await api("/api/pago/cancelar", { metodo: "POST" }); aviso(`Cancelada. Tienes acceso hasta el ${fechaCorta(r.hasta)}.`, 6000); setTimeout(() => location.reload(), 2500); }
-    catch (err) { aviso(err.message); }
-  }
 });
 
 iniciar().catch((e) => { $("#cargando").textContent = e.message; });

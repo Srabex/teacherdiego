@@ -1,19 +1,16 @@
-// Landing: precios y WhatsApp salen del Worker (/api/publico), que los lee de wrangler.jsonc.
-import { $, $$, api, pesos, ligaWA } from "./comun.js";
+// Landing: WhatsApp y si ya se puede pagar en línea salen del Worker (/api/publico), que los lee de wrangler.jsonc.
+import { $, $$, api, ligaWA } from "./comun.js";
 
 $("#anio").textContent = new Date().getFullYear();
 
-api("/api/publico").then(({ precios, whatsapp }) => {
-  for (const el of $$("[data-precio]")) {
-    const p = precios[el.dataset.precio];
-    if (p) {
-      el.innerHTML = `${pesos(p)} <small>/ mes</small>`;
-      el.nextElementSibling?.classList.contains("nota") && (el.nextElementSibling.textContent = "Cobro mensual automático");
-    }
-  }
+api("/api/publico").then(({ whatsapp, pago_en_linea }) => {
   for (const a of $$("[data-wa]")) {
     if (whatsapp) { a.href = ligaWA(whatsapp, a.dataset.msg); a.target = "_blank"; a.rel = "noopener"; }
     else if (a.getAttribute("href") === "#") a.hidden = true;
+  }
+  // Botones de cada nivel: con Mercado Pago conectado van a crear cuenta y pagar; sin él, a WhatsApp.
+  if (!pago_en_linea && whatsapp) {
+    for (const a of $$("[data-nivel]")) { a.href = ligaWA(whatsapp, a.dataset.msg); a.target = "_blank"; a.rel = "noopener"; }
   }
 }).catch(() => {});
 

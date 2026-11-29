@@ -109,3 +109,42 @@
 .chuleta { font-size: .82rem; background: var(--perla); border-radius: 10px; padding: 10px 14px; margin-top: 10px; }
 .chuleta code { background: #fff; padding: 1px 6px; border-radius: 4px; }
 @media (max-width: 760px) { .editor { grid-template-columns: 1fr; } .dos { grid-template-columns: 1fr; } .fila { grid-template-columns: 1fr auto; } .fila .ocultar-cel { display: none; } }
+
+/* ---------- Niveles (28 nov 2026) ---------- */
+.niveles-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 18px; }
+.niveles-tabs a { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--linea); background: #fff; color: var(--marino); font-weight: 600; text-decoration: none; font-size: .95rem; }
+.niveles-tabs a[aria-current="true"] { background: var(--marino); border-color: var(--marino); color: #fff; }
+.niveles-tabs a .candado { font-size: .8rem; opacity: .7; }
+.niveles-tabs a .comprar { font-size: .72rem; font-weight: 700; color: var(--rojo); text-transform: uppercase; letter-spacing: .05em; }
+.niveles-tabs a[aria-current="true"] .comprar { color: #FFB3BF; }
+.asesoria { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: var(--marino); color: #fff; border-radius: 18px; padding: 18px 22px; margin-bottom: 18px; }
+.asesoria h3 { color: #fff; margin: 0 0 2px; font-size: 1.15rem; }
+.asesoria p { margin: 0; color: #C9D3E6; font-size: .92rem; }
+.asesoria.vencida { background: #fff; color: var(--tinta); border: 1px solid var(--linea); }
+.asesoria.vencida h3 { color: var(--marino); }
+.asesoria.vencida p { color: var(--gris); }
+.asesoria .en-vivo { display: inline-flex; align-items: center; gap: 6px; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #FF8FA0; margin-bottom: 4px; }
+.asesoria .en-vivo::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #FF4D67; }
+.pestanas.alumno { margin-bottom: 16px; }
+.comprar-nivel { background: #fff; border: 1px solid var(--linea); border-radius: 20px; padding: 28px 24px; box-shadow: var(--sombra); }
+.comprar-nivel .precio { font: 700 2.3rem "Lora"; color: var(--marino); margin: 6px 0 2px; }
+.comprar-nivel .precio small { font: 500 .9rem "Poppins"; color: var(--gris); }
+.comprar-nivel ul { padding-left: 0; list-style: none; margin: 16px 0 20px; }
+.comprar-nivel li { padding: 6px 0 6px 28px; position: relative; }
+.comprar-nivel li::before { content: "✓"; position: absolute; left: 4px; color: var(--verde); font-weight: 700; }
+.comprar-nivel .temas-previa { margin-top: 22px; border-top: 1px solid var(--perla2); padding-top: 16px; }
+.comprar-nivel .temas-previa ol { margin: 8px 0 0; padding-left: 22px; color: var(--gris); columns: 2; column-gap: 28px; }
+@media (max-width: 600px) { .comprar-nivel .temas-previa ol { columns: 1; } }
+.item .ico.examen { background: var(--marino); color: #fff; }
+.mejor { font-weight: 700; }
+.mejor.alto { color: var(--verde); }
+.mejor.medio { color: var(--ambar); }
+.mejor.bajo { color: var(--rojo); }
+.intentos { background: #fff; border: 1px solid var(--linea); border-radius: 14px; margin-top: 18px; overflow: hidden; }
+.intentos h3 { margin: 0; padding: 14px 18px; border-bottom: 1px solid var(--perla2); font-size: 1.05rem; }
+.intentos .fila { grid-template-columns: 1fr auto auto; cursor: default; }
+.manual-tab { background: #fff; border: 1px solid var(--linea); border-radius: 18px; padding: 24px; }
+.manual-tab ol { margin: 12px 0 18px; padding-left: 22px; }
+.pestanas a.tab { padding: 12px 16px; font: 600 .98rem "Poppins"; color: var(--gris); border-bottom: 3px solid transparent; white-space: nowrap; text-decoration: none; }
+.pestanas a.tab[aria-selected="true"] { color: var(--marino); border-color: var(--rojo); }
+a.item { text-decoration: none; }

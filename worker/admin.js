@@ -1,16 +1,18 @@
-// Panel de Diego (/admin): alumnos y su acceso, contenido (módulos, videos, lecciones), pagos y avisos de Mercado Pago.
-// Solo correos de ADMIN_EMAILS (entran con el mismo código por correo).
+// Panel de Diego (/admin): alumnos y sus niveles, contenido por nivel y tema (clases, actividades, exámenes, manual),
+// asesorías en vivo, pagos y avisos de Mercado Pago. Solo correos de ADMIN_EMAILS (entran con el mismo código por correo).
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, iso, hoyLocal, esFecha } from "./util.js";
-import { accesoDe, gracia, PLANES } from "./db.js";
+import { NIVELES, TIPOS, esNivel, nivelesDe, proximaAsesoria } from "./db.js";
 import { esAdmin } from "./auth.js";
-import { revisarAlumno, registrarPago } from "./mp.js";
+import { revisarAlumno, registrarCompra, CONCEPTOS } from "./mp.js";
 import { vimeoDeLiga } from "./contenido.js";
 import { crearSubida, estadoVideo, borrarVideo, streamListo } from "./stream.js";
 import { parsear } from "../public/s/formato.js";
 
-const plan = (v) => (PLANES.includes(v) ? v : "normal");
 const bit = (v) => (v ? 1 : 0);
 const num = (v, def = 0) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : def);
+const nivel = (v) => (esNivel(v) ? v : "basico");
+const tipo = (v) => (TIPOS.includes(v) ? v : "actividad");
+const hora = (v, def) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || "")) ? String(v) : def);
 
 export async function rutasAdmin(request, env, url, r) {
   if (!r.admin) throw new Publico("Esta sección es solo para el administrador.", 403, "no_admin");
@@ -21,23 +23,28 @@ export async function rutasAdmin(request, env, url, r) {
 
   // ---------- Alumnos ----------
   if (pathname === "/api/admin/alumnos" && m === "GET") {
-    const { results } = await env.DB.prepare(
-      `SELECT a.*, (SELECT COUNT(*) FROM pagos p WHERE p.alumno_id = a.id) AS pagos,
-              (SELECT COUNT(*) FROM respuestas x WHERE x.alumno_id = a.id) AS lecciones_hechas
-       FROM alumnos a ORDER BY a.baja, a.nombre COLLATE NOCASE`,
-    ).all();
-    const alumnos = results
-      .filter((a) => !esAdmin(env, a.correo))
-      .map((a) => ({ ...a, acceso: accesoDe(a, hoy, gracia(env)) }));
-    const cuenta = (e) => alumnos.filter((a) => a.acceso.estado === e).length;
+    const [al, co] = await Promise.all([
+      env.DB.prepare(
+        `SELECT a.*, (SELECT COUNT(*) FROM pagos p WHERE p.alumno_id = a.id) AS pagos,
+                (SELECT COUNT(*) FROM intentos x WHERE x.alumno_id = a.id) AS intentos
+         FROM alumnos a ORDER BY a.baja, a.nombre COLLATE NOCASE`,
+      ).all(),
+      env.DB.prepare("SELECT * FROM compras").all(),
+    ]);
+    const alumnos = al.results.filter((a) => !esAdmin(env, a.correo)).map((a) => {
+      const compras = co.results.filter((c) => c.alumno_id === a.id && !a.baja);
+      const niveles = a.cortesia && !a.baja ? [...NIVELES] : compras.map((c) => c.nivel);
+      return { ...a, niveles, asesorias: compras.filter((c) => c.asesorias_hasta >= hoy).map((c) => c.nivel) };
+    });
+    const activos = alumnos.filter((a) => !a.baja);
     return json({
       alumnos,
       resumen: {
         total: alumnos.length,
-        con_acceso: alumnos.filter((a) => a.acceso.ok).length,
-        al_corriente: cuenta("al_corriente"), gracia: cuenta("gracia"), cortesia: cuenta("cortesia"),
-        vencido: cuenta("vencido"), sin_pago: cuenta("sin_pago"),
-        vip: alumnos.filter((a) => a.acceso.ok && a.plan === "vip").length,
+        con_nivel: activos.filter((a) => a.niveles.length).length,
+        sin_compra: activos.filter((a) => !a.niveles.length).length,
+        asesorias: activos.filter((a) => a.asesorias.length).length,
+        ...Object.fromEntries(NIVELES.map((n) => [n, activos.filter((a) => a.niveles.includes(n)).length])),
       },
       hoy,
     });
@@ -50,8 +57,8 @@ export async function rutasAdmin(request, env, url, r) {
     if (nombre.length < 2 || !correo) throw new Publico("Nombre y correo son obligatorios.");
     const existe = await env.DB.prepare("SELECT id FROM alumnos WHERE correo = ? COLLATE NOCASE").bind(correo).first();
     if (existe) throw new Publico("Ya hay un alumno con ese correo.", 409, "duplicado");
-    await env.DB.prepare("INSERT INTO alumnos (nombre, correo, whatsapp, plan, cortesia, notas, creado) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(nombre, correo, whatsapp(b.whatsapp), plan(b.plan), bit(b.cortesia), limpiar(b.notas, 1000) || null, iso()).run();
+    await env.DB.prepare("INSERT INTO alumnos (nombre, correo, whatsapp, plan, cortesia, notas, creado) VALUES (?, ?, ?, 'normal', ?, ?, ?)")
+      .bind(nombre, correo, whatsapp(b.whatsapp), bit(b.cortesia), limpiar(b.notas, 1000) || null, iso()).run();
     return json({ ok: true });
   }
 
@@ -59,26 +66,40 @@ export async function rutasAdmin(request, env, url, r) {
     const b = await leerJson(request);
     const nombre = limpiar(b.nombre, 80);
     if (nombre.length < 2) throw new Publico("Escribe el nombre.");
-    if (b.acceso_hasta && !esFecha(b.acceso_hasta)) throw new Publico("Revisa la fecha de acceso.");
-    await env.DB.prepare("UPDATE alumnos SET nombre = ?, whatsapp = ?, plan = ?, cortesia = ?, acceso_hasta = ?, notas = ?, baja = ? WHERE id = ?")
-      .bind(nombre, whatsapp(b.whatsapp), plan(b.plan), bit(b.cortesia), b.acceso_hasta || null, limpiar(b.notas, 1000) || null, bit(b.baja), mm[1]).run();
+    await env.DB.prepare("UPDATE alumnos SET nombre = ?, whatsapp = ?, cortesia = ?, notas = ?, baja = ? WHERE id = ?")
+      .bind(nombre, whatsapp(b.whatsapp), bit(b.cortesia), limpiar(b.notas, 1000) || null, bit(b.baja), mm[1]).run();
     if (b.baja) await env.DB.prepare("DELETE FROM sesiones WHERE alumno_id = ?").bind(mm[1]).run();
     return json({ ok: true });
   }
 
   if ((mm = /^\/api\/admin\/alumnos\/(\d+)\/revisar$/.exec(pathname)) && m === "POST") {
     const a = await alumno(env, mm[1]);
-    return json(await revisarAlumno(env, a));
+    return json(await revisarAlumno(env, a.id));
   }
 
-  // Pago fuera de Mercado Pago (efectivo o transferencia): suma un mes de acceso.
+  // Pago fuera de Mercado Pago (efectivo, transferencia o cortesía): da el nivel o renueva un mes de asesorías.
   if ((mm = /^\/api\/admin\/alumnos\/(\d+)\/pago$/.exec(pathname)) && m === "POST") {
     const a = await alumno(env, mm[1]);
     const b = await leerJson(request);
-    const monto = Number(b.monto) || null;
-    await registrarPago(env, a.id, `manual:${Date.now()}`, monto, iso());
-    await env.DB.prepare("UPDATE pagos SET detalle = ? WHERE mp_id LIKE 'manual:%' AND alumno_id = ? AND detalle IS NULL")
-      .bind(limpiar(b.metodo, 40) || "manual", a.id).run();
+    if (!esNivel(b.nivel) || !CONCEPTOS.includes(b.concepto)) throw new Publico("Elige el nivel y qué pagó.");
+    const res = await registrarCompra(env, {
+      alumnoId: a.id, concepto: b.concepto, nivel: b.nivel, pagoId: `manual:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`,
+      monto: Number(b.monto) || 0, detalle: limpiar(b.metodo, 40) || "efectivo",
+    });
+    if (res === "sin nivel") throw new Publico("Para renovar asesorías primero debe tener el nivel.");
+    return json({ ok: true });
+  }
+
+  // Ajustes a mano de un nivel: cambiar la fecha de fin de asesorías o quitar el nivel (reembolso o error).
+  if ((mm = /^\/api\/admin\/alumnos\/(\d+)\/nivel\/([a-z]+)$/.exec(pathname)) && (m === "PUT" || m === "DELETE")) {
+    if (!esNivel(mm[2])) throw new Publico("Ese nivel no existe.", 404);
+    if (m === "DELETE") {
+      await env.DB.prepare("DELETE FROM compras WHERE alumno_id = ? AND nivel = ?").bind(mm[1], mm[2]).run();
+      return json({ ok: true });
+    }
+    const b = await leerJson(request);
+    if (b.asesorias_hasta && !esFecha(b.asesorias_hasta)) throw new Publico("Revisa la fecha.");
+    await env.DB.prepare("UPDATE compras SET asesorias_hasta = ? WHERE alumno_id = ? AND nivel = ?").bind(b.asesorias_hasta || null, mm[1], mm[2]).run();
     return json({ ok: true });
   }
 
@@ -89,12 +110,48 @@ export async function rutasAdmin(request, env, url, r) {
 
   if ((mm = /^\/api\/admin\/alumnos\/(\d+)\/detalle$/.exec(pathname)) && m === "GET") {
     const a = await alumno(env, mm[1]);
-    const [pagos, resp, ses] = await Promise.all([
-      env.DB.prepare("SELECT * FROM pagos WHERE alumno_id = ? ORDER BY fecha DESC LIMIT 24").bind(a.id).all(),
-      env.DB.prepare("SELECT r.leccion_id, r.aciertos, r.total, r.actualizado, l.titulo FROM respuestas r JOIN lecciones l ON l.id = r.leccion_id WHERE r.alumno_id = ? ORDER BY r.actualizado DESC").bind(a.id).all(),
+    const [pagos, compras, acts, ses] = await Promise.all([
+      env.DB.prepare("SELECT * FROM pagos WHERE alumno_id = ? ORDER BY fecha DESC LIMIT 30").bind(a.id).all(),
+      env.DB.prepare("SELECT * FROM compras WHERE alumno_id = ?").bind(a.id).all(),
+      env.DB.prepare(
+        `SELECT i.leccion_id, l.titulo, l.tipo, mo.titulo AS tema, mo.nivel, COUNT(*) AS intentos, MAX(i.fecha) AS ultimo,
+                MAX(CASE WHEN i.total > 0 THEN 100.0 * i.aciertos / i.total END) AS mejor
+         FROM intentos i JOIN lecciones l ON l.id = i.leccion_id JOIN modulos mo ON mo.id = l.modulo_id
+         WHERE i.alumno_id = ? GROUP BY i.leccion_id ORDER BY ultimo DESC`,
+      ).bind(a.id).all(),
       env.DB.prepare("SELECT creado, dispositivo FROM sesiones WHERE alumno_id = ? AND expira > ?").bind(a.id, iso()).all(),
     ]);
-    return json({ alumno: { ...a, acceso: accesoDe(a, hoy, gracia(env)) }, pagos: pagos.results, lecciones: resp.results, sesiones: ses.results });
+    return json({
+      alumno: a, niveles: await nivelesDe(env, a, false, hoy), compras: compras.results,
+      pagos: pagos.results, actividades: acts.results.map((x) => ({ ...x, mejor: x.mejor == null ? null : Math.round(x.mejor) })), sesiones: ses.results,
+    });
+  }
+
+  // ---------- Asesorías en vivo ----------
+  if (pathname === "/api/admin/asesorias" && m === "GET") {
+    const [ases, co] = await Promise.all([
+      env.DB.prepare("SELECT * FROM asesorias").all(),
+      env.DB.prepare("SELECT c.nivel, c.asesorias_hasta, a.id, a.nombre, a.correo, a.whatsapp FROM compras c JOIN alumnos a ON a.id = c.alumno_id WHERE c.asesorias_hasta >= ? AND a.baja = 0 ORDER BY a.nombre COLLATE NOCASE").bind(hoy).all(),
+    ]);
+    return json({
+      asesorias: NIVELES.map((n) => {
+        const a = ases.results.find((x) => x.nivel === n) || { nivel: n, dia: 1, hora_ini: "20:00", hora_fin: "21:00" };
+        return { ...a, proxima: proximaAsesoria(a.dia, a.hora_fin), alumnos: co.results.filter((c) => c.nivel === n) };
+      }),
+    });
+  }
+  if ((mm = /^\/api\/admin\/asesorias\/([a-z]+)$/.exec(pathname)) && m === "PUT") {
+    if (!esNivel(mm[1])) throw new Publico("Ese nivel no existe.", 404);
+    const b = await leerJson(request);
+    const dia = num(b.dia, 1);
+    if (dia < 1 || dia > 7) throw new Publico("Elige el día.");
+    const liga = limpiar(b.liga, 400);
+    if (liga && !/^https:\/\/\S+$/.test(liga)) throw new Publico("La liga debe empezar con https://");
+    await env.DB.prepare(
+      `INSERT INTO asesorias (nivel, dia, hora_ini, hora_fin, liga, nota) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+       ON CONFLICT(nivel) DO UPDATE SET dia = ?2, hora_ini = ?3, hora_fin = ?4, liga = ?5, nota = ?6`,
+    ).bind(mm[1], dia, hora(b.hora_ini, "20:00"), hora(b.hora_fin, "21:00"), liga || null, limpiar(b.nota, 300) || null).run();
+    return json({ ok: true });
   }
 
   // ---------- Contenido ----------
@@ -102,7 +159,7 @@ export async function rutasAdmin(request, env, url, r) {
     const [mods, vids, lecs] = await Promise.all([
       env.DB.prepare("SELECT * FROM modulos ORDER BY orden, id").all(),
       env.DB.prepare("SELECT * FROM videos ORDER BY orden, id").all(),
-      env.DB.prepare("SELECT id, modulo_id, titulo, plan_min, orden, publicado, actualizado FROM lecciones ORDER BY orden, id").all(),
+      env.DB.prepare("SELECT id, modulo_id, titulo, tipo, orden, publicado, actualizado FROM lecciones ORDER BY orden, id").all(),
     ]);
     return json({
       stream_listo: streamListo(env),
@@ -117,15 +174,15 @@ export async function rutasAdmin(request, env, url, r) {
   if ((pathname === "/api/admin/modulos" && m === "POST") || ((mm = /^\/api\/admin\/modulos\/(\d+)$/.exec(pathname)) && m === "PUT")) {
     const b = await leerJson(request);
     const titulo = limpiar(b.titulo, 120);
-    if (!titulo) throw new Publico("Escribe el título del módulo.");
-    const vals = [titulo, limpiar(b.descripcion, 400) || null, limpiar(b.nivel, 40) || null, plan(b.plan_min), num(b.orden), bit(b.publicado ?? 1)];
+    if (!titulo) throw new Publico("Escribe el título del tema.");
+    const vals = [titulo, limpiar(b.descripcion, 400) || null, nivel(b.nivel), "normal", num(b.orden), bit(b.publicado ?? 1)];
     if (m === "POST") await env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden, publicado) VALUES (?, ?, ?, ?, ?, ?)").bind(...vals).run();
     else await env.DB.prepare("UPDATE modulos SET titulo = ?, descripcion = ?, nivel = ?, plan_min = ?, orden = ?, publicado = ? WHERE id = ?").bind(...vals, mm[1]).run();
     return json({ ok: true });
   }
   if ((mm = /^\/api\/admin\/modulos\/(\d+)$/.exec(pathname)) && m === "DELETE") {
     const n = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM videos WHERE modulo_id = ?1) + (SELECT COUNT(*) FROM lecciones WHERE modulo_id = ?1) AS n").bind(mm[1]).first();
-    if (n?.n) throw new Publico("Primero mueve o borra los videos y lecciones de este módulo.");
+    if (n?.n) throw new Publico("Primero mueve o borra la clase y las actividades de este tema.");
     await env.DB.prepare("DELETE FROM modulos WHERE id = ?").bind(mm[1]).run();
     return json({ ok: true });
   }
@@ -153,7 +210,7 @@ export async function rutasAdmin(request, env, url, r) {
     const v = uid ? null : vimeoDeLiga(b.liga);
     if (!uid && !v) throw new Publico("Sube el archivo del video (o pega una liga de Vimeo).");
     const listo = uid ? (uid === previo?.stream_uid ? previo.stream_listo : 0) : 0;
-    const vals = [num(b.modulo_id), titulo, limpiar(b.descripcion, 600) || null, v?.id || "", v?.h || null, uid, listo, num(b.minutos) || null, plan(b.plan_min), num(b.orden), bit(b.publicado ?? 1)];
+    const vals = [num(b.modulo_id), titulo, limpiar(b.descripcion, 600) || null, v?.id || "", v?.h || null, uid, listo, num(b.minutos) || null, "normal", num(b.orden), bit(b.publicado ?? 1)];
     if (m === "POST") await env.DB.prepare("INSERT INTO videos (modulo_id, titulo, descripcion, vimeo_id, vimeo_h, stream_uid, stream_listo, minutos, plan_min, orden, publicado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(...vals).run();
     else await env.DB.prepare("UPDATE videos SET modulo_id = ?, titulo = ?, descripcion = ?, vimeo_id = ?, vimeo_h = ?, stream_uid = ?, stream_listo = ?, minutos = ?, plan_min = ?, orden = ?, publicado = ? WHERE id = ?").bind(...vals, mm[1]).run();
     // Si se reemplazó el archivo, el viejo se borra de Stream (para no pagar por guardarlo).
@@ -176,16 +233,17 @@ export async function rutasAdmin(request, env, url, r) {
     const b = await leerJson(request, 120_000);
     const titulo = limpiar(b.titulo, 160);
     const texto = String(b.texto ?? "").slice(0, 60_000);
-    if (!titulo) throw new Publico("Escribe el título de la lección.");
+    if (!titulo) throw new Publico("Escribe el título.");
     parsear(texto); // valida que se pueda leer
-    const vals = [num(b.modulo_id), titulo, texto, plan(b.plan_min), num(b.orden), bit(b.publicado ?? 1), iso()];
-    if (m === "POST") await env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, plan_min, orden, publicado, actualizado) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(...vals).run();
-    else await env.DB.prepare("UPDATE lecciones SET modulo_id = ?, titulo = ?, texto = ?, plan_min = ?, orden = ?, publicado = ?, actualizado = ? WHERE id = ?").bind(...vals, mm[1]).run();
+    const vals = [num(b.modulo_id), titulo, texto, tipo(b.tipo), num(b.orden), bit(b.publicado ?? 1), iso()];
+    if (m === "POST") await env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, orden, publicado, actualizado) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(...vals).run();
+    else await env.DB.prepare("UPDATE lecciones SET modulo_id = ?, titulo = ?, texto = ?, tipo = ?, orden = ?, publicado = ?, actualizado = ? WHERE id = ?").bind(...vals, mm[1]).run();
     return json({ ok: true });
   }
   if ((mm = /^\/api\/admin\/lecciones\/(\d+)$/.exec(pathname)) && m === "DELETE") {
     await env.DB.batch([
       env.DB.prepare("DELETE FROM respuestas WHERE leccion_id = ?").bind(mm[1]),
+      env.DB.prepare("DELETE FROM intentos WHERE leccion_id = ?").bind(mm[1]),
       env.DB.prepare("DELETE FROM lecciones WHERE id = ?").bind(mm[1]),
     ]);
     return json({ ok: true });
@@ -198,7 +256,7 @@ export async function rutasAdmin(request, env, url, r) {
     const { results } = await env.DB.prepare(
       "SELECT r.*, a.nombre, a.correo FROM respuestas r JOIN alumnos a ON a.id = r.alumno_id WHERE r.leccion_id = ? ORDER BY r.actualizado DESC",
     ).bind(l.id).all();
-    return json({ leccion: { id: l.id, titulo: l.titulo }, bloques: parsear(l.texto), respuestas: results.map((x) => ({ ...x, datos: JSON.parse(x.datos) })) });
+    return json({ leccion: { id: l.id, titulo: l.titulo, tipo: l.tipo }, bloques: parsear(l.texto), respuestas: results.map((x) => ({ ...x, datos: JSON.parse(x.datos) })) });
   }
 
   // ---------- Pagos ----------

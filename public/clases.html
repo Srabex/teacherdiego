@@ -17,8 +17,7 @@
   <div class="contenedor">
     <a class="logo" href="/clases" id="logo"></a>
     <div class="barra-der">
-      <span id="mi-plan"></span>
-      <button class="btn btn-claro btn-chico" id="btn-cuenta">Mi cuenta</button>
+            <button class="btn btn-claro btn-chico" id="btn-cuenta">Mi cuenta</button>
     </div>
   </div>
 </header>
@@ -26,18 +25,17 @@
 <main class="contenedor app-main">
   <div id="cargando" class="ayuda">Cargando tu manual…</div>
 
-  <section id="estado"></section>
-
-  <section id="manual" hidden>
+  <section id="inicio" hidden>
     <div class="saludo">
       <span class="kicker">Tu manual</span>
       <h1 id="hola">Hi!</h1>
     </div>
-    <div id="modulos"></div>
+    <nav class="niveles-tabs" id="niveles-tabs" aria-label="Niveles"></nav>
+    <div id="nivel"></div>
   </section>
 
   <section id="vista" hidden>
-    <button class="btn btn-claro btn-chico" id="volver">← Volver al manual</button>
+    <button class="btn btn-claro btn-chico" id="volver">← Volver</button>
     <div id="vista-cont"></div>
   </section>
 </main>

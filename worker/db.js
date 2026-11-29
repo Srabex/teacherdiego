@@ -55,30 +55,49 @@ const TABLAS = [
   `CREATE INDEX IF NOT EXISTS idx_lecciones_modulo ON lecciones (modulo_id, orden)`,
 ];
 
-/** Columnas nuevas en el futuro: { nombre: "mig_xxx", sql: "ALTER TABLE ..." } */
+/** Cambios después de la primera versión: { nombre: "mig_xxx", sql: "..." }. Se corren una vez (quedan marcados en `meta`). */
 const MIGRACIONES = [
   // Cloudflare Stream (25 nov 2026): el video vive en Stream; vimeo_id queda vacío. stream_listo = ya se puede ver.
   { nombre: "mig_stream_uid", sql: "ALTER TABLE videos ADD COLUMN stream_uid TEXT" },
   { nombre: "mig_stream_listo", sql: "ALTER TABLE videos ADD COLUMN stream_listo INTEGER NOT NULL DEFAULT 0" },
+  // Modelo por niveles (28 nov 2026): pago único por nivel, actividades con todos los intentos, asesorías por nivel.
+  { nombre: "mig_compras", sql: `CREATE TABLE IF NOT EXISTS compras (
+    alumno_id INTEGER NOT NULL, nivel TEXT NOT NULL, desde TEXT NOT NULL, asesorias_hasta TEXT,
+    PRIMARY KEY (alumno_id, nivel))` },
+  { nombre: "mig_intentos", sql: `CREATE TABLE IF NOT EXISTS intentos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, alumno_id INTEGER NOT NULL, leccion_id INTEGER NOT NULL,
+    datos TEXT NOT NULL, aciertos INTEGER, total INTEGER, fecha TEXT NOT NULL)` },
+  { nombre: "mig_intentos_idx", sql: "CREATE INDEX IF NOT EXISTS idx_intentos ON intentos (alumno_id, leccion_id, id)" },
+  { nombre: "mig_asesorias", sql: `CREATE TABLE IF NOT EXISTS asesorias (
+    nivel TEXT PRIMARY KEY, dia INTEGER NOT NULL, hora_ini TEXT NOT NULL, hora_fin TEXT NOT NULL, liga TEXT, nota TEXT)` },
+  // Horarios que dio Diego: lunes Básico, miércoles Intermedio, viernes Avanzado, de 8 a 9 pm.
+  { nombre: "mig_asesorias_base", sql: `INSERT OR IGNORE INTO asesorias (nivel, dia, hora_ini, hora_fin) VALUES
+    ('basico', 1, '20:00', '21:00'), ('intermedio', 3, '20:00', '21:00'), ('avanzado', 5, '20:00', '21:00')` },
+  { nombre: "mig_leccion_tipo", sql: "ALTER TABLE lecciones ADD COLUMN tipo TEXT NOT NULL DEFAULT 'actividad'" },
+  { nombre: "mig_pago_concepto", sql: "ALTER TABLE pagos ADD COLUMN concepto TEXT" },
+  { nombre: "mig_quitar_vip", sql: "DELETE FROM modulos WHERE titulo = 'Módulo VIP · Conversación' AND id NOT IN (SELECT modulo_id FROM videos UNION SELECT modulo_id FROM lecciones)" },
+  { nombre: "mig_nivel_tema", sql: "UPDATE modulos SET nivel = 'basico' WHERE nivel IS NULL OR nivel NOT IN ('basico', 'intermedio', 'avanzado')" },
 ];
 
-const LECCION_EJEMPLO = `# Bienvenido a tu manual
-Esta es una lección de ejemplo. Así se ve el material dentro de la plataforma: se lee aquí, se contesta aquí y tus respuestas se guardan solas.
-
-## Vocabulario
-= teacher = maestro
-= homework = tarea
-= to learn = aprender
+const LECCION_EJEMPLO = `# Actividad 1 · Ejemplo
+Así se ve una actividad: el alumno contesta, califica y puede repetirla las veces que quiera. Se guardan todos sus intentos.
 
 ## Elige la opción correcta
 ? She ___ a teacher. | are | *is | am
 ? I ___ English every day. | *study | studies | studying
 
 ## Completa
-_ My name [is] Diego and I [am] your teacher.
+_ My name [is] Diego and I [am] your teacher.`;
 
-## Escribe
-> Preséntate en inglés en 3 líneas: tu nombre, a qué te dedicas y por qué quieres aprender inglés.`;
+const MANUAL_EJEMPLO = `# Tema 1 · Ejemplo
+Esta es la parte del manual de este tema: explicación breve y ejemplos. Se junta con los demás temas en el manual descargable del nivel.
+
+! Tip: aquí va una nota importante.
+
+## Vocabulario
+= teacher = maestro
+= homework = tarea
+= to learn = aprender`;
 
 let lista = false;
 
@@ -96,6 +115,11 @@ export async function asegurarTablas(env) {
     try { await env.DB.prepare(m.sql).run(); } catch (e) { if (!/duplicate column/i.test(String(e))) throw e; }
     await env.DB.prepare("INSERT OR REPLACE INTO meta (clave, valor) VALUES (?, ?)").bind(m.nombre, new Date().toISOString()).run();
   }
+  if (!(await env.DB.prepare("SELECT 1 FROM meta WHERE clave = 'ejemplo_manual'").first())) {
+    const t1 = await env.DB.prepare("SELECT id FROM modulos WHERE titulo = 'Tema 1 · Ejemplo'").first();
+    if (t1) await env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, plan_min, orden, actualizado) VALUES (?, 'Manual · Tema 1', ?, 'manual', 'normal', 1, ?)").bind(t1.id, MANUAL_EJEMPLO, new Date().toISOString()).run();
+    await env.DB.prepare("INSERT OR REPLACE INTO meta (clave, valor) VALUES ('ejemplo_manual', ?)").bind(new Date().toISOString()).run();
+  }
   lista = true;
 }
 
@@ -105,37 +129,48 @@ async function sembrar(env) {
   if (hay?.n) return;
   const ahora = new Date().toISOString();
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden) VALUES (?, ?, ?, 'normal', 1)")
-      .bind("Módulo 1 · Primeros pasos", "Empieza aquí: cómo funciona tu manual.", "Nivel 1"),
-    env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden) VALUES (?, ?, ?, 'vip', 2)")
-      .bind("Módulo VIP · Conversación", "Material exclusivo para VIP (ejemplo).", "VIP"),
+    env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden) VALUES (?, ?, 'basico', 'normal', 1)")
+      .bind("Tema 1 · Ejemplo", "Así se ve un tema: clase, actividades y manual."),
     env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, plan_min, orden, actualizado) VALUES (1, ?, ?, 'normal', 1, ?)")
-      .bind("Lección de ejemplo", LECCION_EJEMPLO, ahora),
+      .bind("Actividad 1", LECCION_EJEMPLO, ahora),
   ]);
+  // El manual de ejemplo se agrega después de la migración de `tipo` (ver asegurarTablas).
 }
 
 /** Solo para pruebas: olvidar que las tablas ya se revisaron. */
 export function _reiniciar() { lista = false; }
 
-// ---------- Acceso ----------
+// ---------- Niveles y acceso ----------
 
-export const gracia = (env) => Math.min(Math.max(parseInt(env.GRACIA_DIAS ?? "3", 10) || 0, 0), 15);
+export const NIVELES = ["basico", "intermedio", "avanzado"];
+export const NOMBRE_NIVEL = { basico: "Básico", intermedio: "Intermedio", avanzado: "Avanzado" };
+export const TIPOS = ["actividad", "examen", "manual"];
+export const esNivel = (n) => NIVELES.includes(n);
 
 /**
- * ¿Puede entrar? Cortesía siempre; si no, mientras `acceso_hasta` (pagado hasta) no tenga más de N días de vencido.
- * estado: cortesia | al_corriente | gracia | vencido | sin_pago | baja
+ * Qué niveles tiene el alumno. Un nivel comprado es para siempre (clase, actividades, manual);
+ * las asesorías en vivo duran hasta `asesorias_hasta` (un mes por compra o renovación).
+ * Admins y cortesías tienen todo. Dado de baja: nada.
  */
-export function accesoDe(a, hoy = hoyLocal(), diasGracia = 3) {
-  if (!a) return { ok: false, estado: "sin_pago" };
-  if (a.baja) return { ok: false, estado: "baja" };
-  if (a.cortesia) return { ok: true, estado: "cortesia" };
-  if (!a.acceso_hasta) return { ok: false, estado: "sin_pago" };
-  if (a.acceso_hasta >= hoy) return { ok: true, estado: "al_corriente", hasta: a.acceso_hasta };
-  if (sumarDias(a.acceso_hasta, diasGracia) >= hoy) return { ok: true, estado: "gracia", hasta: a.acceso_hasta };
-  return { ok: false, estado: "vencido", hasta: a.acceso_hasta };
+export async function nivelesDe(env, a, admin = false, hoy = hoyLocal()) {
+  const todo = (desde) => Object.fromEntries(NIVELES.map((n) => [n, { comprado: true, desde, asesorias_hasta: null, asesorias: true }]));
+  if (admin || (a.cortesia && !a.baja)) return todo(null);
+  const out = Object.fromEntries(NIVELES.map((n) => [n, { comprado: false, asesorias: false }]));
+  if (a.baja) return out;
+  const { results } = await env.DB.prepare("SELECT nivel, desde, asesorias_hasta FROM compras WHERE alumno_id = ?").bind(a.id).all();
+  for (const c of results) {
+    if (!out[c.nivel]) continue;
+    out[c.nivel] = { comprado: true, desde: c.desde, asesorias_hasta: c.asesorias_hasta, asesorias: !!c.asesorias_hasta && c.asesorias_hasta >= hoy };
+  }
+  return out;
 }
 
-export const PLANES = ["normal", "vip"];
-export const nivelPlan = (p) => (p === "vip" ? 2 : 1);
-/** VIP ve todo; Normal solo lo marcado como Normal. */
-export const puedeVer = (planAlumno, planMin) => nivelPlan(planAlumno) >= nivelPlan(planMin);
+/** Próxima fecha de asesoría (YYYY-MM-DD) para un día de la semana (1 = lunes … 7 = domingo), hora local de Chihuahua. */
+export function proximaAsesoria(dia, horaFin, ms = Date.now()) {
+  const local = new Date(ms - 6 * 3600e3);
+  const hoyDia = local.getUTCDay() || 7;
+  const hhmm = local.toISOString().slice(11, 16);
+  let falta = (dia - hoyDia + 7) % 7;
+  if (falta === 0 && hhmm >= horaFin) falta = 7;
+  return sumarDias(local.toISOString().slice(0, 10), falta);
+}

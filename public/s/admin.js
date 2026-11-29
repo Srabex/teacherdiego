@@ -1,19 +1,20 @@
-// Panel de Diego: alumnos (quién tiene acceso y quién no), contenido del manual y pagos de Mercado Pago.
+// Panel de Diego: alumnos y sus niveles, contenido por nivel (temas con clase, actividades, examen y manual),
+// asesorías en vivo y pagos de Mercado Pago.
 import { $, $$, api, esc, aviso, pesos, fechaCorta, LOGO } from "./comun.js";
 import { parsear, sinRespuestas } from "./formato.js";
 import { pintarHoja } from "./hoja.js";
 
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Panel</small></span>`;
 
-const ESTADOS = {
-  al_corriente: ["ok", "Al corriente", "#1E7B4F"], gracia: ["gracia", "En gracia", "#B7791F"], cortesia: ["cortesia", "Cortesía", "#5B3FB5"],
-  vencido: ["no", "Vencido", "#C8102E"], sin_pago: ["gris", "Sin pago", "#9AA0AA"], baja: ["gris", "Baja", "#9AA0AA"],
-};
-const pillEstado = (e) => { const [c, t] = ESTADOS[e] || ["gris", e]; return `<span class="pill ${c}">${t}</span>`; };
-const pillPlan = (p) => `<span class="pill ${p}">${p === "vip" ? "VIP" : "Normal"}</span>`;
+const NIVELES = [["basico", "Básico"], ["intermedio", "Intermedio"], ["avanzado", "Avanzado"]];
+const NOMBRE = Object.fromEntries(NIVELES);
+const DIAS = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+const TIPO = { actividad: ["✍", "Actividad", "normal"], examen: ["★", "Examen", "vip"], manual: ["📖", "Manual", "cortesia"] };
+const pillNivel = (n, activo = true) => `<span class="pill ${activo ? "normal" : "gris"}">${NOMBRE[n]}</span>`;
 const dlg = (titulo, html, ancho = false) => { $("#dlg-titulo").textContent = titulo; $("#dlg-cont").innerHTML = html; $("#dlg").classList.toggle("ancho", ancho); if (!$("#dlg").open) $("#dlg").showModal(); };
 const cerrar = () => $("#dlg").close();
 const wa = (n) => (n ? `https://wa.me/52${n}` : "");
+const selNivel = (sel, nombre = "nivel") => `<select name="${nombre}">${NIVELES.map(([k, t]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${t}</option>`).join("")}</select>`;
 
 // ---------- Pestañas ----------
 document.addEventListener("click", (e) => {
@@ -21,20 +22,20 @@ document.addEventListener("click", (e) => {
   if (!t) return;
   $$("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b === t)));
   $$("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== t.dataset.tab; });
-  ({ alumnos: cargarAlumnos, contenido: cargarContenido, pagos: cargarPagos })[t.dataset.tab]();
+  ({ alumnos: cargarAlumnos, contenido: cargarContenido, asesorias: cargarAsesorias, pagos: cargarPagos })[t.dataset.tab]();
 });
 
 // ---------- Alumnos ----------
 let alumnos = [];
-let filtro = "con_acceso";
+let filtro = "con_nivel";
 
 async function cargarAlumnos() {
   const r = await api("/api/admin/alumnos");
   alumnos = r.alumnos;
   const s = r.resumen;
   const cifras = [
-    ["con_acceso", s.con_acceso, "Con acceso"], ["al_corriente", s.al_corriente, "Al corriente"], ["gracia", s.gracia, "En gracia"],
-    ["vencido", s.vencido, "Vencidos"], ["sin_pago", s.sin_pago, "Registrados sin pagar"], ["vip", s.vip, "VIP activos"], ["todos", s.total, "Todos"],
+    ["con_nivel", s.con_nivel, "Con algún nivel"], ["basico", s.basico, "Básico"], ["intermedio", s.intermedio, "Intermedio"], ["avanzado", s.avanzado, "Avanzado"],
+    ["asesorias", s.asesorias, "Con asesorías vigentes"], ["sin_compra", s.sin_compra, "Registrados sin comprar"], ["todos", s.total, "Todos"],
   ];
   $("#cifras").innerHTML = cifras.map(([k, n, t]) => `<button class="cifra" data-filtro="${k}" aria-pressed="${filtro === k}"><b>${n}</b><span>${t}</span></button>`).join("");
   pintarAlumnos();
@@ -43,17 +44,19 @@ async function cargarAlumnos() {
 function pintarAlumnos() {
   const q = $("#buscar").value.trim().toLowerCase();
   const lista = alumnos.filter((a) => {
-    if (filtro === "con_acceso" && !a.acceso.ok) return false;
-    if (filtro === "vip" && !(a.acceso.ok && a.plan === "vip")) return false;
-    if (!["con_acceso", "vip", "todos"].includes(filtro) && a.acceso.estado !== filtro) return false;
+    if (filtro !== "todos" && a.baja) return false;
+    if (filtro === "con_nivel" && !a.niveles.length) return false;
+    if (filtro === "sin_compra" && a.niveles.length) return false;
+    if (filtro === "asesorias" && !a.asesorias.length) return false;
+    if (NOMBRE[filtro] && !a.niveles.includes(filtro)) return false;
     return !q || `${a.nombre} ${a.correo} ${a.whatsapp || ""}`.toLowerCase().includes(q);
   });
   $("#lista-alumnos").innerHTML = lista.length ? lista.map((a) => `
     <div class="fila" data-alumno="${a.id}">
-      <div><div class="nom"><span class="semaforo" style="background:${(ESTADOS[a.acceso.estado] || [])[2] || "#999"}"></span>${esc(a.nombre)}</div>
-        <div class="sub">${esc(a.correo)}${a.acceso.hasta ? ` · pagado hasta ${fechaCorta(a.acceso.hasta)}` : ""}</div></div>
-      <div class="ocultar-cel">${pillPlan(a.plan)}</div>
-      <div>${pillEstado(a.acceso.estado)}</div>
+      <div><div class="nom"><span class="semaforo" style="background:${a.baja ? "#9AA0AA" : a.asesorias.length ? "#1E7B4F" : a.niveles.length ? "#2148A0" : "#C8102E"}"></span>${esc(a.nombre)}</div>
+        <div class="sub">${esc(a.correo)}${a.asesorias.length ? ` · asesorías: ${a.asesorias.map((n) => NOMBRE[n]).join(", ")}` : ""}</div></div>
+      <div class="ocultar-cel">${a.cortesia ? `<span class="pill cortesia">Cortesía</span>` : ""}</div>
+      <div>${a.baja ? `<span class="pill gris">Baja</span>` : a.niveles.length ? a.niveles.map((n) => pillNivel(n)).join(" ") : `<span class="pill no">Sin comprar</span>`}</div>
     </div>`).join("") : `<div class="vacio">No hay alumnos en esta vista.</div>`;
 }
 
@@ -70,9 +73,8 @@ $("#nuevo-alumno").addEventListener("click", () => {
     <label>Nombre</label><input name="nombre" required>
     <label>Correo (con este entra)</label><input name="correo" type="email" required>
     <label>WhatsApp</label><input name="whatsapp" inputmode="tel">
-    <div class="dos"><div><label>Membresía</label><select name="plan"><option value="normal">Normal</option><option value="vip">VIP</option></select></div></div>
-    <label class="check"><input type="checkbox" name="cortesia"> Cortesía (entra sin pagar)</label>
-    <p class="ayuda">Si va a pagar por Mercado Pago, mejor que se registre él mismo en la página. Aquí das de alta a quien paga en efectivo o a cortesías.</p>
+    <label class="check"><input type="checkbox" name="cortesia"> Cortesía (ve los 3 niveles sin pagar)</label>
+    <p class="ayuda">Si va a pagar por Mercado Pago, mejor que se registre él mismo en la página. Aquí das de alta a quien paga en efectivo; luego, en su ficha, "Registrar pago".</p>
     <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar</button></div></form>`);
   $("#f-nuevo").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -85,34 +87,38 @@ $("#nuevo-alumno").addEventListener("click", () => {
 async function fichaAlumno(id) {
   const d = await api(`/api/admin/alumnos/${id}/detalle`);
   const a = d.alumno;
-  const sus = { authorized: "Activa ✓", pending: "Pendiente (no terminó de pagar)", paused: "Pausada", cancelled: "Cancelada" }[a.mp_estado] || "Sin suscripción";
+  const compras = Object.fromEntries(d.compras.map((c) => [c.nivel, c]));
   dlg(a.nombre, `
     <dl class="datos">
-      <dt>Acceso</dt><dd>${pillEstado(a.acceso.estado)} ${a.acceso.hasta ? `hasta ${fechaCorta(a.acceso.hasta)}` : ""}</dd>
-      <dt>Mercado Pago</dt><dd>${sus}</dd>
-      <dt>Lecciones</dt><dd>${d.lecciones.length} contestadas</dd>
+      <dt>Correo</dt><dd>${esc(a.correo)}</dd>
+      <dt>Actividades</dt><dd>${d.actividades.length} distintas · ${d.actividades.reduce((s, x) => s + x.intentos, 0)} intentos</dd>
       <dt>Sesión</dt><dd>${d.sesiones.length ? `Abierta (${esc((d.sesiones[0].dispositivo || "").slice(0, 40))}…)` : "Sin sesión"}</dd>
     </dl>
+    <h3 style="margin-top:8px">Niveles</h3>
+    <div class="lista">${NIVELES.map(([n, t]) => {
+      const c = compras[n];
+      const vig = c?.asesorias_hasta && c.asesorias_hasta >= new Date().toISOString().slice(0, 10);
+      return `<div class="fila" style="cursor:default"><div><div class="nom">${t}</div>
+        <div class="sub">${c ? `Desde ${fechaCorta(c.desde)} · asesorías ${vig ? "hasta" : "terminaron el"} ${fechaCorta(c.asesorias_hasta)}` : a.cortesia ? "Cortesía" : "No lo tiene"}</div></div>
+        <div>${c ? `<button class="btn btn-claro btn-chico" data-acc="fecha" data-nivel="${n}" data-fecha="${c.asesorias_hasta || ""}">Cambiar fecha</button>` : ""}</div>
+        <div>${c ? `<button class="btn btn-claro btn-chico" data-acc="quitar" data-nivel="${n}">Quitar</button>` : ""}</div></div>`;
+    }).join("")}</div>
     <div class="fila-btns">
       ${a.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="${wa(a.whatsapp)}">WhatsApp</a>` : ""}
-      <button class="btn btn-claro btn-chico" data-acc="pago">Registrar pago en efectivo</button>
-      ${a.mp_suscripcion ? `<button class="btn btn-claro btn-chico" data-acc="revisar">Revisar en Mercado Pago</button>` : ""}
+      <button class="btn btn-rojo btn-chico" data-acc="pago">Registrar pago (efectivo/transferencia)</button>
+      <button class="btn btn-claro btn-chico" data-acc="revisar">Revisar en Mercado Pago</button>
       ${d.sesiones.length ? `<button class="btn btn-claro btn-chico" data-acc="sesion">Cerrar su sesión</button>` : ""}
     </div>
     <form id="f-alumno" style="margin-top:10px">
       <label>Nombre</label><input name="nombre" value="${esc(a.nombre)}" required>
-      <div class="dos">
-        <div><label>WhatsApp</label><input name="whatsapp" value="${esc(a.whatsapp || "")}" inputmode="tel"></div>
-        <div><label>Membresía</label><select name="plan"><option value="normal" ${a.plan === "normal" ? "selected" : ""}>Normal</option><option value="vip" ${a.plan === "vip" ? "selected" : ""}>VIP</option></select></div>
-      </div>
-      <label>Pagado hasta (se llena solo con cada pago)</label><input type="date" name="acceso_hasta" value="${a.acceso_hasta || ""}">
-      <label class="check"><input type="checkbox" name="cortesia" ${a.cortesia ? "checked" : ""}> Cortesía (entra sin pagar)</label>
+      <label>WhatsApp</label><input name="whatsapp" value="${esc(a.whatsapp || "")}" inputmode="tel">
+      <label class="check"><input type="checkbox" name="cortesia" ${a.cortesia ? "checked" : ""}> Cortesía (ve los 3 niveles sin pagar)</label>
       <label class="check"><input type="checkbox" name="baja" ${a.baja ? "checked" : ""}> Dar de baja (ya no entra)</label>
       <label>Notas</label><textarea name="notas" rows="3">${esc(a.notas || "")}</textarea>
-      <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar cambios</button></div>
+      <div class="fila-btns"><button class="btn btn-azul btn-chico">Guardar cambios</button></div>
     </form>
-    ${d.pagos.length ? `<h3 style="margin-top:22px">Pagos</h3><div class="lista">${d.pagos.map((p) => `<div class="fila" style="cursor:default"><div>${fechaCorta(p.fecha)}</div><div>${pesos(p.monto)}</div><div class="sub">${String(p.mp_id).startsWith("manual") ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div>`).join("")}</div>` : ""}
-    ${d.lecciones.length ? `<h3 style="margin-top:22px">Lecciones</h3><div class="lista">${d.lecciones.map((l) => `<div class="fila" style="cursor:default"><div>${esc(l.titulo)}</div><div>${l.total ? `${l.aciertos}/${l.total}` : "—"}</div><div class="sub">${fechaCorta(l.actualizado)}</div></div>`).join("")}</div>` : ""}
+    ${d.pagos.length ? `<h3 style="margin-top:22px">Pagos</h3><div class="lista">${d.pagos.map((p) => `<div class="fila" style="cursor:default"><div>${fechaCorta(p.fecha)}<div class="sub">${concepto(p.concepto)}</div></div><div>${pesos(p.monto)}</div><div class="sub">${String(p.mp_id).startsWith("manual") ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div>`).join("")}</div>` : ""}
+    ${d.actividades.length ? `<h3 style="margin-top:22px">Actividades</h3><div class="lista">${d.actividades.map((l) => `<div class="fila" style="cursor:default"><div>${esc(l.titulo)}<div class="sub">${NOMBRE[l.nivel] || ""} · ${esc(l.tema)} · ${l.intentos} intento(s)</div></div><div>${l.mejor != null ? `${l.mejor}%` : "—"}</div><div class="sub">${fechaCorta(l.ultimo)}</div></div>`).join("")}</div>` : ""}
   `);
   $("#f-alumno").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -123,47 +129,81 @@ async function fichaAlumno(id) {
     } catch (err) { aviso(err.message); }
   });
   $("#dlg-cont").onclick = async (e) => {
-    const acc = e.target.closest("[data-acc]")?.dataset.acc;
-    if (!acc) return;
+    const b = e.target.closest("[data-acc]");
+    if (!b) return;
+    const acc = b.dataset.acc;
     try {
-      if (acc === "pago") {
-        const monto = prompt("¿Cuánto pagó? (suma un mes de acceso)", "");
-        if (monto === null) return;
-        const metodo = prompt("¿Cómo pagó? (efectivo, transferencia…)", "efectivo") || "efectivo";
-        await api(`/api/admin/alumnos/${id}/pago`, { metodo: "POST", datos: { monto, metodo } });
-        aviso("Pago registrado: +1 mes de acceso");
+      if (acc === "pago") return formPago(id, a.nombre, Object.keys(compras));
+      if (acc === "fecha") {
+        const f = prompt("¿Hasta qué fecha tiene asesorías? (AAAA-MM-DD)", b.dataset.fecha);
+        if (f === null) return;
+        await api(`/api/admin/alumnos/${id}/nivel/${b.dataset.nivel}`, { metodo: "PUT", datos: { asesorias_hasta: f.trim() } });
+        aviso("Fecha cambiada");
       }
-      if (acc === "revisar") { const r = await api(`/api/admin/alumnos/${id}/revisar`, { metodo: "POST" }); aviso(`Mercado Pago: ${r.estado || "sin suscripción"}${r.nuevos ? ` · ${r.nuevos} pago(s) nuevos` : ""}`); }
+      if (acc === "quitar") {
+        if (!confirm(`¿Quitarle el nivel ${NOMBRE[b.dataset.nivel]}? Deja de verlo (por ejemplo, si se le devolvió el dinero).`)) return;
+        await api(`/api/admin/alumnos/${id}/nivel/${b.dataset.nivel}`, { metodo: "DELETE" });
+        aviso("Nivel quitado");
+      }
+      if (acc === "revisar") { const r = await api(`/api/admin/alumnos/${id}/revisar`, { metodo: "POST" }); aviso(r.nuevos ? `${r.nuevos} pago(s) nuevos registrados` : "Sin pagos nuevos en Mercado Pago"); }
       if (acc === "sesion") { await api(`/api/admin/alumnos/${id}/cerrar-sesion`, { metodo: "POST" }); aviso("Sesión cerrada"); }
       fichaAlumno(id); cargarAlumnos();
     } catch (err) { aviso(err.message); }
   };
 }
 
+const concepto = (c) => { const [t, n] = String(c || "").split(":"); return t === "asesorias" ? `Asesorías ${NOMBRE[n] || ""} (1 mes)` : t === "nivel" ? `Nivel ${NOMBRE[n] || ""}` : "Pago"; };
+
+function formPago(id, nombre, tiene) {
+  dlg(`Registrar pago · ${nombre}`, `<form id="f-pago">
+    <div class="dos"><div><label>¿Qué pagó?</label><select name="concepto"><option value="nivel">Un nivel (para siempre + 1 mes de asesorías)</option><option value="asesorias">Renovar 1 mes de asesorías</option></select></div>
+      <div><label>Nivel</label>${selNivel(NIVELES.find(([k]) => !tiene.includes(k))?.[0] || "basico")}</div></div>
+    <div class="dos"><div><label>Monto</label><input name="monto" type="number" inputmode="numeric" value="400"></div>
+      <div><label>¿Cómo pagó?</label><select name="metodo"><option>efectivo</option><option>transferencia</option><option>cortesía</option></select></div></div>
+    <p class="ayuda">Ya tiene: ${tiene.length ? tiene.map((n) => NOMBRE[n]).join(", ") : "ningún nivel"}.</p>
+    <div class="fila-btns"><button class="btn btn-rojo btn-chico">Registrar</button></div></form>`);
+  $("#f-pago").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try { await api(`/api/admin/alumnos/${id}/pago`, { metodo: "POST", datos: Object.fromEntries(new FormData(e.target)) }); aviso("Pago registrado ✓"); fichaAlumno(id); cargarAlumnos(); }
+    catch (err) { aviso(err.message); }
+  });
+}
+
 // ---------- Contenido ----------
 let modulos = [];
 let streamActivo = false;
 let revisando = null;
+let nivelAdmin = "basico";
 
 async function cargarContenido() {
   const r = await api("/api/admin/contenido");
   modulos = r.modulos; streamActivo = r.stream_listo;
-  $("#lista-modulos").innerHTML = modulos.length ? modulos.map((m, i) => `
+  $("#nivel-admin").innerHTML = NIVELES.map(([k, t]) => `<a href="#" data-nivel-admin="${k}" aria-current="${k === nivelAdmin}">${t} <span class="candado">${modulos.filter((m) => m.nivel === k).length}</span></a>`).join("");
+  const temas = modulos.filter((m) => m.nivel === nivelAdmin);
+  $("#lista-modulos").innerHTML = temas.length ? temas.map((m, i) => `
     <section class="mod-admin">
       <header>
-        <div><h3>${i + 1}. ${esc(m.titulo)} ${pillPlan(m.plan_min)} ${m.publicado ? "" : `<span class="pill gris">Oculto</span>`}</h3>
-          <div class="ayuda">${m.videos.length} videos · ${m.lecciones.length} lecciones${m.nivel ? ` · ${esc(m.nivel)}` : ""}</div></div>
+        <div><h3>${i + 1}. ${esc(m.titulo)} ${m.publicado ? "" : `<span class="pill gris">Oculto</span>`}</h3>
+          <div class="ayuda">${m.videos.length ? "Clase ✓" : "Sin clase"} · ${m.lecciones.filter((l) => l.tipo === "actividad").length} actividades · ${m.lecciones.some((l) => l.tipo === "examen") ? "examen ✓" : "sin examen"} · ${m.lecciones.some((l) => l.tipo === "manual") ? "manual ✓" : "sin manual"}</div></div>
         <div class="fila-btns" style="margin:0">
-          <button class="btn btn-claro btn-chico" data-mod="${m.id}">Editar</button>
-          <button class="btn btn-azul btn-chico" data-nuevo-video="${m.id}">+ Video</button>
-          <button class="btn btn-rojo btn-chico" data-nueva-leccion="${m.id}">+ Lección</button>
+          <button class="btn btn-claro btn-chico" data-mod="${m.id}">Editar tema</button>
+          <button class="btn btn-azul btn-chico" data-nuevo-video="${m.id}">+ Clase</button>
+          <button class="btn btn-rojo btn-chico" data-nueva-leccion="${m.id}" data-tipo="actividad">+ Actividad</button>
+          <button class="btn btn-marino btn-chico" data-nueva-leccion="${m.id}" data-tipo="examen">+ Examen</button>
+          <button class="btn btn-claro btn-chico" data-nueva-leccion="${m.id}" data-tipo="manual">+ Manual</button>
         </div>
       </header>
-      ${m.videos.map((v) => `<div class="fila" data-video="${v.id}"><span>▶</span><div><div class="nom">${esc(v.titulo)}</div><div class="sub">${v.stream_uid ? "Video subido" : `Vimeo ${esc(v.vimeo_id)}`}${v.minutos ? ` · ${v.minutos} min` : ""}</div></div><div>${v.stream_uid && !v.stream_listo ? `<span class="pill gracia" data-procesando="${v.id}">Procesando…</span>` : ""} ${v.plan_min === "vip" ? pillPlan("vip") : ""} ${v.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
-      ${m.lecciones.map((l) => `<div class="fila" data-leccion="${l.id}"><span>✍</span><div><div class="nom">${esc(l.titulo)}</div><div class="sub">Lección · ${fechaCorta(l.actualizado)}</div></div><div>${l.plan_min === "vip" ? pillPlan("vip") : ""} ${l.publicado ? "" : `<span class="pill gris">Oculta</span>`}</div></div>`).join("")}
-    </section>`).join("") : `<div class="vacio">Crea tu primer módulo.</div>`;
+      ${m.videos.map((v) => `<div class="fila" data-video="${v.id}"><span>▶</span><div><div class="nom">${esc(v.titulo)}</div><div class="sub">Clase · ${v.stream_uid ? "video subido" : `Vimeo ${esc(v.vimeo_id)}`}${v.minutos ? ` · ${v.minutos} min` : ""}</div></div><div>${v.stream_uid && !v.stream_listo ? `<span class="pill gracia" data-procesando="${v.id}">Procesando…</span>` : ""} ${v.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
+      ${[...m.lecciones].sort((a, b) => Object.keys(TIPO).indexOf(a.tipo) - Object.keys(TIPO).indexOf(b.tipo) || a.orden - b.orden).map((l) => { const [ico, t, c] = TIPO[l.tipo] || TIPO.actividad; return `<div class="fila" data-leccion="${l.id}"><span>${ico}</span><div><div class="nom">${esc(l.titulo)}</div><div class="sub">${t} · ${fechaCorta(l.actualizado)}</div></div><div><span class="pill ${c}">${t}</span> ${l.publicado ? "" : `<span class="pill gris">Oculta</span>`}</div></div>`; }).join("")}
+    </section>`).join("") : `<div class="vacio">Este nivel no tiene temas todavía. Crea el primero con “+ Tema”.</div>`;
   revisarProcesando();
 }
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-nivel-admin]");
+  if (!b) return;
+  e.preventDefault(); nivelAdmin = b.dataset.nivelAdmin; cargarContenido();
+});
 
 /** Stream tarda unos minutos en procesar cada video: se revisa solo cada 20 s mientras el panel esté abierto. */
 function revisarProcesando() {
@@ -182,34 +222,34 @@ function revisarProcesando() {
   }, 20000);
 }
 
-const opcionesModulo = (sel) => modulos.map((m) => `<option value="${m.id}" ${String(m.id) === String(sel) ? "selected" : ""}>${esc(m.titulo)}</option>`).join("");
-const selPlan = (p) => `<select name="plan_min"><option value="normal" ${p !== "vip" ? "selected" : ""}>Normal y VIP</option><option value="vip" ${p === "vip" ? "selected" : ""}>Solo VIP</option></select>`;
+const opcionesModulo = (sel) => modulos.filter((m) => m.nivel === (modulos.find((x) => String(x.id) === String(sel))?.nivel || nivelAdmin))
+  .map((m) => `<option value="${m.id}" ${String(m.id) === String(sel) ? "selected" : ""}>${esc(m.titulo)}</option>`).join("");
 
 function formModulo(m = {}) {
-  dlg(m.id ? "Editar módulo" : "Nuevo módulo", `<form id="f-mod">
-    <label>Título</label><input name="titulo" value="${esc(m.titulo || "")}" required placeholder="Módulo 2 · Present simple">
+  const n = modulos.filter((x) => x.nivel === nivelAdmin).length;
+  dlg(m.id ? "Editar tema" : "Nuevo tema", `<form id="f-mod">
+    <label>Título</label><input name="titulo" value="${esc(m.titulo || "")}" required placeholder="Tema ${n + 1} · Present simple">
     <label>Descripción corta</label><input name="descripcion" value="${esc(m.descripcion || "")}">
-    <div class="dos"><div><label>Nivel</label><input name="nivel" value="${esc(m.nivel || "")}" placeholder="A1, Básico…"></div>
-      <div><label>¿Quién lo ve?</label>${selPlan(m.plan_min)}</div></div>
-    <div class="dos"><div><label>Orden</label><input name="orden" type="number" value="${m.orden ?? modulos.length + 1}"></div></div>
+    <div class="dos"><div><label>Nivel</label>${selNivel(m.nivel || nivelAdmin)}</div>
+      <div><label>Orden</label><input name="orden" type="number" value="${m.orden ?? n + 1}"></div></div>
     <label class="check"><input type="checkbox" name="publicado" ${m.publicado === 0 ? "" : "checked"}> Publicado</label>
-    <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar</button>${m.id ? `<button type="button" class="btn btn-claro btn-chico" id="borrar">Borrar módulo</button>` : ""}</div></form>`);
+    <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar</button>${m.id ? `<button type="button" class="btn btn-claro btn-chico" id="borrar">Borrar tema</button>` : ""}</div></form>`);
   $("#f-mod").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    try { await api(m.id ? `/api/admin/modulos/${m.id}` : "/api/admin/modulos", { metodo: m.id ? "PUT" : "POST", datos: { ...Object.fromEntries(f), publicado: f.get("publicado") === "on" } }); cerrar(); cargarContenido(); }
+    try { await api(m.id ? `/api/admin/modulos/${m.id}` : "/api/admin/modulos", { metodo: m.id ? "PUT" : "POST", datos: { ...Object.fromEntries(f), publicado: f.get("publicado") === "on" } }); nivelAdmin = f.get("nivel"); cerrar(); cargarContenido(); }
     catch (err) { aviso(err.message); }
   });
   $("#borrar")?.addEventListener("click", async () => {
-    if (!confirm("¿Borrar este módulo?")) return;
+    if (!confirm("¿Borrar este tema?")) return;
     try { await api(`/api/admin/modulos/${m.id}`, { metodo: "DELETE" }); cerrar(); cargarContenido(); } catch (err) { aviso(err.message); }
   });
 }
 
 function formVideo(v = {}) {
   const conVimeo = !!v.vimeo_id && !v.stream_uid;
-  dlg(v.id ? "Editar video" : "Nuevo video", `<form id="f-video">
-    <label>Título</label><input name="titulo" value="${esc(v.titulo || "")}" required placeholder="Clase 3 · Present simple">
+  dlg(v.id ? "Editar clase" : "Subir clase", `<form id="f-video">
+    <label>Título</label><input name="titulo" value="${esc(v.titulo || "")}" required placeholder="Clase · Present simple">
     ${streamActivo || !conVimeo ? `
       <label>${v.stream_uid ? "Reemplazar archivo (opcional)" : "Archivo del video"}</label>
       <input type="file" name="archivo" accept="video/*" ${v.id ? "" : "required"}>
@@ -218,8 +258,7 @@ function formVideo(v = {}) {
     <details ${conVimeo ? "open" : ""} style="margin-top:8px"><summary class="ayuda" style="cursor:pointer">O pega una liga de Vimeo</summary>
       <input name="liga" value="${conVimeo ? `https://vimeo.com/${v.vimeo_id}${v.vimeo_h ? `/${v.vimeo_h}` : ""}` : ""}" placeholder="https://vimeo.com/123456789/abc123"></details>
     <label>Descripción (opcional)</label><textarea name="descripcion" rows="3">${esc(v.descripcion || "")}</textarea>
-    <div class="dos"><div><label>Módulo</label><select name="modulo_id">${opcionesModulo(v.modulo_id)}</select></div>
-      <div><label>¿Quién lo ve?</label>${selPlan(v.plan_min)}</div></div>
+    <div class="dos"><div><label>Tema</label><select name="modulo_id">${opcionesModulo(v.modulo_id)}</select></div></div>
     <div class="dos"><div><label>Orden</label><input name="orden" type="number" value="${v.orden ?? 1}"></div><div><label>Minutos (se llena solo)</label><input name="minutos" type="number" value="${v.minutos ?? ""}"></div></div>
     <label class="check"><input type="checkbox" name="publicado" ${v.publicado === 0 ? "" : "checked"}> Publicado</label>
     <div class="fila-btns"><button class="btn btn-rojo btn-chico" id="guardar-video">Guardar</button>${v.id ? `<button type="button" class="btn btn-claro btn-chico" id="borrar">Borrar</button>` : ""}</div></form>`);
@@ -281,36 +320,48 @@ async function subirAStream(archivo, nombre, alAvanzar) {
   return uid;
 }
 
-const PLANTILLA = `# Título de la lección
-Explicación corta del tema. Puedes usar **negritas**.
+const PLANTILLAS = {
+  actividad: `# Actividad 1 · Título
+Instrucción corta. Puedes usar **negritas**.
+
+## Elige la opción correcta
+? She ___ my friend. | are | *is | am
+
+## Completa
+_ I [am] from Mexico.`,
+  examen: `# Examen · Tema
+Contesta todo y califica. Puedes repetirlo; se guardan todas tus calificaciones.
+
+? She ___ my friend. | are | *is | am
+_ They [are] at home.`,
+  manual: `# Tema · Título
+Explicación breve del tema.
 
 ! Tip: una nota que se ve en recuadro.
 
 ## Vocabulario
 = word = palabra
 
-## Elige la opción correcta
-? She ___ my friend. | are | *is | am
+## Ejemplos
+- I am a student.`,
+};
 
-## Completa
-_ I [am] from Mexico.
-
-## Escribe
-> Describe tu rutina en 3 oraciones.`;
-
-async function formLeccion(id, moduloId) {
-  const l = id ? await api(`/api/admin/lecciones/${id}`) : { modulo_id: moduloId, texto: PLANTILLA, publicado: 1 };
-  dlg(id ? "Editar lección" : "Nueva lección", `<form id="f-lec">
-    <div class="dos"><div><label>Título</label><input name="titulo" value="${esc(l.titulo || "")}" required></div>
-      <div class="dos"><div><label>Módulo</label><select name="modulo_id">${opcionesModulo(l.modulo_id)}</select></div><div><label>¿Quién la ve?</label>${selPlan(l.plan_min)}</div></div></div>
+async function formLeccion(id, moduloId, tipoNuevo = "actividad") {
+  const l = id ? await api(`/api/admin/lecciones/${id}`) : { modulo_id: moduloId, texto: PLANTILLAS[tipoNuevo], tipo: tipoNuevo, publicado: 1 };
+  const nombre = TIPO[l.tipo]?.[1] || "Actividad";
+  const orden = l.orden ?? (modulos.find((m) => String(m.id) === String(moduloId))?.lecciones.filter((x) => x.tipo === l.tipo).length || 0) + 1;
+  dlg(id ? `Editar ${nombre.toLowerCase()}` : `Nueva ${nombre.toLowerCase()}`.replace("Nueva examen", "Nuevo examen").replace("Nueva manual", "Nueva parte del manual").replace("nueva examen", "nuevo examen").replace("nueva manual", "nueva parte del manual"), `<form id="f-lec">
+    <div class="dos"><div><label>Título</label><input name="titulo" value="${esc(l.titulo || "")}" required placeholder="${l.tipo === "examen" ? "Examen" : l.tipo === "manual" ? "Manual" : "Actividad 1"}"></div>
+      <div class="dos"><div><label>Tema</label><select name="modulo_id">${opcionesModulo(l.modulo_id)}</select></div>
+        <div><label>Tipo</label><select name="tipo">${Object.entries(TIPO).map(([k, [, t]]) => `<option value="${k}" ${k === l.tipo ? "selected" : ""}>${t}</option>`).join("")}</select></div></div></div>
     <div class="editor" style="margin-top:14px">
       <div><label>Contenido</label><textarea name="texto" id="texto">${esc(l.texto)}</textarea>
         <div class="chuleta"><b>Cómo se escribe:</b> <code># Título</code> <code>## Subtítulo</code> <code>! nota</code> <code>- lista</code> <code>= word = palabra</code>
         <code>? Pregunta | opción | *correcta</code> <code>_ I [am] here.</code> (completar; varias válidas: <code>[is|'s]</code>) <code>> Pregunta abierta</code></div></div>
       <div><label>Así lo ve el alumno</label><div class="previa"><div class="hoja" id="previa"></div></div></div>
     </div>
-    <div class="dos"><div><label>Orden</label><input name="orden" type="number" value="${l.orden ?? 1}"></div><div><label class="check"><input type="checkbox" name="publicado" ${l.publicado === 0 ? "" : "checked"}> Publicada</label></div></div>
-    <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar lección</button>
+    <div class="dos"><div><label>Orden</label><input name="orden" type="number" value="${orden}"></div><div><label class="check"><input type="checkbox" name="publicado" ${l.publicado === 0 ? "" : "checked"}> Publicada</label></div></div>
+    <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar</button>
       ${id ? `<button type="button" class="btn btn-claro btn-chico" id="ver-resp">Ver respuestas de alumnos</button><button type="button" class="btn btn-claro btn-chico" id="borrar">Borrar</button>` : ""}</div>
   </form>`, true);
   const previa = () => { $("#previa").innerHTML = pintarHoja($("#f-lec [name=titulo]").value || "Sin título", sinRespuestas(parsear($("#texto").value))); };
@@ -318,11 +369,11 @@ async function formLeccion(id, moduloId) {
   $("#f-lec").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    try { await api(id ? `/api/admin/lecciones/${id}` : "/api/admin/lecciones", { metodo: id ? "PUT" : "POST", datos: { ...Object.fromEntries(f), publicado: f.get("publicado") === "on" } }); cerrar(); aviso("Lección guardada"); cargarContenido(); }
+    try { await api(id ? `/api/admin/lecciones/${id}` : "/api/admin/lecciones", { metodo: id ? "PUT" : "POST", datos: { ...Object.fromEntries(f), publicado: f.get("publicado") === "on" } }); cerrar(); aviso("Guardado ✓"); cargarContenido(); }
     catch (err) { aviso(err.message); }
   });
   $("#borrar")?.addEventListener("click", async () => {
-    if (!confirm("¿Borrar esta lección y las respuestas de los alumnos?")) return;
+    if (!confirm("¿Borrar esto y los intentos de los alumnos?")) return;
     await api(`/api/admin/lecciones/${id}`, { metodo: "DELETE" }); cerrar(); cargarContenido();
   });
   $("#ver-resp")?.addEventListener("click", () => respuestas(id));
@@ -342,26 +393,50 @@ document.addEventListener("click", (e) => {
   let el;
   if ((el = e.target.closest("[data-mod]"))) formModulo(modulos.find((m) => String(m.id) === el.dataset.mod));
   else if ((el = e.target.closest("[data-nuevo-video]"))) formVideo({ modulo_id: el.dataset.nuevoVideo });
-  else if ((el = e.target.closest("[data-nueva-leccion]"))) formLeccion(null, el.dataset.nuevaLeccion);
+  else if ((el = e.target.closest("[data-nueva-leccion]"))) formLeccion(null, el.dataset.nuevaLeccion, el.dataset.tipo);
   else if ((el = e.target.closest("[data-video]"))) formVideo(modulos.flatMap((m) => m.videos).find((v) => String(v.id) === el.dataset.video));
   else if ((el = e.target.closest("[data-leccion]"))) formLeccion(el.dataset.leccion);
 });
 $("#nuevo-modulo").addEventListener("click", () => formModulo());
 
+// ---------- Asesorías ----------
+async function cargarAsesorias() {
+  const r = await api("/api/admin/asesorias");
+  $("#asesorias").innerHTML = r.asesorias.map((a) => `
+    <section class="mod-admin">
+      <header><div><h3>${NOMBRE[a.nivel]}</h3><div class="ayuda">Próxima: ${fechaCorta(a.proxima)} · ${a.alumnos.length} alumno(s) con asesorías vigentes</div></div></header>
+      <form data-asesoria="${a.nivel}" style="padding:4px 18px 16px">
+        <div class="dos"><div><label>Día</label><select name="dia">${DIAS.slice(1).map((d, i) => `<option value="${i + 1}" ${a.dia === i + 1 ? "selected" : ""}>${d}</option>`).join("")}</select></div>
+          <div class="dos"><div><label>De</label><input type="time" name="hora_ini" value="${a.hora_ini}"></div><div><label>A</label><input type="time" name="hora_fin" value="${a.hora_fin}"></div></div></div>
+        <label>Liga de Zoom o Meet (la misma cada semana)</label><input name="liga" value="${esc(a.liga || "")}" placeholder="https://zoom.us/j/…">
+        <label>Nota para los alumnos (opcional)</label><input name="nota" value="${esc(a.nota || "")}" placeholder="Ej. Esta semana: repaso del tema 3">
+        <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar</button></div>
+      </form>
+      ${a.alumnos.length ? `<div class="lista" style="border-radius:0;border-width:1px 0 0">${a.alumnos.map((x) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(x.nombre)}</div><div class="sub">${esc(x.correo)} · hasta ${fechaCorta(x.asesorias_hasta)}</div></div><div></div><div>${x.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="${wa(x.whatsapp)}">WhatsApp</a>` : ""}</div></div>`).join("")}</div>` : ""}
+    </section>`).join("");
+}
+document.addEventListener("submit", async (e) => {
+  const f = e.target.closest("[data-asesoria]");
+  if (!f) return;
+  e.preventDefault();
+  try { await api(`/api/admin/asesorias/${f.dataset.asesoria}`, { metodo: "PUT", datos: Object.fromEntries(new FormData(f)) }); aviso("Asesoría guardada ✓"); cargarAsesorias(); }
+  catch (err) { aviso(err.message); }
+});
+
 // ---------- Pagos ----------
 async function cargarPagos() {
   const r = await api("/api/admin/pagos");
   $("#pagos").innerHTML = `
-    ${!r.mp_listo ? `<div class="banda gracia"><p><b>Mercado Pago aún no está conectado.</b> Falta el Access Token de la cuenta de Diego (Secret <code>MP_ACCESS_TOKEN</code>). Mientras, los pagos se registran a mano desde la ficha del alumno.</p></div>` : ""}
+    ${!r.mp_listo ? `<div class="banda gracia"><p><b>Mercado Pago aún no está conectado.</b> Falta el Access Token de la cuenta de Diego (Secret <code>MP_ACCESS_TOKEN</code>). Mientras, los botones de compra mandan a WhatsApp y los pagos se registran a mano desde la ficha del alumno.</p></div>` : ""}
     ${r.mp_listo && !r.firma_lista ? `<div class="banda gracia"><p>Falta la clave secreta de webhooks (<code>MP_WEBHOOK_SECRET</code>) para validar los avisos de Mercado Pago.</p></div>` : ""}
     <div class="cifras">
       <div class="cifra"><b>${pesos(r.mes.total)}</b><span>Cobrado este mes</span></div>
-      <div class="cifra"><b>${r.mes.cobros}</b><span>Cobros este mes</span></div>
+      <div class="cifra"><b>${r.mes.cobros}</b><span>Pagos este mes</span></div>
     </div>
     <h3>Últimos pagos</h3>
-    <div class="lista">${r.pagos.length ? r.pagos.map((p) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(p.nombre || "—")}</div><div class="sub">${fechaCorta(p.fecha)} · ${String(p.mp_id).startsWith("manual") ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div><div>${pesos(p.monto)}</div><div></div></div>`).join("") : `<div class="vacio">Aún no hay pagos.</div>`}</div>
+    <div class="lista">${r.pagos.length ? r.pagos.map((p) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(p.nombre || "—")}</div><div class="sub">${fechaCorta(p.fecha)} · ${concepto(p.concepto)} · ${String(p.mp_id).startsWith("manual") ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div><div>${pesos(p.monto)}</div><div></div></div>`).join("") : `<div class="vacio">Aún no hay pagos.</div>`}</div>
     <h3 style="margin-top:26px">Avisos de Mercado Pago</h3>
-    <p class="ayuda">Cada vez que Mercado Pago cobra, falla un cobro o alguien cancela, llega un aviso y el acceso se ajusta solo.</p>
+    <p class="ayuda">Cada vez que alguien paga en Mercado Pago llega un aviso y su nivel se abre solo.</p>
     <div class="lista">${r.avisos.length ? r.avisos.map((a) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(a.tipo || "—")}</div><div class="sub">${esc(a.recibido.slice(0, 16).replace("T", " "))} UTC</div></div><div class="sub">${esc(a.resultado || "")}</div><div></div></div>`).join("") : `<div class="vacio">Sin avisos todavía.</div>`}</div>`;
 }
 

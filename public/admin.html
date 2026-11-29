@@ -26,6 +26,7 @@
   <nav class="pestanas" role="tablist">
     <button role="tab" aria-selected="true" data-tab="alumnos">Alumnos</button>
     <button role="tab" aria-selected="false" data-tab="contenido">Contenido</button>
+    <button role="tab" aria-selected="false" data-tab="asesorias">Asesorías</button>
     <button role="tab" aria-selected="false" data-tab="pagos">Pagos</button>
   </nav>
 
@@ -39,11 +40,17 @@
   </section>
 
   <section data-panel="contenido" hidden>
+    <nav class="niveles-tabs" id="nivel-admin"></nav>
     <div class="herramientas">
-      <p class="ayuda" style="flex:1;margin:0">Módulos = capítulos del manual. Dentro van los videos (liga de Vimeo) y las lecciones con ejercicios.</p>
-      <button class="btn btn-azul btn-chico" id="nuevo-modulo">+ Módulo</button>
+      <p class="ayuda" style="flex:1;margin:0">Cada nivel tiene sus temas. En cada tema: la <b>clase</b> grabada, las <b>actividades</b> (3) y el <b>examen</b>, y la parte del <b>manual</b> (se junta en el manual descargable del nivel).</p>
+      <button class="btn btn-azul btn-chico" id="nuevo-modulo">+ Tema</button>
     </div>
     <div id="lista-modulos"></div>
+  </section>
+
+  <section data-panel="asesorias" hidden>
+    <p class="ayuda">El horario y la liga de cada nivel. La liga solo la ven los alumnos con asesorías vigentes (un mes desde que compran el nivel o renuevan).</p>
+    <div id="asesorias"></div>
   </section>
 
   <section data-panel="pagos" hidden>

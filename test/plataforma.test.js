@@ -3,7 +3,7 @@ import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker/index.js";
 import { d1Local } from "../herramientas/d1-local.mjs";
-import { _reiniciar, accesoDe } from "../worker/db.js";
+import { _reiniciar, proximaAsesoria } from "../worker/db.js";
 import { hoyLocal, sumarDias, sumarMeses, hmacHex } from "../worker/util.js";
 import { parsear, sinRespuestas, calificar } from "../public/s/formato.js";
 
@@ -13,7 +13,7 @@ beforeEach(() => {
   _reiniciar();
   globalThis.fetch = fetchReal;
   env = {
-    DB: d1Local(), DEV_LOCAL: "1", ADMIN_EMAILS: "diego@demo.mx", PRECIO_NORMAL: "499", PRECIO_VIP: "899", GRACIA_DIAS: "3",
+    DB: d1Local(), DEV_LOCAL: "1", ADMIN_EMAILS: "diego@demo.mx", PRECIO_NIVEL: "400", PRECIO_ASESORIAS: "250", WHATSAPP: "523337081210",
     ASSETS: { fetch: async () => new Response("ok") },
   };
 });
@@ -44,14 +44,15 @@ test("fechas: sumar meses respeta fin de mes", () => {
   assert.equal(sumarMeses("2026-12-15", 1), "2027-01-15");
 });
 
-test("acceso: cortesía, al corriente, gracia, vencido, sin pago", () => {
-  const hoy = "2026-11-25";
-  assert.equal(accesoDe({ cortesia: 1 }, hoy).estado, "cortesia");
-  assert.equal(accesoDe({ acceso_hasta: "2026-12-01" }, hoy).estado, "al_corriente");
-  assert.equal(accesoDe({ acceso_hasta: "2026-11-23" }, hoy, 3).estado, "gracia");
-  assert.equal(accesoDe({ acceso_hasta: "2026-11-20" }, hoy, 3).ok, false);
-  assert.equal(accesoDe({}, hoy).estado, "sin_pago");
-  assert.equal(accesoDe({ cortesia: 1, baja: 1 }, hoy).ok, false);
+test("próxima asesoría: mismo día antes de que termine, si no la otra semana", () => {
+  // sáb 28 nov 2026 22:00 en Chihuahua = dom 29 nov 04:00 UTC
+  const sab22 = Date.parse("2026-11-29T04:00:00Z");
+  assert.equal(proximaAsesoria(1, "21:00", sab22), "2026-11-30"); // lunes
+  assert.equal(proximaAsesoria(5, "21:00", sab22), "2026-12-04"); // viernes
+  const lun2030 = Date.parse("2026-12-01T02:30:00Z"); // lun 30 nov 20:30 local
+  assert.equal(proximaAsesoria(1, "21:00", lun2030), "2026-11-30");
+  const lun2130 = Date.parse("2026-12-01T03:30:00Z"); // lun 30 nov 21:30 local
+  assert.equal(proximaAsesoria(1, "21:00", lun2130), "2026-12-07");
 });
 
 test("formato: lee la lección, esconde respuestas y califica", () => {
@@ -65,38 +66,73 @@ test("formato: lee la lección, esconde respuestas y califica", () => {
   assert.equal(calificar(b, { e1: 0 }).aciertos, 0);
 });
 
-test("registro → sin acceso → pago en efectivo → ve sus lecciones y las califica", async () => {
+test("registro → sin nivel → pago en efectivo del Básico → ve clase, actividades con intentos y manual", async () => {
   const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "614 111 2233" });
   let yo = await llamar("/api/yo", { cookie: c });
-  assert.equal(yo.j.acceso.estado, "sin_pago");
-  assert.equal(yo.j.precios.vip, 899);
+  assert.equal(yo.j.niveles.basico.comprado, false);
+  assert.equal(yo.j.precios.nivel, 400);
 
   let cat = await llamar("/api/catalogo", { cookie: c });
-  const lec = cat.j.modulos[0].lecciones[0];
-  assert.equal(lec.bloqueado, true);
-  assert.equal((await llamar(`/api/leccion/${lec.id}`, { cookie: c })).status, 403);
+  const basico = cat.j.niveles.find((n) => n.nivel === "basico");
+  assert.equal(basico.asesoria.dia, 1);
+  assert.equal(basico.asesoria.hora_ini, "20:00");
+  const act = basico.temas[0].actividades[0];
+  assert.equal((await llamar(`/api/leccion/${act.id}`, { cookie: c })).status, 403);
+  assert.equal((await llamar("/api/manual/basico", { cookie: c })).status, 403);
 
-  // Diego registra un pago en efectivo desde el panel.
+  // Diego registra un pago en efectivo del Básico desde el panel.
   const admin = await entrar("diego@demo.mx");
-  const lista = await llamar("/api/admin/alumnos", { cookie: admin });
-  assert.equal(lista.j.resumen.sin_pago, 1);
+  let lista = await llamar("/api/admin/alumnos", { cookie: admin });
+  assert.equal(lista.j.resumen.sin_compra, 1);
   const ana = lista.j.alumnos.find((a) => a.correo === "ana@demo.mx");
-  assert.equal((await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { monto: 499, metodo: "efectivo" } })).status, 200);
+  const renovarSinNivel = await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "asesorias", nivel: "basico", monto: 250 } });
+  assert.equal(renovarSinNivel.status, 400);
+  assert.equal((await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 400, metodo: "efectivo" } })).status, 200);
+  await llamar("/api/admin/asesorias/basico", { metodo: "PUT", cookie: admin, datos: { dia: 1, hora_ini: "20:00", hora_fin: "21:00", liga: "https://zoom.us/j/123" } });
 
   yo = await llamar("/api/yo", { cookie: c });
-  assert.equal(yo.j.acceso.estado, "al_corriente");
-  assert.equal(yo.j.acceso.hasta, sumarMeses(hoyLocal(), 1));
+  assert.equal(yo.j.niveles.basico.comprado, true);
+  assert.equal(yo.j.niveles.basico.asesorias, true);
+  assert.equal(yo.j.niveles.basico.asesorias_hasta, sumarMeses(hoyLocal(), 1));
+  assert.equal(yo.j.niveles.intermedio.comprado, false);
 
   cat = await llamar("/api/catalogo", { cookie: c });
-  assert.equal(cat.j.modulos[0].lecciones[0].bloqueado, false);
-  assert.equal(cat.j.modulos[1].bloqueado, true, "el módulo VIP sigue cerrado para Normal");
+  assert.equal(cat.j.niveles[0].asesoria.liga, "https://zoom.us/j/123");
+  assert.equal(cat.j.niveles[1].asesoria.liga, undefined, "la liga del Intermedio no le llega");
 
-  const l = await llamar(`/api/leccion/${lec.id}`, { cookie: c });
+  // Dos intentos: se guardan los dos.
+  const l = await llamar(`/api/leccion/${act.id}`, { cookie: c });
   assert.equal(l.status, 200);
   assert.ok(l.j.marca.startsWith("ana@demo.mx"));
-  const r = await llamar(`/api/leccion/${lec.id}/respuestas`, { metodo: "POST", cookie: c, datos: { datos: { e1: 1, e2: 0, e3: ["is", "am"], e4: "My name is Ana." } } });
-  assert.equal(r.j.resultado.aciertos, 4);
-  assert.equal(r.j.resultado.total, 4);
+  const r1 = await llamar(`/api/leccion/${act.id}/respuestas`, { metodo: "POST", cookie: c, datos: { datos: { e1: 0, e2: 0, e3: ["is", "am"] } } });
+  assert.equal(r1.j.resultado.aciertos, 3);
+  const r2 = await llamar(`/api/leccion/${act.id}/respuestas`, { metodo: "POST", cookie: c, datos: { datos: { e1: 1, e2: 0, e3: ["is", "am"] } } });
+  assert.equal(r2.j.resultado.aciertos, 4);
+  assert.equal(r2.j.intentos.length, 2);
+  assert.deepEqual(r2.j.intentos.map((x) => x.aciertos), [4, 3]);
+  cat = await llamar("/api/catalogo", { cookie: c });
+  const a2 = cat.j.niveles[0].temas[0].actividades.find((x) => x.id === act.id);
+  assert.equal(a2.intentos, 2); assert.equal(a2.mejor, 100);
+
+  const man = await llamar("/api/manual/basico", { cookie: c });
+  assert.equal(man.status, 200);
+  assert.equal(man.j.alumno.nombre, "Ana López");
+  assert.equal(man.j.partes.length, 1);
+  assert.equal((await llamar(`/api/leccion/${act.id}/respuestas`, { metodo: "POST", cookie: c, datos: { datos: {} } })).status, 200);
+
+  // Renovar asesorías suma un mes desde el fin del actual.
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "asesorias", nivel: "basico", monto: 250 } });
+  yo = await llamar("/api/yo", { cookie: c });
+  assert.equal(yo.j.niveles.basico.asesorias_hasta, sumarMeses(sumarMeses(hoyLocal(), 1), 1));
+
+  // Asesorías vencidas: conserva el nivel, pierde la liga.
+  env.DB._db.prepare("UPDATE compras SET asesorias_hasta = ?").run(sumarDias(hoyLocal(), -1));
+  yo = await llamar("/api/yo", { cookie: c });
+  assert.equal(yo.j.niveles.basico.comprado, true);
+  assert.equal(yo.j.niveles.basico.asesorias, false);
+  cat = await llamar("/api/catalogo", { cookie: c });
+  assert.equal(cat.j.niveles[0].asesoria.liga, undefined);
+  assert.equal((await llamar(`/api/leccion/${act.id}`, { cookie: c })).status, 200);
 });
 
 test("alumno normal no entra al panel; una sola sesión por cuenta", async () => {
@@ -116,78 +152,94 @@ test("correo desconocido pide registro; código equivocado no entra", async () =
   assert.equal(e.status, 400);
 });
 
-test("Mercado Pago: aviso con firma prende el acceso, no duplica y rechaza firma falsa", async () => {
+test("Mercado Pago: Checkout Pro por nivel; aviso con firma abre el nivel una sola vez y rechaza firma falsa", async () => {
   env.MP_ACCESS_TOKEN = "TEST-token";
   env.MP_WEBHOOK_SECRET = "secreto";
   const c = await entrar("ana@demo.mx", { nombre: "Ana", whatsapp: "6141112233" });
 
-  // MP simulado
-  const llamadas = [];
   globalThis.fetch = async (url, opts = {}) => {
-    llamadas.push(`${opts.method || "GET"} ${url}`);
     const u = String(url);
-    if (u.endsWith("/preapproval") && opts.method === "POST") {
+    if (u.endsWith("/checkout/preferences") && opts.method === "POST") {
       const b = JSON.parse(opts.body);
-      assert.equal(b.auto_recurring.transaction_amount, 899);
-      assert.equal(b.external_reference, "alumno:1:vip");
-      return Response.json({ id: "pre123", status: "pending", init_point: "https://www.mercadopago.com.mx/subscriptions/checkout?preapproval_id=pre123" });
+      assert.equal(b.items[0].unit_price, 400);
+      assert.equal(b.items[0].currency_id, "MXN");
+      assert.equal(b.external_reference, "alumno:1:nivel:intermedio");
+      assert.ok(b.notification_url.endsWith("/api/mp/aviso?source_news=webhooks"));
+      return Response.json({ id: "pref1", init_point: "https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=pref1" });
     }
-    if (u.endsWith("/preapproval/pre123")) return Response.json({ id: "pre123", status: "authorized", external_reference: "alumno:1:vip" });
-    if (u.endsWith("/authorized_payments/777")) return Response.json({ id: 777, preapproval_id: "pre123", status: "processed", transaction_amount: 899, payment: { id: 1, status: "approved" } });
+    if (u.endsWith("/v1/payments/777")) return Response.json({ id: 777, status: "approved", transaction_amount: 400, external_reference: "alumno:1:nivel:intermedio" });
+    if (u.endsWith("/v1/payments/778")) return Response.json({ id: 778, status: "rejected", transaction_amount: 400, external_reference: "alumno:1:nivel:avanzado" });
+    if (u.includes("/v1/payments/search")) return Response.json({ results: [] });
     return Response.json({}, { status: 404 });
   };
 
-  const s = await llamar("/api/pago/suscribir", { metodo: "POST", cookie: c, datos: { plan: "vip" } });
-  assert.ok(s.j.liga.includes("pre123"));
+  const s = await llamar("/api/pago/crear", { metodo: "POST", cookie: c, datos: { concepto: "nivel", nivel: "intermedio" } });
+  assert.equal(s.status, 200, JSON.stringify(s.j));
+  assert.ok(s.j.liga.includes("pref1"));
+  assert.equal((await llamar("/api/pago/crear", { metodo: "POST", cookie: c, datos: { concepto: "asesorias", nivel: "intermedio" } })).j.codigo, "sin_nivel");
 
   const firmar = async (id, ts = "1700000000", req = "req-1") => ({ "x-signature": `ts=${ts},v1=${await hmacHex("secreto", `id:${id};request-id:${req};ts:${ts};`)}`, "x-request-id": req });
-
-  const falsa = await llamar("/api/mp/aviso?type=subscription_authorized_payment&data.id=777", { metodo: "POST", datos: { type: "subscription_authorized_payment", data: { id: "777" } }, headers: { "x-signature": "ts=1,v1=abc", "x-request-id": "x" } });
+  const falsa = await llamar("/api/mp/aviso?type=payment&data.id=777", { metodo: "POST", datos: { type: "payment", data: { id: "777" } }, headers: { "x-signature": "ts=1,v1=abc", "x-request-id": "x" } });
   assert.equal(falsa.status, 401);
+  assert.equal((await llamar("/api/yo", { cookie: c })).j.niveles.intermedio.comprado, false);
 
   for (let i = 0; i < 2; i++) {
-    const ok = await llamar("/api/mp/aviso?type=subscription_authorized_payment&data.id=777", { metodo: "POST", datos: { type: "subscription_authorized_payment", data: { id: "777" } }, headers: await firmar("777") });
+    const ok = await llamar("/api/mp/aviso?type=payment&data.id=777", { metodo: "POST", datos: { type: "payment", data: { id: "777" } }, headers: await firmar("777") });
     assert.equal(ok.status, 200);
   }
+  await llamar("/api/mp/aviso?type=payment&data.id=778", { metodo: "POST", datos: { type: "payment", data: { id: "778" } }, headers: await firmar("778") });
   const yo = await llamar("/api/yo", { cookie: c });
-  assert.equal(yo.j.acceso.estado, "al_corriente");
-  assert.equal(yo.j.plan, "vip");
-  assert.equal(yo.j.suscripcion, "authorized");
-  assert.equal(yo.j.acceso.hasta, sumarMeses(hoyLocal(), 1), "el aviso repetido no suma otro mes");
+  assert.equal(yo.j.niveles.intermedio.comprado, true);
+  assert.equal(yo.j.niveles.avanzado.comprado, false, "pago rechazado no abre");
+  assert.equal(yo.j.niveles.intermedio.asesorias_hasta, sumarMeses(hoyLocal(), 1), "el aviso repetido no suma otro mes");
+  const pagos = env.DB._db.prepare("SELECT * FROM pagos").all();
+  assert.equal(pagos.length, 1);
+  assert.equal(pagos[0].concepto, "nivel:intermedio");
 
-  // Cancelación: conserva el mes pagado.
-  globalThis.fetch = async (url, opts = {}) => Response.json({ id: "pre123", status: "cancelled" });
-  const can = await llamar("/api/pago/cancelar", { metodo: "POST", cookie: c });
-  assert.equal(can.status, 200);
-  const yo2 = await llamar("/api/yo", { cookie: c });
-  assert.equal(yo2.j.acceso.ok, true);
-  assert.equal(yo2.j.suscripcion, "cancelled");
+  // Ya tiene el nivel: no lo deja comprar dos veces; renovar asesorías sí.
+  assert.equal((await llamar("/api/pago/crear", { metodo: "POST", cookie: c, datos: { concepto: "nivel", nivel: "intermedio" } })).j.codigo, "ya_tiene");
+
+  // Al volver del checkout con payment_id también se registra (si el aviso no llegó). Otro alumno no puede usar ese pago.
+  const c2 = await entrar("beto@demo.mx", { nombre: "Beto", whatsapp: "6149990000" });
+  await llamar("/api/pago/revisar", { metodo: "POST", cookie: c2, datos: { payment_id: "777" } });
+  assert.equal((await llamar("/api/yo", { cookie: c2 })).j.niveles.intermedio.comprado, false);
 });
 
-test("sin precio o sin Mercado Pago no deja pagar en línea", async () => {
+test("sin Mercado Pago no deja pagar en línea (el front manda a WhatsApp)", async () => {
   const c = await entrar("ana@demo.mx", { nombre: "Ana", whatsapp: "6141112233" });
-  const r = await llamar("/api/pago/suscribir", { metodo: "POST", cookie: c, datos: { plan: "normal" } });
+  const r = await llamar("/api/pago/crear", { metodo: "POST", cookie: c, datos: { concepto: "nivel", nivel: "basico" } });
   assert.equal(r.status, 503); assert.equal(r.j.codigo, "sin_mp");
+  const p = await llamar("/api/publico");
+  assert.equal(p.j.pago_en_linea, false);
+  assert.equal(p.j.whatsapp, "523337081210");
 });
 
-test("vencido después de la gracia pierde acceso", async () => {
-  const c = await entrar("carla@demo.mx", { nombre: "Carla", whatsapp: "6143334455" });
-  env.DB._db.prepare("UPDATE alumnos SET acceso_hasta = ? WHERE correo = 'carla@demo.mx'").run(sumarDias(hoyLocal(), -5));
+test("cortesía ve los 3 niveles; baja no entra", async () => {
+  const c = await entrar("maria@demo.mx", { nombre: "María", whatsapp: "6145556677" });
+  env.DB._db.prepare("UPDATE alumnos SET cortesia = 1 WHERE correo = 'maria@demo.mx'").run();
   const yo = await llamar("/api/yo", { cookie: c });
-  assert.equal(yo.j.acceso.estado, "vencido");
-  env.DB._db.prepare("UPDATE alumnos SET acceso_hasta = ? WHERE correo = 'carla@demo.mx'").run(sumarDias(hoyLocal(), -2));
-  assert.equal((await llamar("/api/yo", { cookie: c })).j.acceso.estado, "gracia");
+  assert.ok(["basico", "intermedio", "avanzado"].every((n) => yo.j.niveles[n].comprado));
+  env.DB._db.prepare("UPDATE alumnos SET baja = 1 WHERE correo = 'maria@demo.mx'").run();
+  assert.equal((await llamar("/api/yo", { cookie: c })).status, 401);
 });
 
-test("panel: crea módulo, video con liga de Vimeo y lección", async () => {
+test("panel: crea tema en Intermedio, clase con liga de Vimeo, examen y manual", async () => {
   const admin = await entrar("diego@demo.mx");
-  assert.equal((await llamar("/api/admin/modulos", { metodo: "POST", cookie: admin, datos: { titulo: "Módulo 2", plan_min: "normal", orden: 3 } })).status, 200);
-  const v = await llamar("/api/admin/videos", { metodo: "POST", cookie: admin, datos: { modulo_id: 3, titulo: "Clase 3", liga: "https://vimeo.com/123456789/abcdef1234" } });
+  assert.equal((await llamar("/api/admin/modulos", { metodo: "POST", cookie: admin, datos: { titulo: "Tema 1 · Past simple", nivel: "intermedio", orden: 1 } })).status, 200);
+  const cont0 = await llamar("/api/admin/contenido", { cookie: admin });
+  const tema = cont0.j.modulos.find((x) => x.titulo === "Tema 1 · Past simple");
+  assert.equal(tema.nivel, "intermedio");
+  const v = await llamar("/api/admin/videos", { metodo: "POST", cookie: admin, datos: { modulo_id: tema.id, titulo: "Clase", liga: "https://vimeo.com/123456789/abcdef1234" } });
   assert.equal(v.status, 200, JSON.stringify(v.j));
-  const malo = await llamar("/api/admin/videos", { metodo: "POST", cookie: admin, datos: { modulo_id: 3, titulo: "X", liga: "https://youtube.com/watch?v=1" } });
+  const malo = await llamar("/api/admin/videos", { metodo: "POST", cookie: admin, datos: { modulo_id: tema.id, titulo: "X", liga: "https://youtube.com/watch?v=1" } });
   assert.equal(malo.status, 400);
+  assert.equal((await llamar("/api/admin/lecciones", { metodo: "POST", cookie: admin, datos: { modulo_id: tema.id, titulo: "Examen", tipo: "examen", texto: "? I ___ tired. | *was | were" } })).status, 200);
+  assert.equal((await llamar("/api/admin/lecciones", { metodo: "POST", cookie: admin, datos: { modulo_id: tema.id, titulo: "Manual", tipo: "manual", texto: "# Past simple\nExplicación." } })).status, 200);
   const cont = await llamar("/api/admin/contenido", { cookie: admin });
-  const m = cont.j.modulos.find((x) => x.titulo === "Módulo 2");
+  const m = cont.j.modulos.find((x) => x.id === tema.id);
   assert.equal(m.videos[0].vimeo_id, "123456789");
-  assert.equal(m.videos[0].vimeo_h, "abcdef1234");
+  assert.deepEqual(m.lecciones.map((l) => l.tipo).sort(), ["examen", "manual"]);
+  const ases = await llamar("/api/admin/asesorias", { cookie: admin });
+  assert.deepEqual(ases.j.asesorias.map((a) => a.dia), [1, 3, 5]);
+  assert.equal((await llamar("/api/admin/asesorias/basico", { metodo: "PUT", cookie: admin, datos: { dia: 1, liga: "zoom.us/j/1" } })).status, 400);
 });

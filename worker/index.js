@@ -1,11 +1,11 @@
-// Teacher Diego — plataforma de clases de inglés con membresía (Cloudflare Worker + D1, sin compilación).
+// Teacher Diego — plataforma de inglés por niveles (pago único por nivel) (Cloudflare Worker + D1, sin compilación).
 // Páginas estáticas en public/ (landing, /entrar, /clases, /admin); todo /api/* lo atiende este Worker.
 import { json, Publico } from "./util.js";
 import { asegurarTablas } from "./db.js";
 import { rutasAuth, sesionActual } from "./auth.js";
 import { rutasAlumno } from "./contenido.js";
 import { rutasAdmin } from "./admin.js";
-import { rutasPago, avisoMP, precioDe } from "./mp.js";
+import { rutasPago, avisoMP, precios } from "./mp.js";
 
 const SEGURIDAD = {
   "X-Content-Type-Options": "nosniff",
@@ -27,7 +27,7 @@ export default {
       const res = await env.ASSETS.fetch(request);
       const out = new Response(res.body, res);
       for (const [k, v] of Object.entries(SEGURIDAD)) out.headers.set(k, v);
-      if (/^\/(clases|admin|entrar)(\.html)?$/.test(url.pathname)) out.headers.set("Cache-Control", "no-store");
+      if (/^\/(clases|admin|entrar|manual)(\.html)?$/.test(url.pathname)) out.headers.set("Cache-Control", "no-store");
       return out;
     }
 
@@ -36,7 +36,7 @@ export default {
       if (url.pathname === "/api/mp/aviso" && request.method === "POST") return await avisoMP(request, env, url);
       // Datos públicos de la landing (precios y WhatsApp salen de wrangler.jsonc, un solo lugar).
       if (url.pathname === "/api/publico" && request.method === "GET") {
-        return json({ precios: { normal: precioDe(env, "normal"), vip: precioDe(env, "vip") }, whatsapp: env.WHATSAPP || "" }, 200, { "Cache-Control": "public, max-age=300" });
+        return json({ precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN }, 200, { "Cache-Control": "public, max-age=300" });
       }
 
       const auth = await rutasAuth(request, env, url);

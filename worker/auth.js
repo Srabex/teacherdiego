@@ -1,7 +1,7 @@
 // Entrar con código de 6 dígitos por correo (Resend) y sesión en cookie (en la base solo el hash).
 // Una sola sesión activa por alumno: al entrar en otro dispositivo se cierra la anterior (frena cuentas prestadas).
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, esc, sha, aleatorio, iso, hoyLocal, lista } from "./util.js";
-import { accesoDe, gracia } from "./db.js";
+import { nivelesDe } from "./db.js";
 
 const COOKIE = "td_sesion";
 const DIAS_SESION = 30;
@@ -32,22 +32,22 @@ export async function sesionActual(env, request) {
   if (!s) return null;
   const a = await env.DB.prepare("SELECT * FROM alumnos WHERE id = ?").bind(s.alumno_id).first();
   if (!a) return null;
+  if (a.baja && !esAdmin(env, a.correo)) return null;
   return yo(env, a);
 }
 
-export function yo(env, a) {
+/** Alumno + sus niveles (comprado / asesorías vigentes). */
+export async function yo(env, a) {
   const admin = esAdmin(env, a.correo);
-  const acceso = admin ? { ok: true, estado: "cortesia" } : accesoDe(a, hoyLocal(), gracia(env));
-  return { a, admin, acceso, plan: admin ? "vip" : a.plan };
+  return { a, admin, niveles: await nivelesDe(env, a, admin, hoyLocal()) };
 }
 
 export const publicoYo = (r) => ({
   nombre: String(r.a.nombre || "").split(" ")[0],
+  nombre_completo: r.a.nombre,
   correo: r.a.correo,
-  plan: r.plan,
   admin: r.admin,
-  acceso: r.acceso,
-  suscripcion: r.a.mp_estado || null,
+  niveles: r.niveles,
 });
 
 async function enviarCodigo(env, correo, nombre, codigo) {
@@ -144,6 +144,7 @@ export async function rutasAuth(request, env, url) {
     }
     const a = await buscarPorCorreo(env, correo);
     if (!a) throw new Publico("No encontramos ese correo.", 404, "no_encontrado");
+    if (a.baja && !esAdmin(env, correo)) throw new Publico("Tu cuenta está desactivada. Escríbenos por WhatsApp.", 403, "baja");
     const t = aleatorio(32);
     const admin = esAdmin(env, correo);
     const dispositivo = limpiar(request.headers.get("User-Agent"), 160);
@@ -156,7 +157,7 @@ export async function rutasAuth(request, env, url) {
         .bind(await sha(t), a.id, iso(DIAS_SESION * 864e5), iso(), dispositivo),
       env.DB.prepare("UPDATE alumnos SET ultimo_acceso = ? WHERE id = ?").bind(iso(), a.id),
     ]);
-    return conCookie(json(publicoYo(yo(env, a))), t, DIAS_SESION * 86400);
+    return conCookie(json(publicoYo(await yo(env, a))), t, DIAS_SESION * 86400);
   }
 
   if (pathname === "/api/salir" && m === "POST") {

@@ -33,6 +33,8 @@ export const pesos = (n) => (Number(n) ? `$${Number(n).toLocaleString("es-MX")}`
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 export function fechaCorta(f) {
   if (!f) return "—";
+  // Fecha con hora (ISO en UTC) → día local de quien la ve; fecha sola (AAAA-MM-DD) → tal cual.
+  if (String(f).length > 10) { const t = new Date(f); if (!isNaN(t)) return `${t.getDate()} ${MESES[t.getMonth()]} ${t.getFullYear()}`; }
   const [y, m, d] = String(f).slice(0, 10).split("-").map(Number);
   return `${d} ${MESES[m - 1]} ${y}`;
 }

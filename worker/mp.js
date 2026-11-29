@@ -1,15 +1,18 @@
-// Mercado Pago: suscripción mensual domiciliada (API de Suscripciones, /preapproval).
-// Flujo: el alumno elige Normal o VIP → creamos su suscripción → lo mandamos al checkout de MP (init_point) →
-// MP nos avisa (webhook /api/mp/aviso) cada cambio y cada cobro → aquí se prende o se extiende el acceso.
-// Si cancela o deja de pagar, el acceso dura hasta el fin del mes pagado + GRACIA_DIAS y se apaga solo.
+// Mercado Pago: pago único por nivel con Checkout Pro (/checkout/preferences).
+// Flujo: el alumno elige un nivel → creamos una "preferencia" → lo mandamos al checkout de MP (init_point) →
+// MP avisa (webhook /api/mp/aviso, tipo "payment") → si el pago está aprobado se registra la compra una sola vez.
+// Conceptos: "nivel" (el nivel para siempre + 1 mes de asesorías) y "asesorias" (renovar 1 mes de asesorías).
 // Secrets: MP_ACCESS_TOKEN (Access Token de producción de la app de Diego) y MP_WEBHOOK_SECRET (clave secreta de Webhooks).
-import { json, Publico, leerJson, iso, hoyLocal, sumarMeses, sumarDias, hmacHex } from "./util.js";
-import { PLANES, gracia } from "./db.js";
+import { json, Publico, leerJson, iso, hoyLocal, sumarMeses, hmacHex } from "./util.js";
+import { NIVELES, NOMBRE_NIVEL, esNivel } from "./db.js";
 
 const API = "https://api.mercadopago.com";
+export const CONCEPTOS = ["nivel", "asesorias"];
 
-export const precioDe = (env, plan) => Number(plan === "vip" ? env.PRECIO_VIP : env.PRECIO_NORMAL) || 0;
-export const nombrePlan = (p) => (p === "vip" ? "VIP" : "Normal");
+export const precioDe = (env, concepto) => Number(concepto === "asesorias" ? env.PRECIO_ASESORIAS : env.PRECIO_NIVEL) || 0;
+export const precios = (env) => ({ nivel: precioDe(env, "nivel"), asesorias: precioDe(env, "asesorias") });
+export const nombreConcepto = (concepto, nivel) =>
+  concepto === "asesorias" ? `Asesorías en vivo · ${NOMBRE_NIVEL[nivel]} (1 mes)` : `Nivel ${NOMBRE_NIVEL[nivel]}`;
 
 async function mp(env, path, opts = {}) {
   if (!env.MP_ACCESS_TOKEN) throw new Publico("El pago en línea todavía no está listo. Escríbenos por WhatsApp.", 503, "sin_mp");
@@ -25,103 +28,90 @@ async function mp(env, path, opts = {}) {
   return datos;
 }
 
-/** external_reference = "alumno:<id>:<plan>" */
-const referencia = (id, plan) => `alumno:${id}:${plan}`;
-function leerReferencia(ref) {
-  const m = /^alumno:(\d+):(normal|vip)$/.exec(String(ref || ""));
-  return m ? { id: Number(m[1]), plan: m[2] } : null;
-}
-
-/** Crea la suscripción (o cambia el monto si ya tiene una activa) y regresa la liga de pago. */
-export async function suscribir(env, r, plan, origen) {
-  if (!PLANES.includes(plan)) throw new Publico("Elige Normal o VIP.");
-  const monto = precioDe(env, plan);
-  if (!monto) throw new Publico("Todavía no hay precio para esa membresía.", 503, "sin_precio");
-  const a = r.a;
-
-  // Ya tiene suscripción autorizada: solo se cambia el plan y el monto (el cambio aplica desde el siguiente cobro).
-  if (a.mp_suscripcion && a.mp_estado === "authorized") {
-    if (a.plan === plan) return { ok: true, ya: true };
-    await mp(env, `/preapproval/${encodeURIComponent(a.mp_suscripcion)}`, {
-      method: "PUT",
-      body: JSON.stringify({
-        reason: `Teacher Diego · Membresía ${nombrePlan(plan)}`,
-        external_reference: referencia(a.id, plan),
-        auto_recurring: { transaction_amount: monto, currency_id: "MXN" },
-      }),
-    });
-    await env.DB.prepare("UPDATE alumnos SET plan = ? WHERE id = ?").bind(plan, a.id).run();
-    return { ok: true, cambio: true };
-  }
-
-  const pre = await mp(env, "/preapproval", {
-    method: "POST",
-    body: JSON.stringify({
-      reason: `Teacher Diego · Membresía ${nombrePlan(plan)}`,
-      external_reference: referencia(a.id, plan),
-      payer_email: a.correo,
-      auto_recurring: { frequency: 1, frequency_type: "months", transaction_amount: monto, currency_id: "MXN" },
-      back_url: `${origen}/clases?pago=listo`,
-      status: "pending",
-    }),
-  });
-  await env.DB.prepare("UPDATE alumnos SET mp_suscripcion = ?, mp_estado = ? WHERE id = ?").bind(String(pre.id), pre.status || "pending", a.id).run();
-  return { ok: true, liga: pre.init_point };
-}
-
-export async function cancelar(env, a) {
-  if (!a.mp_suscripcion) throw new Publico("No tienes una suscripción activa.");
-  await mp(env, `/preapproval/${encodeURIComponent(a.mp_suscripcion)}`, { method: "PUT", body: JSON.stringify({ status: "cancelled" }) });
-  await env.DB.prepare("UPDATE alumnos SET mp_estado = 'cancelled' WHERE id = ?").bind(a.id).run();
-  return { ok: true, hasta: a.acceso_hasta };
-}
-
-async function alumnoDeSuscripcion(env, pre) {
-  const ref = leerReferencia(pre.external_reference);
-  return env.DB.prepare("SELECT * FROM alumnos WHERE mp_suscripcion = ? OR id = ? ORDER BY (mp_suscripcion = ?) DESC LIMIT 1")
-    .bind(String(pre.id), ref?.id ?? -1, String(pre.id)).first();
-}
-
-/** Copia el estado de la suscripción de MP a la ficha del alumno. */
-export async function sincronizarSuscripcion(env, pre) {
-  const a = await alumnoDeSuscripcion(env, pre);
-  if (!a) return "sin_alumno";
-  const ref = leerReferencia(pre.external_reference);
-  const plan = pre.status === "authorized" && ref ? ref.plan : a.plan;
-  await env.DB.prepare("UPDATE alumnos SET mp_suscripcion = ?, mp_estado = ?, plan = ? WHERE id = ?")
-    .bind(String(pre.id), pre.status || null, plan, a.id).run();
-  return `alumno ${a.id}: ${pre.status}`;
+/** external_reference = "alumno:<id>:<concepto>:<nivel>" */
+export const referencia = (id, concepto, nivel) => `alumno:${id}:${concepto}:${nivel}`;
+export function leerReferencia(ref) {
+  const m = /^alumno:(\d+):(nivel|asesorias):(basico|intermedio|avanzado)$/.exec(String(ref || ""));
+  return m ? { id: Number(m[1]), concepto: m[2], nivel: m[3] } : null;
 }
 
 /**
- * Registra un cobro aprobado (una sola vez por id de MP) y extiende el acceso un mes.
- * Si estaba al corriente o en gracia, el mes se suma a su fecha; si ya había vencido, cuenta desde hoy.
+ * Registra una compra una sola vez por id de pago (MP o manual).
+ * - nivel: queda para siempre y abre un mes de asesorías desde hoy (si ya lo tenía, suma un mes de asesorías).
+ * - asesorias: suma un mes desde el fin de su mes actual (o desde hoy si ya había terminado). Solo si tiene el nivel.
  */
-export async function registrarPago(env, alumnoId, mpId, monto, fecha = iso()) {
-  const r = await env.DB.prepare("INSERT OR IGNORE INTO pagos (alumno_id, mp_id, monto, estado, fecha) VALUES (?, ?, ?, 'aprobado', ?)")
-    .bind(alumnoId, String(mpId), monto ?? null, fecha).run();
-  if (!(r?.meta?.changes ?? r?.changes)) return false;
-  const a = await env.DB.prepare("SELECT acceso_hasta FROM alumnos WHERE id = ?").bind(alumnoId).first();
+export async function registrarCompra(env, { alumnoId, concepto, nivel, pagoId, monto = null, fecha = iso(), detalle = null }) {
+  if (!esNivel(nivel) || !CONCEPTOS.includes(concepto)) return "concepto inválido";
+  const tiene = await env.DB.prepare("SELECT * FROM compras WHERE alumno_id = ? AND nivel = ?").bind(alumnoId, nivel).first();
+  if (concepto === "asesorias" && !tiene) return "sin nivel";
+  const r = await env.DB.prepare("INSERT OR IGNORE INTO pagos (alumno_id, mp_id, monto, estado, fecha, detalle, concepto) VALUES (?, ?, ?, 'aprobado', ?, ?, ?)")
+    .bind(alumnoId, String(pagoId), monto, fecha, detalle, `${concepto}:${nivel}`).run();
+  if (!(r?.meta?.changes ?? r?.changes)) return "repetido";
   const hoy = hoyLocal();
-  const vigente = a?.acceso_hasta && sumarDias(a.acceso_hasta, gracia(env)) >= hoy;
-  const base = vigente && a.acceso_hasta > hoy ? a.acceso_hasta : hoy;
-  await env.DB.prepare("UPDATE alumnos SET acceso_hasta = ? WHERE id = ?").bind(sumarMeses(base, 1), alumnoId).run();
-  return true;
+  if (!tiene) {
+    await env.DB.prepare("INSERT INTO compras (alumno_id, nivel, desde, asesorias_hasta) VALUES (?, ?, ?, ?)").bind(alumnoId, nivel, hoy, sumarMeses(hoy, 1)).run();
+  } else {
+    const base = tiene.asesorias_hasta && tiene.asesorias_hasta >= hoy ? tiene.asesorias_hasta : hoy;
+    await env.DB.prepare("UPDATE compras SET asesorias_hasta = ? WHERE alumno_id = ? AND nivel = ?").bind(sumarMeses(base, 1), alumnoId, nivel).run();
+  }
+  return "ok";
 }
 
-/** Revisa en MP la suscripción y sus cobros (por si un aviso no llegó). Lo usan el regreso del checkout y el panel. */
-export async function revisarAlumno(env, a) {
-  if (!a.mp_suscripcion) return { ok: true, sin: true };
-  const pre = await mp(env, `/preapproval/${encodeURIComponent(a.mp_suscripcion)}`);
-  await sincronizarSuscripcion(env, pre);
-  const lista = await mp(env, `/authorized_payments/search?preapproval_id=${encodeURIComponent(a.mp_suscripcion)}`).catch(() => ({ results: [] }));
+/** Crea la preferencia de Checkout Pro y regresa la liga de pago. */
+export async function crearPago(env, r, concepto, nivel, origen) {
+  if (!esNivel(nivel)) throw new Publico("Elige un nivel.");
+  if (!CONCEPTOS.includes(concepto)) throw new Publico("¿Qué quieres pagar?");
+  const n = r.niveles[nivel];
+  if (concepto === "nivel" && n?.comprado) throw new Publico("Ya tienes este nivel. Si quieres más asesorías, renuévalas.", 409, "ya_tiene");
+  if (concepto === "asesorias" && !n?.comprado) throw new Publico("Primero compra el nivel (incluye un mes de asesorías).", 409, "sin_nivel");
+  const monto = precioDe(env, concepto);
+  if (!monto) throw new Publico("Todavía no hay precio para esto. Escríbenos por WhatsApp.", 503, "sin_precio");
+  const titulo = `Teacher Diego · ${nombreConcepto(concepto, nivel)}`;
+  const pref = await mp(env, "/checkout/preferences", {
+    method: "POST",
+    body: JSON.stringify({
+      items: [{ id: `${concepto}-${nivel}`, title: titulo, quantity: 1, unit_price: monto, currency_id: "MXN" }],
+      payer: { email: r.a.correo, name: r.a.nombre },
+      external_reference: referencia(r.a.id, concepto, nivel),
+      back_urls: { success: `${origen}/clases?pago=listo`, pending: `${origen}/clases?pago=listo`, failure: `${origen}/clases?pago=fallo` },
+      auto_return: "approved",
+      notification_url: `${origen}/api/mp/aviso?source_news=webhooks`,
+      statement_descriptor: "TEACHER DIEGO",
+    }),
+  });
+  return { ok: true, liga: pref.init_point };
+}
+
+/** Revisa un pago de MP y, si está aprobado, registra la compra. */
+export async function procesarPago(env, pago) {
+  const ref = leerReferencia(pago?.external_reference);
+  if (!ref) return "sin referencia";
+  if (pago.status !== "approved") return `pago ${pago.status || "?"}`;
+  const a = await env.DB.prepare("SELECT id FROM alumnos WHERE id = ?").bind(ref.id).first();
+  if (!a) return "sin alumno";
+  const res = await registrarCompra(env, {
+    alumnoId: a.id, concepto: ref.concepto, nivel: ref.nivel, pagoId: `pay:${pago.id}`,
+    monto: pago.transaction_amount ?? null, fecha: pago.date_approved || iso(), detalle: "Mercado Pago",
+  });
+  return `${ref.concepto} ${ref.nivel} alumno ${a.id}: ${res}`;
+}
+
+/** Al volver del checkout MP manda ?payment_id=…; además se buscan sus pagos por referencia (por si el aviso no llegó). */
+export async function revisarAlumno(env, alumnoId, paymentId = null) {
   let nuevos = 0;
-  for (const ap of lista.results || []) {
-    if (ap?.payment?.status === "approved") {
-      if (await registrarPago(env, a.id, `ap:${ap.id}`, ap.transaction_amount, ap.debit_date || ap.date_created || iso())) nuevos++;
+  const revisar = async (p) => { if ((await procesarPago(env, p)).endsWith(": ok")) nuevos++; };
+  if (paymentId && /^\d{1,20}$/.test(String(paymentId))) {
+    const p = await mp(env, `/v1/payments/${paymentId}`).catch(() => null);
+    if (p && leerReferencia(p.external_reference)?.id === Number(alumnoId)) await revisar(p);
+  }
+  for (const concepto of CONCEPTOS) {
+    for (const nivel of NIVELES) {
+      const ref = encodeURIComponent(referencia(alumnoId, concepto, nivel));
+      const lista = await mp(env, `/v1/payments/search?external_reference=${ref}&sort=date_created&criteria=desc&limit=20`).catch(() => ({ results: [] }));
+      for (const p of lista.results || []) await revisar(p);
     }
   }
-  return { ok: true, estado: pre.status, nuevos };
+  return { ok: true, nuevos };
 }
 
 /** Firma de Mercado Pago: x-signature "ts=…,v1=…" sobre "id:<data.id>;request-id:<x-request-id>;ts:<ts>;". */
@@ -149,17 +139,7 @@ export async function avisoMP(request, env, url) {
   }
   let resultado = "ignorado";
   try {
-    if (tipo === "subscription_preapproval" && dataId) {
-      resultado = await sincronizarSuscripcion(env, await mp(env, `/preapproval/${encodeURIComponent(dataId)}`));
-    } else if (tipo === "subscription_authorized_payment" && dataId) {
-      const ap = await mp(env, `/authorized_payments/${encodeURIComponent(dataId)}`);
-      const pre = await mp(env, `/preapproval/${encodeURIComponent(ap.preapproval_id)}`);
-      await sincronizarSuscripcion(env, pre);
-      const a = await alumnoDeSuscripcion(env, pre);
-      if (a && ap?.payment?.status === "approved") {
-        resultado = (await registrarPago(env, a.id, `ap:${ap.id}`, ap.transaction_amount, ap.debit_date || iso())) ? `pago alumno ${a.id}` : "pago repetido";
-      } else resultado = `cobro ${ap?.status || "?"} / ${ap?.payment?.status || "sin pago"}`;
-    }
+    if (tipo === "payment" && /^\d{1,20}$/.test(dataId)) resultado = await procesarPago(env, await mp(env, `/v1/payments/${dataId}`));
   } catch (e) {
     resultado = `error: ${e.message}`;
   }
@@ -174,11 +154,13 @@ const log = (env, tipo, id, resultado) =>
 export async function rutasPago(request, env, url, r) {
   const { pathname } = url;
   const m = request.method;
-  if (pathname === "/api/pago/suscribir" && m === "POST") {
+  if (pathname === "/api/pago/crear" && m === "POST") {
     const b = await leerJson(request, 1000);
-    return json(await suscribir(env, r, String(b.plan || ""), url.origin));
+    return json(await crearPago(env, r, String(b.concepto || "nivel"), String(b.nivel || ""), url.origin));
   }
-  if (pathname === "/api/pago/revisar" && m === "POST") return json(await revisarAlumno(env, r.a));
-  if (pathname === "/api/pago/cancelar" && m === "POST") return json(await cancelar(env, r.a));
+  if (pathname === "/api/pago/revisar" && m === "POST") {
+    const b = await leerJson(request, 1000).catch(() => ({}));
+    return json(await revisarAlumno(env, r.a.id, b.payment_id));
+  }
   return null;
 }

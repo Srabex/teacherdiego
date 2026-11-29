@@ -1,100 +1,132 @@
-// Lo que ve el alumno: catálogo por módulos, videos (Cloudflare Stream o Vimeo) y lecciones con ejercicios.
-// Solo se manda el id del video o el texto de la lección si tiene acceso y su plan lo incluye.
-import { json, Publico, leerJson, iso } from "./util.js";
-import { puedeVer } from "./db.js";
+// Lo que ve el alumno: sus niveles, y en cada nivel 3 pestañas (Clase, Actividades, Manual) + sus asesorías en vivo.
+// Solo se manda el video, la actividad o el manual si el alumno compró ese nivel.
+import { json, Publico, leerJson, iso, hoyLocal } from "./util.js";
+import { NIVELES, NOMBRE_NIVEL, proximaAsesoria } from "./db.js";
 import { publicoYo } from "./auth.js";
-import { precioDe } from "./mp.js";
+import { precios } from "./mp.js";
 import { reproductor } from "./stream.js";
 import { parsear, sinRespuestas, calificar, limpiarDatos } from "../public/s/formato.js";
 
-const permiso = (r, planMin) => r.acceso.ok && puedeVer(r.plan, planMin);
+const MAX_INTENTOS_DIA = 60; // por actividad; frena abusos sin estorbar a quien practica mucho
 
 export async function rutasAlumno(request, env, url, r) {
   const { pathname } = url;
   const m = request.method;
 
   if (pathname === "/api/yo" && m === "GET") {
-    return json({
-      ...publicoYo(r),
-      precios: { normal: precioDe(env, "normal"), vip: precioDe(env, "vip") },
-      whatsapp: env.WHATSAPP || "",
-      pago_en_linea: !!env.MP_ACCESS_TOKEN,
-    });
+    return json({ ...publicoYo(r), precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN });
   }
 
   if (pathname === "/api/catalogo" && m === "GET") {
-    const [mods, vids, lecs, resp] = await Promise.all([
-      env.DB.prepare("SELECT id, titulo, descripcion, nivel, plan_min FROM modulos WHERE publicado = 1 ORDER BY orden, id").all(),
-      env.DB.prepare("SELECT id, modulo_id, titulo, descripcion, minutos, plan_min FROM videos WHERE publicado = 1 AND (stream_uid IS NULL OR stream_listo = 1) ORDER BY orden, id").all(),
-      env.DB.prepare("SELECT id, modulo_id, titulo, plan_min FROM lecciones WHERE publicado = 1 ORDER BY orden, id").all(),
-      env.DB.prepare("SELECT leccion_id, aciertos, total FROM respuestas WHERE alumno_id = ?").bind(r.a.id).all(),
+    const [mods, vids, lecs, ints, ases] = await Promise.all([
+      env.DB.prepare("SELECT id, titulo, descripcion, nivel FROM modulos WHERE publicado = 1 ORDER BY orden, id").all(),
+      env.DB.prepare("SELECT id, modulo_id, titulo, descripcion, minutos FROM videos WHERE publicado = 1 AND (stream_uid IS NULL OR stream_listo = 1) ORDER BY orden, id").all(),
+      env.DB.prepare("SELECT id, modulo_id, titulo, tipo FROM lecciones WHERE publicado = 1 ORDER BY orden, id").all(),
+      env.DB.prepare("SELECT leccion_id, COUNT(*) AS intentos, MAX(CASE WHEN total > 0 THEN 100.0 * aciertos / total END) AS mejor FROM intentos WHERE alumno_id = ? GROUP BY leccion_id").bind(r.a.id).all(),
+      env.DB.prepare("SELECT * FROM asesorias").all(),
     ]);
-    const hechas = new Map(resp.results.map((x) => [x.leccion_id, x]));
-    const modulos = mods.results.map((mo) => {
-      const planMin = mo.plan_min;
+    const avance = new Map(ints.results.map((x) => [x.leccion_id, { intentos: x.intentos, mejor: x.mejor == null ? null : Math.round(x.mejor) }]));
+    const niveles = NIVELES.map((nivel) => {
+      const mio = r.niveles[nivel];
+      const a = ases.results.find((x) => x.nivel === nivel);
+      const temas = mods.results.filter((mo) => mo.nivel === nivel).map((mo) => {
+        const delTema = lecs.results.filter((l) => l.modulo_id === mo.id);
+        return {
+          id: mo.id, titulo: mo.titulo, descripcion: mo.descripcion,
+          videos: vids.results.filter((v) => v.modulo_id === mo.id).map(({ id, titulo, minutos }) => ({ id, titulo, minutos })),
+          actividades: delTema.filter((l) => l.tipo !== "manual").map((l) => ({ id: l.id, titulo: l.titulo, tipo: l.tipo, ...(avance.get(l.id) || { intentos: 0, mejor: null }) })),
+          manual: delTema.some((l) => l.tipo === "manual"),
+        };
+      });
       return {
-        ...mo,
-        bloqueado: !permiso(r, planMin),
-        videos: vids.results.filter((v) => v.modulo_id === mo.id)
-          .map((v) => ({ ...v, plan_min: maxPlan(planMin, v.plan_min), bloqueado: !permiso(r, maxPlan(planMin, v.plan_min)) })),
-        lecciones: lecs.results.filter((l) => l.modulo_id === mo.id)
-          .map((l) => ({ ...l, plan_min: maxPlan(planMin, l.plan_min), bloqueado: !permiso(r, maxPlan(planMin, l.plan_min)), avance: hechas.get(l.id) || null })),
+        nivel, nombre: NOMBRE_NIVEL[nivel], ...mio, temas,
+        asesoria: a ? {
+          dia: a.dia, hora_ini: a.hora_ini, hora_fin: a.hora_fin, nota: a.nota || "",
+          proxima: proximaAsesoria(a.dia, a.hora_fin),
+          liga: mio.asesorias ? a.liga || "" : undefined, // la liga solo a quien tiene asesorías vigentes
+        } : null,
       };
     });
-    return json({ modulos });
+    return json({ niveles });
   }
 
   let mm;
   if ((mm = /^\/api\/video\/(\d+)$/.exec(pathname)) && m === "GET") {
-    const v = await env.DB.prepare("SELECT v.*, mo.plan_min AS plan_mod FROM videos v JOIN modulos mo ON mo.id = v.modulo_id WHERE v.id = ? AND v.publicado = 1").bind(mm[1]).first();
+    const v = await env.DB.prepare("SELECT v.*, mo.nivel FROM videos v JOIN modulos mo ON mo.id = v.modulo_id WHERE v.id = ? AND v.publicado = 1").bind(mm[1]).first();
     if (!v) throw new Publico("Ese video no existe.", 404);
-    if (!permiso(r, maxPlan(v.plan_mod, v.plan_min))) throw new Publico(r.acceso.ok ? "Este video es parte de la membresía VIP." : "Activa tu membresía para ver este video.", 403, r.acceso.ok ? "solo_vip" : "sin_acceso");
+    exigirNivel(r, v.nivel);
     if (v.stream_uid) {
       if (!v.stream_listo) throw new Publico("Este video todavía se está procesando. Intenta en unos minutos.", 409);
-      return json({ id: v.id, titulo: v.titulo, descripcion: v.descripcion, src: await reproductor(env, v.stream_uid) });
+      return json({ id: v.id, titulo: v.titulo, descripcion: v.descripcion, nivel: v.nivel, src: await reproductor(env, v.stream_uid) });
     }
-    return json({ id: v.id, titulo: v.titulo, descripcion: v.descripcion, vimeo_id: v.vimeo_id, vimeo_h: v.vimeo_h || "" });
+    return json({ id: v.id, titulo: v.titulo, descripcion: v.descripcion, nivel: v.nivel, vimeo_id: v.vimeo_id, vimeo_h: v.vimeo_h || "" });
   }
 
   if ((mm = /^\/api\/leccion\/(\d+)$/.exec(pathname)) && m === "GET") {
     const l = await leccionPermitida(env, r, mm[1]);
-    const guardado = await env.DB.prepare("SELECT datos, aciertos, total, actualizado FROM respuestas WHERE alumno_id = ? AND leccion_id = ?").bind(r.a.id, l.id).first();
-    const bloques = parsear(l.texto);
-    const datos = guardado ? JSON.parse(guardado.datos) : {};
     return json({
-      id: l.id,
-      titulo: l.titulo,
-      bloques: sinRespuestas(bloques),
-      datos,
-      resultado: guardado ? calificar(bloques, datos) : null,
-      marca: `${r.a.correo} · ${new Date().toISOString().slice(0, 10)}`,
+      id: l.id, titulo: l.titulo, tipo: l.tipo, nivel: l.nivel, tema: l.tema,
+      bloques: sinRespuestas(parsear(l.texto)),
+      intentos: await historial(env, r.a.id, l.id),
+      marca: `${r.a.correo} · ${hoyLocal()}`,
     });
   }
 
+  // Cada vez que califica se guarda un intento nuevo (no se borra el anterior).
   if ((mm = /^\/api\/leccion\/(\d+)\/respuestas$/.exec(pathname)) && m === "POST") {
     const l = await leccionPermitida(env, r, mm[1]);
+    if (l.tipo === "manual") throw new Publico("El manual no se califica.");
+    const hoy = await env.DB.prepare("SELECT COUNT(*) AS n FROM intentos WHERE alumno_id = ? AND leccion_id = ? AND fecha > ?").bind(r.a.id, l.id, iso(-864e5)).first();
+    if ((hoy?.n || 0) >= MAX_INTENTOS_DIA) throw new Publico("Ya practicaste mucho esta actividad hoy. Descansa y sigue mañana.", 429);
     const b = await leerJson(request, 60_000);
     const bloques = parsear(l.texto);
     const datos = limpiarDatos(bloques, b.datos);
     const res = calificar(bloques, datos);
-    await env.DB.prepare(
-      `INSERT INTO respuestas (alumno_id, leccion_id, datos, aciertos, total, actualizado) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-       ON CONFLICT(alumno_id, leccion_id) DO UPDATE SET datos = ?3, aciertos = ?4, total = ?5, actualizado = ?6`,
-    ).bind(r.a.id, l.id, JSON.stringify(datos), res.aciertos, res.total, iso()).run();
-    return json({ ok: true, resultado: res });
+    const ahora = iso();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO intentos (alumno_id, leccion_id, datos, aciertos, total, fecha) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(r.a.id, l.id, JSON.stringify(datos), res.aciertos, res.total, ahora),
+      // Último intento (lo usa el panel para leer las respuestas abiertas).
+      env.DB.prepare(`INSERT INTO respuestas (alumno_id, leccion_id, datos, aciertos, total, actualizado) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        ON CONFLICT(alumno_id, leccion_id) DO UPDATE SET datos = ?3, aciertos = ?4, total = ?5, actualizado = ?6`)
+        .bind(r.a.id, l.id, JSON.stringify(datos), res.aciertos, res.total, ahora),
+    ]);
+    return json({ ok: true, resultado: res, intentos: await historial(env, r.a.id, l.id) });
+  }
+
+  // Manual del nivel: todas las partes "manual" de sus temas, en orden, con el nombre del alumno para estamparlo.
+  if ((mm = /^\/api\/manual\/([a-z]+)$/.exec(pathname)) && m === "GET") {
+    const nivel = mm[1];
+    if (!NIVELES.includes(nivel)) throw new Publico("Ese nivel no existe.", 404);
+    exigirNivel(r, nivel);
+    const { results } = await env.DB.prepare(
+      `SELECT l.titulo, l.texto, mo.titulo AS tema FROM lecciones l JOIN modulos mo ON mo.id = l.modulo_id
+       WHERE mo.nivel = ? AND mo.publicado = 1 AND l.publicado = 1 AND l.tipo = 'manual' ORDER BY mo.orden, mo.id, l.orden, l.id`,
+    ).bind(nivel).all();
+    return json({
+      nivel, nombre: NOMBRE_NIVEL[nivel],
+      alumno: { nombre: r.a.nombre, correo: r.a.correo },
+      fecha: hoyLocal(),
+      partes: results.map((x) => ({ tema: x.tema, titulo: x.titulo, bloques: sinRespuestas(parsear(x.texto)) })),
+    });
   }
 
   return null;
 }
 
-const maxPlan = (a, b) => (a === "vip" || b === "vip" ? "vip" : "normal");
+function exigirNivel(r, nivel) {
+  if (!r.niveles[nivel]?.comprado) throw new Publico(`Esto es parte del nivel ${NOMBRE_NIVEL[nivel] || ""}. Cómpralo para abrirlo.`, 403, "sin_nivel");
+}
 
 async function leccionPermitida(env, r, id) {
-  const l = await env.DB.prepare("SELECT l.*, mo.plan_min AS plan_mod FROM lecciones l JOIN modulos mo ON mo.id = l.modulo_id WHERE l.id = ? AND l.publicado = 1").bind(id).first();
-  if (!l) throw new Publico("Esa lección no existe.", 404);
-  if (!permiso(r, maxPlan(l.plan_mod, l.plan_min))) throw new Publico(r.acceso.ok ? "Esta lección es parte de la membresía VIP." : "Activa tu membresía para ver esta lección.", 403, r.acceso.ok ? "solo_vip" : "sin_acceso");
+  const l = await env.DB.prepare("SELECT l.*, mo.nivel, mo.titulo AS tema FROM lecciones l JOIN modulos mo ON mo.id = l.modulo_id WHERE l.id = ? AND l.publicado = 1").bind(id).first();
+  if (!l) throw new Publico("Esa actividad no existe.", 404);
+  exigirNivel(r, l.nivel);
   return l;
 }
+
+const historial = async (env, alumnoId, leccionId) =>
+  (await env.DB.prepare("SELECT id, aciertos, total, fecha FROM intentos WHERE alumno_id = ? AND leccion_id = ? ORDER BY id DESC LIMIT 50").bind(alumnoId, leccionId).all()).results;
 
 /** Saca id y hash de una liga de Vimeo (vimeo.com/123/abc, player.vimeo.com/video/123?h=abc, /manage/videos/123/abc). */
 export function vimeoDeLiga(liga) {

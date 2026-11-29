@@ -1,13 +1,14 @@
 # Teacher Diego — instrucciones para agentes
 
 Cliente: **Diego**, maestro de inglés (cliente de Asesor Sebas desde nov 2026). Marca **"Teacher Diego · El manual"**: la plataforma es su manual de inglés en línea con membresía.
-Objetivo: que se registren y paguen solos (suscripción mensual en Mercado Pago), que solo entren los que están al corriente y que su metodología no circule fuera de la plataforma.
+Objetivo: que se registren y paguen solos (pago único por nivel en Mercado Pago), que cada quien vea solo los niveles que compró y que su metodología no circule fuera de la plataforma.
 
-## Estado (28 nov 2026): landing nueva publicada; plataforma aún con Normal/VIP (falta rehacerla por niveles, ver abajo)
-- Hecho desde cero (sin Lovable). Landing, entrar con código, área de alumnos `/clases`, panel `/admin`, Mercado Pago listo para conectar, videos en Cloudflare Stream. 12 pruebas pasan.
-- **Falta de Diego** (ya se le pidió): precios Normal y VIP, qué incluye cada una, lista y orden de los 36–40 videos (y su duración), ejemplos de sus documentos, si habrá clases en vivo, su correo (admin) y WhatsApp, dominio, fotos (solo hay 1: `public/s/img/diego-*.webp`), nombre completo y domicilio para el aviso de privacidad.
-- **Landing nueva (28 nov 2026)** con la marca y el modelo por niveles: "¿Quieres aprender inglés y no has podido? Aquí es fácil y rápido", 3 manuales como imagen principal (sin fotos de Diego), 4 pasos por tema, niveles Básico/Intermedio/Avanzado a $400 pago único, "Para quién es", 18 años + TikTok, botón "Quiero clases particulares". **Mientras no esté el cobro por nivel, los botones de cada nivel mandan a WhatsApp** (`data-wa`); el área de alumnos y el panel siguen con Normal/VIP por suscripción hasta rehacerlos.
+## Estado (28 nov 2026)
+- **Rama `plataforma-niveles`**: plataforma rehecha por niveles (todavía NO en producción; `main` sigue con la landing nueva + área vieja Normal/VIP). 12 pruebas pasan. Al pasarla a `main`: poner Secrets de Mercado Pago y probar una compra real de $400.
+- Landing nueva publicada en `main` (28 nov 2026): niveles Básico/Intermedio/Avanzado a $400. Los botones de cada nivel (`data-nivel`) van a crear cuenta y pagar **si Mercado Pago está conectado**; si no, a WhatsApp (lo decide `sitio.js` con `/api/publico.pago_en_linea`).
 - Fotos de "Para quién es": poner `public/s/img/estudiantes.webp`, `trabajo.webp`, `viajes.webp`, `adultos.webp` (stock, 4:3, ~900 px). Si no existen se ve una textura de marca. Las fotos de Diego (`diego-*.webp`) ya no se usan.
+- Datos de Diego (28 nov 2026): WhatsApp **52 33 3708 1210** (`WHATSAPP`), correo **teacherdiegoramirez@gmail.com** (en `ADMIN_EMAILS`), asesorías de **8 a 9 pm**.
+- **Falta**: temas y manual del Básico (Claude genera 3 actividades + 1 examen por tema), clases grabadas (Zoom), liga de Zoom/Meet de cada asesoría (panel → Asesorías), precio de renovación de asesorías (`PRECIO_ASESORIAS`), Access Token de MP, contratar Stream, nombre completo y domicilio para el aviso de privacidad.
 
 ## Concepto de marca (lo que dijo Diego, 26–27 nov 2026)
 - La marca es **"el método Teacher Diego"**, no Diego en persona: sin fotos suyas en la página; alumnos de todas las edades y distintos maestros. Le gusta el nombre Teacher Diego.
@@ -34,33 +35,37 @@ Objetivo: que se registren y paguen solos (suscripción mensual en Mercado Pago)
 - Sebas le ofreció: correo **hi@teacherdiego.com** que reenvía a su Gmail y le permite responder como hi@ (Cloudflare Email Routing + "enviar como" con SMTP de Resend), firma de correo con el logo, embudo de ventas; redes (Facebook/Instagram Teacher Diego) y pautas serían un servicio aparte. Plataforma usable en una semana o menos.
 - A futuro: app.
 
-## Reglas de negocio
-- Membresías: `normal` y `vip`. VIP ve todo; Normal solo lo marcado "Normal y VIP". Módulos, videos y lecciones tienen `plan_min`; manda el más alto entre el módulo y el elemento.
-- Acceso (`accesoDe` en `worker/db.js`): cortesía siempre; si no, mientras `acceso_hasta` (pagado hasta) + `GRACIA_DIAS` (3) no haya pasado. Estados: cortesia, al_corriente, gracia, vencido, sin_pago, baja. Los admins (`ADMIN_EMAILS`) siempre entran como VIP.
-- Cada cobro aprobado suma **un mes** (`registrarPago` en `worker/mp.js`, una sola vez por id de MP): si estaba vigente se suma a su fecha, si había vencido cuenta desde hoy. Si cancela, conserva lo pagado y se apaga solo al vencer.
-- Pagos en efectivo/transferencia: ficha del alumno → "Registrar pago en efectivo" (también suma un mes).
+## Reglas de negocio (modelo por niveles, rama `plataforma-niveles`)
+- **Niveles**: `basico`, `intermedio`, `avanzado` (`NIVELES` en `worker/db.js`). Cada nivel tiene **temas** (tabla `modulos`, columna `nivel`). En cada tema: la **clase** (`videos`) y lecciones con `tipo`: `actividad` (3), `examen` (1) y `manual` (la parte del manual de ese tema).
+- **Compra** (tabla `compras`, una fila por alumno y nivel): el nivel es **para siempre** (clase, actividades, manual) y abre **un mes de asesorías** desde el día de la compra (`asesorias_hasta`). Renovar asesorías (`concepto = asesorias`) suma un mes desde el fin del mes actual (o desde hoy si ya terminó); solo si ya tiene el nivel. `registrarCompra` en `worker/mp.js`, una sola vez por id de pago.
+- Precios en `vars`: `PRECIO_NIVEL` (400) y `PRECIO_ASESORIAS` (vacío = renovar manda a WhatsApp).
+- `nivelesDe` (db.js) calcula lo que ve cada quien: admins y `cortesia = 1` ven los 3 niveles; `baja = 1` no entra (se le cierra la sesión).
+- **Intentos**: cada vez que califica una actividad o examen se guarda una fila en `intentos` (no se borra la anterior); el alumno ve su historial y su mejor calificación. Tope de 60 intentos por actividad al día. `respuestas` guarda solo el último (lo usa el panel para leer las respuestas abiertas).
+- **Asesorías** (tabla `asesorias`, una por nivel): día (1 = lunes … 7), hora de inicio y fin, liga de Zoom/Meet y nota. Base: lunes Básico, miércoles Intermedio, viernes Avanzado, 20:00 a 21:00. La liga solo le llega a quien tiene asesorías vigentes. `proximaAsesoria` calcula la siguiente fecha (hora de Chihuahua).
+- **Manual descargable**: `/manual?nivel=basico` junta las lecciones `tipo = manual` de todos los temas del nivel (en orden) con portada "Preparado para <nombre>", marca de agua con el correo y pie en cada hoja con nombre y correo (`@page @bottom-center`, Chrome/Edge). "Descargar PDF" = imprimir → Guardar como PDF. Es la única página que se deja imprimir (`body.manual-pagina`).
+- Pagos en efectivo/transferencia/cortesía: ficha del alumno → "Registrar pago" (nivel o renovar asesorías). En la ficha también: cambiar fecha de fin de asesorías y quitar un nivel (reembolso).
 - **Una sola sesión por alumno**: entrar en otro dispositivo cierra la anterior (frena cuentas prestadas). Admins pueden tener varias.
-- Login: código de 6 dígitos por correo (Resend), 15 min, 5 intentos, 5 códigos por hora; cookie `td_sesion` de 30 días (en la base solo el hash). Correo nuevo → registro con nombre, correo y WhatsApp.
+- Login: código de 6 dígitos por correo (Resend), 15 min, 5 intentos, 5 códigos por hora; cookie `td_sesion` de 30 días (en la base solo el hash). Correo nuevo → registro con nombre, correo y WhatsApp. `/entrar?registro=1&nivel=basico` recuerda el nivel y al entrar abre ese nivel para comprarlo.
 - Mensajes de WhatsApp: "Hola Teacher Diego, vengo de <dominio>." (+ "vi tu anuncio" con `?utm_source=`).
+- Columnas viejas sin uso: `alumnos.plan`, `acceso_hasta`, `mp_suscripcion`, `mp_estado`; `plan_min` en módulos/videos/lecciones.
 
 ## Protección del material
-- Las lecciones no existen como PDF: se escriben en el panel con un formato sencillo (`public/s/formato.js`, la chuleta está en el editor) y se guardan en D1. Al alumno nunca le llegan las respuestas correctas: califica el Worker.
-- Marca de agua en mosaico con el correo del alumno y la fecha sobre la lección; sobre el video, su correo se mueve cada 9 s. Sin seleccionar texto, sin menú contextual, al imprimir sale en blanco. Las capturas de pantalla no se pueden evitar: la marca sirve para saber de qué cuenta salió.
+- Las actividades no existen como PDF: se escriben en el panel con un formato sencillo (`public/s/formato.js`, la chuleta está en el editor) y se guardan en D1. Al alumno nunca le llegan las respuestas correctas: califica el Worker.
+- Marca de agua en mosaico con el correo del alumno y la fecha sobre la lección; sobre el video, su correo se mueve cada 9 s. Sin seleccionar texto, sin menú contextual, al imprimir sale en blanco (salvo el manual, que Diego decidió que sí se descarga, con el nombre del alumno estampado). Las capturas de pantalla no se pueden evitar: la marca sirve para saber de qué cuenta salió.
 - Videos en **Cloudflare Stream** (decisión de Sebas, 25 nov 2026: Vimeo Core con candado de dominio cuesta $900/mes o ~$7,650 de golpe al año; Stream se paga por uso, ~$430–590/mes con 30 alumnos, y lo cobra la cuenta de Sebas, que se lo incluye a Diego en su mensualidad). `worker/stream.js`: Diego sube desde el panel (subida por partes, protocolo tus, del navegador directo a Stream; el Worker solo crea la subida con `requiresignedurls` y máx. 4 h); el panel revisa cada 20 s hasta que Stream termina de procesar (`stream_listo`, minutos automáticos); al alumno solo le llega un iframe con **permiso firmado (JWT RS256) que caduca en 4 h**. La llave de firma se crea sola la primera vez (`meta.stream_llave`). Borrar o reemplazar un video lo borra de Stream (para no pagar almacenamiento). Vimeo sigue soportado como respaldo (pegar liga).
 - Config Stream: var `CF_ACCOUNT_ID` (cuenta de Sebas, en `wrangler.jsonc`) + Secret `CF_STREAM_TOKEN` (token de API con permiso **Stream: Edit**). Stream debe estar contratado en la cuenta (mínimo USD 5/mes por 1,000 min guardados; USD 1 por cada 1,000 min vistos).
 
-## Mercado Pago (worker/mp.js) — falta probar con cuentas de prueba
-- API de Suscripciones sin plan: `POST /preapproval` por alumno con `external_reference = alumno:<id>:<plan>`, `payer_email`, mensual en MXN, `back_url = /clases?pago=listo`, `status: pending` → se manda al alumno al `init_point`.
-- Webhook: `POST /api/mp/aviso` (configurar en la app de MP: Webhooks → eventos **Planes y suscripciones**: `subscription_preapproval` y `subscription_authorized_payment`). Valida `x-signature` con `MP_WEBHOOK_SECRET`; luego consulta a MP el estado real. Todo queda en la tabla `mp_avisos` (pestaña Pagos del panel).
-- Al volver del checkout, `/clases` llama a `/api/pago/revisar` (consulta la suscripción y `/authorized_payments/search`) por si el aviso tarda. En el panel: "Revisar en Mercado Pago".
-- Cambiar de plan con suscripción activa: `PUT /preapproval/:id` con el monto nuevo (aplica desde el siguiente cobro; el plan cambia ya).
-- Ojo a probar: MP puede pedir que el correo del alumno coincida con el de su cuenta de MP.
-- Secrets: `MP_ACCESS_TOKEN` (producción, de la cuenta de Diego), `MP_WEBHOOK_SECRET`. Sin token, el botón de pagar manda a WhatsApp.
+## Mercado Pago (worker/mp.js) — Checkout Pro, falta probar con cuentas de prueba
+- Pago único: `POST /checkout/preferences` con un artículo (`Teacher Diego · Nivel Básico` o `Asesorías en vivo · Básico (1 mes)`), `external_reference = alumno:<id>:<nivel|asesorias>:<nivel>`, `back_urls` a `/clases?pago=listo` (fallo: `?pago=fallo`), `auto_return: approved`, `notification_url = /api/mp/aviso?source_news=webhooks`. Se manda al alumno al `init_point`. Acepta tarjeta, OXXO y saldo de MP.
+- Webhook: `POST /api/mp/aviso` (en la app de MP: Webhooks → evento **Pagos**). Valida `x-signature` con `MP_WEBHOOK_SECRET`; consulta `GET /v1/payments/:id` y si está `approved` registra la compra (una sola vez por `pay:<id>`). Todo queda en `mp_avisos` (pestaña Pagos del panel).
+- Al volver del checkout, `/clases` llama a `/api/pago/revisar` con el `payment_id` (y busca por `external_reference`) por si el aviso tarda. Un alumno no puede reclamar el pago de otro (se revisa el id en la referencia). En el panel: "Revisar en Mercado Pago".
+- No deja comprar dos veces el mismo nivel ni renovar asesorías sin tener el nivel.
+- Secrets: `MP_ACCESS_TOKEN` (producción, de la cuenta de Diego), `MP_WEBHOOK_SECRET`. Sin token, los botones de compra mandan a WhatsApp.
 
 ## Arquitectura (sin compilación, sin npm)
 - `worker/index.js` (rutas) · `db.js` (tablas que se crean solas + acceso) · `auth.js` (código por correo, sesiones) · `contenido.js` (catálogo, video, lección) · `admin.js` (panel) · `mp.js` (Mercado Pago) · `stream.js` (videos) · `util.js`.
-- `public/`: `index.html` (landing), `entrar.html`, `clases.html` + `s/clases.js`, `admin.html` + `s/admin.js`, `s/hoja.js` (pinta lecciones), `s/formato.js` (lo usan Worker y panel), `s/estilos.css`, `s/app.css`, fuentes Lora + Poppins servidas desde `s/fuentes/`.
-- D1 `teacherdiego` (ID 42ea061f-a4fb-4c5a-9ed2-57b25c7bee7a, binding `DB`): `alumnos`, `codigos`, `sesiones`, `modulos`, `videos`, `lecciones`, `respuestas`, `pagos`, `mp_avisos`, `meta`. **Se crean solas** al primer `/api/*` (con un módulo y una lección de ejemplo). Columnas nuevas: agregar a `MIGRACIONES` en `db.js`.
+- `public/`: `index.html` (landing), `entrar.html`, `clases.html` + `s/clases.js`, `manual.html` + `s/manual.js` + `s/manual.css` (manual descargable), `admin.html` + `s/admin.js`, `s/hoja.js` (pinta lecciones), `s/formato.js` (lo usan Worker y panel), `s/estilos.css`, `s/app.css`, fuentes Lora + Poppins servidas desde `s/fuentes/`.
+- D1 `teacherdiego` (ID 42ea061f-a4fb-4c5a-9ed2-57b25c7bee7a, binding `DB`): `alumnos`, `codigos`, `sesiones`, `modulos` (temas), `videos`, `lecciones`, `respuestas`, `intentos`, `compras`, `asesorias`, `pagos` (con `concepto`), `mp_avisos`, `meta`. **Se crean solas** al primer `/api/*` (con un tema de ejemplo). Tablas o columnas nuevas: agregar a `MIGRACIONES` en `db.js` (ahí están las del modelo por niveles).
 - Precios, WhatsApp, admins y remitente en `vars` de `wrangler.jsonc` (la landing los lee de `/api/publico`). Secrets: `RESEND_API_KEY` (remitente `teacherdiego@asesorsebas.com`), `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`.
 - Dominio: **teacherdiego.com** (Cloudflare Registrar, comprado el 28 nov 2026 en la cuenta de Sebas). `routes` en `wrangler.jsonc`: teacherdiego.com, www y el subdominio viejo teacherdiego.asesorsebas.com; www y el subdominio redirigen 301 (`DOMINIO`, `REDIRIGIR`). Correos de acceso siguen saliendo de `teacherdiego@asesorsebas.com` (Resend). Pendiente: revisar contacto del registrante y renovación automática.
 
@@ -72,8 +77,9 @@ Objetivo: que se registren y paguen solos (suscripción mensual en Mercado Pago)
 
 ## Pruebas
 - `node --test test/*.test.js` (Node 22+, `node:sqlite` simula D1; Mercado Pago simulado). Correr antes de cada commit.
-- `node herramientas/dev.mjs` → http://localhost:8787 con alumnos de prueba (diego@demo.mx admin, ana@demo.mx VIP, luis en gracia, carla vencida, pedro sin pago, maría cortesía). El código sale en pantalla. `PRECIO_NORMAL=499 PRECIO_VIP=899 node herramientas/dev.mjs` para ver precios.
+- `node herramientas/dev.mjs` → http://localhost:8787 con alumnos de prueba (diego@demo.mx admin, ana@demo.mx Básico con asesorías, luis Básico con asesorías vencidas, carla Básico + Intermedio, pedro sin comprar, maría cortesía). El código sale en pantalla. `PRECIO_ASESORIAS=250 node herramientas/dev.mjs` para ver el botón de renovar.
 
-## Siguiente etapa (ideas aprobadas en el plan)
-- V2: progreso por módulo, Diego comenta las respuestas abiertas, clases en vivo VIP (liga de Zoom/Meet), correo cuando falla un pago, cupones.
-- V3: examen de colocación gratis como imán de prospectos, píxel de Meta, constancias de nivel.
+## Siguiente etapa
+- Cargar el Básico: 12 temas con su parte del manual, 3 actividades y 1 examen cada uno (Claude los genera del manual de Diego) + subir las 12 clases.
+- Correo hi@teacherdiego.com: Cloudflare Email Routing → Gmail de Diego, "enviar como" con SMTP de Resend, firma con logo.
+- Ideas: grabaciones de las asesorías dentro de la plataforma, Diego comenta respuestas abiertas, correo de bienvenida al comprar, aviso antes de que terminen las asesorías, examen de colocación gratis como imán de prospectos, píxel de Meta, constancias de nivel, cupones.
