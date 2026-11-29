@@ -50,11 +50,11 @@ p { margin: 0 0 1em; }
 .btn-chico { padding: .45em 1em; min-height: 36px; font-size: .88rem; }
 .btn-wa { background: #1FAF55; color: #fff; }
 
-/* Logo */
-.logo { display: inline-flex; align-items: center; gap: .65em; text-decoration: none; color: var(--marino); }
-.logo svg { width: 40px; height: 40px; flex: none; }
-.logo b { font-family: "Lora", serif; font-size: 1.25rem; font-weight: 700; display: block; line-height: 1; }
-.logo small { display: block; font-size: .62rem; letter-spacing: .22em; text-transform: uppercase; color: var(--rojo); font-weight: 700; margin-top: 3px; }
+/* Logo: flechas con estela + TEACHER DIEGO en Poppins */
+.logo { display: inline-flex; align-items: center; gap: .6em; text-decoration: none; color: var(--marino); }
+.logo svg { width: 54px; height: 32px; flex: none; }
+.logo b { font-family: "Poppins", sans-serif; font-size: 1.02rem; font-weight: 700; text-transform: uppercase; letter-spacing: .01em; display: block; line-height: 1; }
+.logo small { display: block; font-size: .56rem; letter-spacing: .2em; text-transform: uppercase; color: var(--rojo); font-weight: 500; margin-top: 4px; }
 
 /* Encabezado */
 .encabezado { position: sticky; top: 0; z-index: 20; background: rgba(246, 242, 234, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--linea); }
@@ -71,17 +71,32 @@ p { margin: 0 0 1em; }
 .portada .acciones { display: flex; gap: 12px; flex-wrap: wrap; margin: 26px 0 18px; }
 .portada .confianza { font-size: .88rem; color: var(--gris); display: flex; gap: 18px; flex-wrap: wrap; }
 .portada .confianza span::before { content: "✓ "; color: var(--verde); font-weight: 700; }
-.foto-diego { position: relative; justify-self: center; width: min(420px, 100%); }
-.foto-diego .marco { border-radius: 22px; overflow: hidden; box-shadow: var(--sombra); border: 6px solid #fff; transform: rotate(1.5deg); background: var(--marino); }
-.foto-diego .marco img { width: 100%; aspect-ratio: 702 / 860; object-fit: cover; object-position: top; }
-.foto-diego .sello { position: absolute; left: -22px; bottom: 34px; background: var(--rojo); color: #fff; border-radius: 12px; padding: 12px 16px; box-shadow: var(--sombra); transform: rotate(-4deg); font-family: "Lora", serif; line-height: 1.1; }
-.foto-diego .sello b { display: block; font-size: 1.2rem; }
-.foto-diego .sello small { font-family: "Poppins"; font-size: .7rem; letter-spacing: .14em; text-transform: uppercase; opacity: .9; }
-.foto-diego .cinta { position: absolute; right: 26px; top: -10px; width: 34px; height: 70px; background: var(--rojo); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
+.portada h1 { font-size: clamp(2rem, 5.2vw, 3.3rem); }
+.portada .lema { font-family: "Poppins", sans-serif; font-size: clamp(1.3rem, 3vw, 1.7rem); font-weight: 700; color: var(--marino); margin: -.1em 0 .7em; }
+.portada .lema em { font-style: normal; color: var(--rojo); }
+.manuales { position: relative; height: 470px; width: min(410px, 100%); justify-self: center; }
+.libro { position: absolute; width: 240px; height: 300px; border-radius: 6px 14px 14px 6px; padding: 16px 22px 22px 34px; display: flex; flex-direction: column; box-shadow: 0 18px 40px rgba(19, 35, 63, .22); overflow: hidden; }
+.libro .lomo { position: absolute; left: 0; top: 0; bottom: 0; width: 14px; background: rgba(0, 0, 0, .18); }
+.libro svg { order: 5; width: 96px; height: 56px; margin-top: auto; align-self: flex-end; }
+.libro small { font-size: .6rem; letter-spacing: .24em; text-transform: uppercase; font-weight: 700; opacity: .75; }
+.libro b { font-family: "Poppins", sans-serif; font-size: 1.45rem; line-height: 1.15; text-transform: uppercase; }
+.libro i { font-style: normal; font-size: .8rem; opacity: .8; }
+.libro.l1 { background: var(--perla); color: var(--marino); border: 1px solid var(--linea); left: 0; top: 150px; transform: rotate(-4deg); z-index: 3; }
+.libro.l1 .lomo { background: var(--azul); }
+.libro.l1 b { color: var(--azul); }
+.libro.l2 { background: var(--azul); color: #fff; left: 70px; top: 76px; transform: rotate(-1deg); z-index: 2; }
+.libro.l3 { background: var(--marino); color: #fff; left: 140px; top: 0; transform: rotate(2deg); z-index: 1; }
+.libro.l3 .lomo { background: var(--rojo); }
 @media (max-width: 860px) {
   .portada { padding-top: 30px; }
   .portada .contenedor { grid-template-columns: 1fr; gap: 34px; }
-  .foto-diego { width: min(330px, 86%); }
+  .manuales { height: 370px; width: 310px; }
+  .libro { width: 190px; height: 236px; padding: 12px 16px 16px 28px; }
+  .libro b { font-size: 1.15rem; }
+  .libro svg { width: 76px; height: 44px; }
+  .libro.l2 { left: 58px; top: 60px; }
+  .libro.l3 { left: 116px; }
+  .libro.l1 { top: 120px; }
 }
 
 /* Franja */
@@ -100,11 +115,12 @@ p { margin: 0 0 1em; }
 .seccion .cabeza p { color: var(--gris); font-size: 1.05rem; }
 
 /* Pasos (como capítulos de un manual) */
-.pasos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; counter-reset: paso; }
+.pasos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; counter-reset: paso; }
 .paso { background: var(--perla); border: 1px solid var(--linea); border-radius: var(--radio); padding: 28px 24px; position: relative; }
-.paso::before { counter-increment: paso; content: "Cap. " counter(paso); font: 700 .75rem "Poppins"; letter-spacing: .16em; text-transform: uppercase; color: var(--rojo); display: block; margin-bottom: 10px; }
+.paso::before { counter-increment: paso; content: "Paso " counter(paso); font: 700 .75rem "Poppins"; letter-spacing: .16em; text-transform: uppercase; color: var(--rojo); display: block; margin-bottom: 10px; }
 .paso p { color: var(--gris); margin: 0; }
-@media (max-width: 760px) { .pasos { grid-template-columns: 1fr; } }
+@media (max-width: 960px) { .pasos { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .pasos { grid-template-columns: 1fr; } }
 
 /* Membresías */
 .planes { display: grid; grid-template-columns: repeat(2, minmax(0, 420px)); gap: 24px; justify-content: center; }
@@ -124,11 +140,53 @@ p { margin: 0 0 1em; }
 .plan.vip .pendiente { color: #F3C77A; }
 @media (max-width: 760px) { .planes { grid-template-columns: 1fr; } }
 
-/* Sobre Diego */
-.sobre { display: grid; grid-template-columns: .8fr 1.2fr; gap: 48px; align-items: center; }
-.sobre img { border-radius: 20px; box-shadow: var(--sombra); aspect-ratio: 4 / 5; object-fit: cover; object-position: top; }
-.firma { font-family: "Lora", serif; font-style: italic; font-size: 1.6rem; color: var(--azul); }
-@media (max-width: 760px) { .sobre { grid-template-columns: 1fr; } .sobre img { max-width: 320px; } }
+/* Niveles */
+.niveles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: stretch; }
+.nivel { background: #fff; border: 1px solid var(--linea); border-radius: 20px; padding: 30px 26px; display: flex; flex-direction: column; box-shadow: var(--sombra); position: relative; }
+.nivel .num { font-size: .72rem; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: var(--rojo); }
+.nivel h3 { font-family: "Poppins", sans-serif; font-size: 1.7rem; font-weight: 700; text-transform: uppercase; margin: .15em 0 .2em; }
+.nivel .para { color: var(--gris); font-size: .95rem; min-height: 3em; }
+.nivel .precio { font-family: "Poppins", sans-serif; font-size: 2.5rem; font-weight: 700; color: var(--marino); line-height: 1; margin: 6px 0 18px; }
+.nivel .precio small { font-size: .82rem; font-weight: 500; color: var(--gris); }
+.nivel ul { list-style: none; padding: 0; margin: 0 0 24px; flex: 1; }
+.nivel li { padding: 8px 0 8px 28px; position: relative; border-bottom: 1px dashed rgba(127, 127, 127, .25); font-size: .95rem; }
+.nivel li::before { content: "✓"; position: absolute; left: 0; color: var(--rojo); font-weight: 700; }
+.nivel.destacado { background: var(--marino); border-color: var(--marino); color: #fff; }
+.nivel.destacado h3, .nivel.destacado .precio { color: #fff; }
+.nivel.destacado .para, .nivel.destacado .precio small { color: rgba(255, 255, 255, .7); }
+.nivel.destacado .num, .nivel.destacado li::before { color: #FF6B7F; }
+.nivel .etiqueta { position: absolute; top: -13px; right: 22px; background: var(--rojo); color: #fff; font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; padding: 5px 12px; border-radius: 999px; }
+.nota-niveles { text-align: center; color: var(--gris); margin-top: 26px; font-size: .95rem; }
+@media (max-width: 900px) { .niveles { grid-template-columns: 1fr; max-width: 440px; margin-inline: auto; } .nivel .para { min-height: 0; } }
+
+/* Para quién (fotos de stock: public/s/img/<data-foto>.webp; sin foto se ve la textura de marca) */
+.perfiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.perfil { margin: 0; background: var(--perla); border: 1px solid var(--linea); border-radius: 18px; overflow: hidden; }
+.perfil .foto { aspect-ratio: 4 / 3; background: var(--azul) center / cover no-repeat; position: relative; }
+.perfil .foto::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(-60deg, transparent 0 22px, rgba(255, 255, 255, .06) 22px 44px); }
+.perfil:nth-child(2) .foto { background-color: var(--marino); }
+.perfil:nth-child(3) .foto { background-color: var(--rojo); }
+.perfil:nth-child(4) .foto { background-color: var(--marino2); }
+.perfil .foto.con-foto::after { display: none; }
+.perfil figcaption { padding: 16px 18px 20px; color: var(--gris); font-size: .92rem; }
+.perfil figcaption b { display: block; color: var(--marino); font-size: 1.05rem; margin-bottom: 4px; }
+@media (max-width: 900px) { .perfiles { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 480px) { .perfiles { grid-template-columns: 1fr; } }
+
+/* Método / 18 años */
+.metodo { display: grid; grid-template-columns: auto 1fr; gap: 56px; align-items: center; max-width: 920px; }
+.sello-anios { width: 210px; height: 210px; border-radius: 50%; background: var(--marino); color: #fff; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 0 0 10px var(--perla), 0 0 0 12px var(--rojo); }
+.sello-anios b { font-family: "Poppins", sans-serif; font-size: 4.4rem; line-height: 1; }
+.sello-anios span { font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; line-height: 1.35; font-weight: 500; }
+.metodo p { color: var(--gris); font-size: 1.05rem; }
+.metodo p b { color: var(--marino); }
+@media (max-width: 760px) { .metodo { grid-template-columns: 1fr; gap: 32px; } .sello-anios { width: 170px; height: 170px; } .sello-anios b { font-size: 3.4rem; } }
+
+/* Clases particulares */
+.particulares { background: var(--perla2); padding: 40px 0; }
+.particulares .contenedor { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.particulares h2 { margin-bottom: .2em; font-size: clamp(1.4rem, 3.4vw, 1.9rem); }
+.particulares p { margin: 0; color: var(--gris); }
 
 /* Preguntas */
 .preguntas { max-width: 760px; margin-inline: auto; }
@@ -141,6 +199,7 @@ p { margin: 0 0 1em; }
 .cierre { background: var(--azul); color: #fff; text-align: center; }
 .cierre h2 { color: #fff; }
 .cierre p { opacity: .85; }
+.cierre-logo { width: 96px; height: 56px; margin: 0 auto 18px; display: block; }
 
 .pie { background: var(--marino); color: rgba(255, 255, 255, .75); padding: 36px 0; font-size: .9rem; }
 .pie .contenedor { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; align-items: center; }

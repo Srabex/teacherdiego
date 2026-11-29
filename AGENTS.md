@@ -6,7 +6,8 @@ Objetivo: que se registren y paguen solos (suscripción mensual en Mercado Pago)
 ## Estado (25 nov 2026): cascarón / primera versión
 - Hecho desde cero (sin Lovable). Landing, entrar con código, área de alumnos `/clases`, panel `/admin`, Mercado Pago listo para conectar, videos en Cloudflare Stream. 12 pruebas pasan.
 - **Falta de Diego** (ya se le pidió): precios Normal y VIP, qué incluye cada una, lista y orden de los 36–40 videos (y su duración), ejemplos de sus documentos, si habrá clases en vivo, su correo (admin) y WhatsApp, dominio, fotos (solo hay 1: `public/s/img/diego-*.webp`), nombre completo y domicilio para el aviso de privacidad.
-- Textos de la landing ("Hi! I'm Diego", preguntas, beneficios VIP) son de borrador: Diego los revisa. VIP tiene puntos marcados "por definir".
+- **Landing nueva (28 nov 2026)** con la marca y el modelo por niveles: "¿Quieres aprender inglés y no has podido? Aquí es fácil y rápido", 3 manuales como imagen principal (sin fotos de Diego), 4 pasos por tema, niveles Básico/Intermedio/Avanzado a $400 pago único, "Para quién es", 18 años + TikTok, botón "Quiero clases particulares". **Mientras no esté el cobro por nivel, los botones de cada nivel mandan a WhatsApp** (`data-wa`); el área de alumnos y el panel siguen con Normal/VIP por suscripción hasta rehacerlos.
+- Fotos de "Para quién es": poner `public/s/img/estudiantes.webp`, `trabajo.webp`, `viajes.webp`, `adultos.webp` (stock, 4:3, ~900 px). Si no existen se ve una textura de marca. Las fotos de Diego (`diego-*.webp`) ya no se usan.
 
 ## Concepto de marca (lo que dijo Diego, 26–27 nov 2026)
 - La marca es **"el método Teacher Diego"**, no Diego en persona: sin fotos suyas en la página; alumnos de todas las edades y distintos maestros. Le gusta el nombre Teacher Diego.
@@ -57,7 +58,8 @@ Objetivo: que se registren y paguen solos (suscripción mensual en Mercado Pago)
 - Dominio: **teacherdiego.com** (Cloudflare Registrar, comprado el 28 nov 2026 en la cuenta de Sebas). `routes` en `wrangler.jsonc`: teacherdiego.com, www y el subdominio viejo teacherdiego.asesorsebas.com; www y el subdominio redirigen 301 (`DOMINIO`, `REDIRIGIR`). Correos de acceso siguen saliendo de `teacherdiego@asesorsebas.com` (Resend). Pendiente: revisar contacto del registrante y renovación automática.
 
 ## Marca
-- Colores: marino `#13233F`, azul real `#2148A0` (como su saco), rojo `#C8102E`, perla `#F6F2EA`. Lora (títulos) + Poppins (texto). Logo provisional: portada de manual con "TD" y cinta roja de separador (`public/logo.svg`, `diseno/icono.html`); Edder puede hacer la versión final.
+- Colores: marino `#13233F`, azul real `#2148A0`, rojo `#C8102E`, perla `#F6F2EA`; sobre fondo oscuro `#6C97E8` / `#E8364A`. Lora (títulos) + Poppins (texto y logo).
+- **Logo elegido (28 nov 2026): "Peine" B con el centro rojo desvanecido (opacidad .5)**: dos flechas (azul y roja) con 5 líneas de velocidad, las de las orillas al ras. Palabra "TEACHER DIEGO" en Poppins Bold mayúsculas + "INGLÉS FÁCIL Y RÁPIDO" en rojo. A 32 px o menos solo las dos flechas (`public/favicon.svg`). Fuentes: `public/logo.svg`, `LOGO` y `LOGO_OSCURO` en `public/s/comun.js`, `diseno/logo-peine.html`. Falta el manual de identidad completo.
 - Estándar cumplido: OG `public/og.jpg` (fuente `diseno/og.html`), favicon e íconos (fuente `diseno/icono.html`), manifest, `EducationalOrganization`, robots, sitemap, 404 y aviso de privacidad (borrador).
 - Regenerar imágenes: `google-chrome --headless=new --window-size=1200,630 --screenshot=/tmp/og.png file://$PWD/diseno/og.html` (y 512×512 para el ícono), luego convertir con PIL.
 

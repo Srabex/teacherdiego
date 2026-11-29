@@ -2,7 +2,7 @@
 import { $, api, esc, aviso, pesos, fechaCorta, ligaWA, marcaDeAgua, LOGO } from "./comun.js";
 import { pintarHoja, leerRespuestas, marcar } from "./hoja.js";
 
-$("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>El manual</small></span>`;
+$("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Inglés fácil y rápido</small></span>`;
 let yo = null;
 let catalogo = null;
 

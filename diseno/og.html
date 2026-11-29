@@ -1,26 +1,34 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><style>
+@font-face{font-family:P;src:url(../public/s/fuentes/Poppins-Bold.woff);font-weight:700}
+@font-face{font-family:P;src:url(../public/s/fuentes/Poppins-Medium.woff);font-weight:500}
 @font-face{font-family:Lora;src:url(../public/s/fuentes/Lora-Variable.woff);font-weight:400 700}
-@font-face{font-family:Poppins;src:url(../public/s/fuentes/Poppins-Regular.woff);font-weight:400}
-@font-face{font-family:Poppins;src:url(../public/s/fuentes/Poppins-Bold.woff);font-weight:700}
 html,body{margin:0;width:1200px;height:630px;overflow:hidden}
-body{background:#F6F2EA;font-family:Poppins;display:grid;grid-template-columns:690px 510px;position:relative}
-.izq{background:#13233F;color:#F6F2EA;padding:60px 56px 0 70px;position:relative;box-shadow:inset 22px 0 0 #2148A0}
-.cinta{position:absolute;right:60px;top:0;width:54px;height:120px;background:#C8102E;clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%)}
-.k{font-weight:700;font-size:20px;letter-spacing:5px;text-transform:uppercase;color:#FF6B7F;display:flex;align-items:center;gap:14px}
-.k:before{content:"";width:40px;height:3px;background:#C8102E}
-h1{font-family:Lora;font-weight:700;font-size:84px;line-height:1.02;margin:22px 0 22px;color:#fff;letter-spacing:-1px}
-p{font-size:27px;line-height:1.35;margin:0 0 34px;color:rgba(246,242,234,.85)}
-.cta{display:inline-block;background:#C8102E;color:#fff;font-weight:700;font-size:26px;padding:16px 30px;border-radius:999px}
-.der{position:relative;overflow:hidden}
-.der img{position:absolute;left:-20px;top:0;width:560px;height:630px;object-fit:cover;object-position:top}
-.sello{position:absolute;left:520px;bottom:46px;background:#F6F2EA;color:#13233F;font-family:Lora;font-weight:700;font-size:30px;padding:14px 22px;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.25);transform:rotate(-4deg);z-index:2}
-.sello small{display:block;font-family:Poppins;font-size:14px;letter-spacing:3px;color:#C8102E;text-transform:uppercase}
+body{background:#F6F2EA;font-family:P;position:relative}
+.izq{position:absolute;left:80px;top:70px;width:640px}
+.marca{display:flex;align-items:center;gap:22px;margin-bottom:56px}
+.marca svg{width:150px;height:88px}
+.wm{font-weight:700;font-size:46px;line-height:.95;color:#13233F}
+.sub{font-weight:500;font-size:15px;letter-spacing:.28em;color:#C8102E;margin-top:8px}
+h1{font-family:Lora;font-weight:700;font-size:60px;line-height:1.08;margin:0 0 22px;color:#13233F}
+p{font-weight:700;font-size:36px;margin:0;color:#13233F} p em{font-style:normal;color:#C8102E}
+.der{position:absolute;right:0;top:0;width:400px;height:630px;background:#13233F;overflow:hidden}
+.lib{position:absolute;width:250px;height:320px;border-radius:6px 14px 14px 6px;padding:22px 24px 0 38px;box-sizing:border-box;box-shadow:0 18px 40px rgba(0,0,0,.35);color:#fff}
+.lib:before{content:"";position:absolute;left:0;top:0;bottom:0;width:14px;background:rgba(0,0,0,.2)}
+.lib small{display:block;font-size:12px;letter-spacing:.24em;font-weight:700;opacity:.75}
+.lib b{font-size:28px}
+.l1{background:#F6F2EA;color:#2148A0;left:40px;top:250px;transform:rotate(-5deg);z-index:3} .l1:before{background:#2148A0}
+.l2{background:#2148A0;left:90px;top:150px;transform:rotate(-1deg);z-index:2}
+.l3{background:#24375c;left:140px;top:50px;transform:rotate(3deg)} .l3:before{background:#C8102E}
+.l1 svg{position:absolute;right:22px;bottom:40px;width:110px;height:65px}
 </style></head><body>
-<div class="izq"><div class="cinta"></div>
-<div class="k">Inglés en línea</div>
-<h1>El manual del<br>Teacher Diego</h1>
-<p>Videoclases, ejercicios y un método claro<br>para avanzar a tu ritmo.</p>
-<span class="cta">Empieza hoy →</span></div>
-<div class="der"><img src="../public/s/img/diego-702.webp" alt=""></div>
-<div class="sello"><small>Membresía mensual</small>Normal · VIP</div>
+<div class="izq">
+<div class="marca"><svg viewBox="0 0 204 120"><path d="M6 0H62L67.9 8z" fill="#2148A0"/><path d="M6 120H62L67.9 112z" fill="#2148A0"/><path d="M30 30L80.7 25.5 87.3 34.5z" fill="#2148A0"/><path d="M30 90L87.3 85.5 80.7 94.5z" fill="#2148A0"/><path d="M22 60L106 55.5V64.5z" fill="#C8102E" opacity=".5"/><path d="M62 0h44l44 60-44 60H62l44-60z" fill="#2148A0"/><path d="M116 0h44l44 60-44 60h-44l44-60z" fill="#C8102E"/></svg><div><div class="wm">TEACHER<br>DIEGO</div><div class="sub">INGLÉS FÁCIL Y RÁPIDO</div></div></div>
+<h1>¿Quieres aprender inglés y no has podido?</h1>
+<p>Aquí es <em>fácil y rápido.</em></p>
+</div>
+<div class="der">
+<div class="lib l3"><small>EL MANUAL</small><b>AVANZADO</b></div>
+<div class="lib l2"><small>EL MANUAL</small><b>INTERMEDIO</b></div>
+<div class="lib l1"><small style="color:#13233F">EL MANUAL</small><b>BÁSICO</b><svg viewBox="0 0 204 120"><path d="M6 0H62L67.9 8z" fill="#2148A0"/><path d="M6 120H62L67.9 112z" fill="#2148A0"/><path d="M30 30L80.7 25.5 87.3 34.5z" fill="#2148A0"/><path d="M30 90L87.3 85.5 80.7 94.5z" fill="#2148A0"/><path d="M22 60L106 55.5V64.5z" fill="#C8102E" opacity=".5"/><path d="M62 0h44l44 60-44 60H62l44-60z" fill="#2148A0"/><path d="M116 0h44l44 60-44 60h-44l44-60z" fill="#C8102E"/></svg></div>
+</div>
 </body></html>

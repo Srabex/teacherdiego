@@ -13,6 +13,13 @@ api("/api/publico").then(({ precios, whatsapp }) => {
   }
   for (const a of $$("[data-wa]")) {
     if (whatsapp) { a.href = ligaWA(whatsapp, a.dataset.msg); a.target = "_blank"; a.rel = "noopener"; }
-    else a.hidden = true;
+    else if (a.getAttribute("href") === "#") a.hidden = true;
   }
 }).catch(() => {});
+
+// Fotos de "Para quién es": si existe /s/img/<data-foto>.webp se pone; si no, queda la textura de marca.
+for (const fig of $$("[data-foto]")) {
+  const src = `/s/img/${fig.dataset.foto}.webp`, img = new Image();
+  img.onload = () => { const f = fig.querySelector(".foto"); f.style.backgroundImage = `url(${src})`; f.classList.add("con-foto"); };
+  img.src = src;
+}

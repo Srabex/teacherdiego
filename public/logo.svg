@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="6" y="4" width="52" height="56" rx="8" fill="#13233F"/>
-  <rect x="6" y="4" width="9" height="56" rx="4" fill="#2148A0"/>
-  <path d="M40 4h11v20l-5.5-4.5L40 24z" fill="#C8102E"/>
-  <text x="36" y="47" text-anchor="middle" font-family="Lora, Georgia, 'Times New Roman', serif" font-weight="700" font-size="25" fill="#F6F2EA" letter-spacing="-1">TD</text>
-  <rect x="22" y="51" width="28" height="2" rx="1" fill="#C8102E"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 204 120"><path d="M6 0H62L67.9 8z" fill="#2148A0"/><path d="M6 120H62L67.9 112z" fill="#2148A0"/><path d="M30 30L80.7 25.5 87.3 34.5z" fill="#2148A0"/><path d="M30 90L87.3 85.5 80.7 94.5z" fill="#2148A0"/><path d="M22 60L106 55.5V64.5z" fill="#C8102E" opacity=".5"/><path d="M62 0h44l44 60-44 60H62l44-60z" fill="#2148A0"/><path d="M116 0h44l44 60-44 60h-44l44-60z" fill="#C8102E"/></svg>
