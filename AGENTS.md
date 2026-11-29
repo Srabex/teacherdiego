@@ -4,7 +4,7 @@ Cliente: **Diego**, maestro de inglés (cliente de Asesor Sebas desde nov 2026).
 Objetivo: que se registren y paguen solos (pago único por nivel en Mercado Pago), que cada quien vea solo los niveles que compró y que su metodología no circule fuera de la plataforma.
 
 ## Estado (28 nov 2026)
-- **Rama `plataforma-niveles`**: plataforma rehecha por niveles (todavía NO en producción; `main` sigue con la landing nueva + área vieja Normal/VIP). 12 pruebas pasan. Al pasarla a `main`: poner Secrets de Mercado Pago y probar una compra real de $400.
+- **Plataforma por niveles publicada en `main` el 28 nov 2026** (decisión de Sebas, para que Diego la vea con su correo). 12 pruebas pasan. Falta: Secrets de Mercado Pago y probar una compra real de $400 (mientras, comprar manda a WhatsApp).
 - Landing nueva publicada en `main` (28 nov 2026): niveles Básico/Intermedio/Avanzado a $400. Los botones de cada nivel (`data-nivel`) van a crear cuenta y pagar **si Mercado Pago está conectado**; si no, a WhatsApp (lo decide `sitio.js` con `/api/publico.pago_en_linea`).
 - Fotos de "Para quién es": poner `public/s/img/estudiantes.webp`, `trabajo.webp`, `viajes.webp`, `adultos.webp` (stock, 4:3, ~900 px). Si no existen se ve una textura de marca. Las fotos de Diego (`diego-*.webp`) ya no se usan.
 - Datos de Diego (28 nov 2026): WhatsApp **52 33 3708 1210** (`WHATSAPP`), correo **teacherdiegoramirez@gmail.com** (en `ADMIN_EMAILS`), asesorías de **8 a 9 pm**.
@@ -35,7 +35,7 @@ Objetivo: que se registren y paguen solos (pago único por nivel en Mercado Pago
 - Sebas le ofreció: correo **hi@teacherdiego.com** que reenvía a su Gmail y le permite responder como hi@ (Cloudflare Email Routing + "enviar como" con SMTP de Resend), firma de correo con el logo, embudo de ventas; redes (Facebook/Instagram Teacher Diego) y pautas serían un servicio aparte. Plataforma usable en una semana o menos.
 - A futuro: app.
 
-## Reglas de negocio (modelo por niveles, rama `plataforma-niveles`)
+## Reglas de negocio (modelo por niveles)
 - **Niveles**: `basico`, `intermedio`, `avanzado` (`NIVELES` en `worker/db.js`). Cada nivel tiene **temas** (tabla `modulos`, columna `nivel`). En cada tema: la **clase** (`videos`) y lecciones con `tipo`: `actividad` (3), `examen` (1) y `manual` (la parte del manual de ese tema).
 - **Compra** (tabla `compras`, una fila por alumno y nivel): el nivel es **para siempre** (clase, actividades, manual) y abre **un mes de asesorías** desde el día de la compra (`asesorias_hasta`). Renovar asesorías (`concepto = asesorias`) suma un mes desde el fin del mes actual (o desde hoy si ya terminó); solo si ya tiene el nivel. `registrarCompra` en `worker/mp.js`, una sola vez por id de pago.
 - Precios en `vars`: `PRECIO_NIVEL` (400) y `PRECIO_ASESORIAS` (vacío = renovar manda a WhatsApp).
