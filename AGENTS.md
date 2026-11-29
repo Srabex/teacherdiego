@@ -59,7 +59,7 @@ Objetivo: que se registren y paguen solos (suscripción mensual en Mercado Pago)
 
 ## Marca
 - Colores: marino `#13233F`, azul real `#2148A0`, rojo `#C8102E`, perla `#F6F2EA`; sobre fondo oscuro `#6C97E8` / `#E8364A`. Lora (títulos) + Poppins (texto y logo).
-- **Logo elegido (28 nov 2026): "Peine" B con el centro rojo desvanecido (opacidad .5)**: dos flechas (azul y roja) con 5 líneas de velocidad, las de las orillas al ras. Palabra "TEACHER DIEGO" en Poppins Bold mayúsculas + "INGLÉS FÁCIL Y RÁPIDO" en rojo. A 32 px o menos solo las dos flechas (`public/favicon.svg`). Fuentes: `public/logo.svg`, `LOGO` y `LOGO_OSCURO` en `public/s/comun.js`, `diseno/logo-peine.html`. Falta el manual de identidad completo.
+- **Logo elegido (28 nov 2026): "Peine" B con el centro rojo desvanecido (opacidad .5)**: dos flechas (azul y roja) con 5 líneas de velocidad, las de las orillas al ras. Palabra "TEACHER DIEGO" en Poppins Bold mayúsculas + "INGLÉS FÁCIL Y RÁPIDO" en rojo. A 32 px o menos solo las dos flechas (`public/favicon.svg`). Fuentes: `public/logo.svg`, `LOGO` y `LOGO_OSCURO` en `public/s/comun.js`, `diseno/logo-peine.html`. Manual de identidad (15 láminas, 28 nov 2026): https://claude.ai/artifact/BFwnTfpaEj5jz1agj1F9Ec ; copia y generador en `diseno/manual-identidad/` (`python3 gen.py`). Voz "de tú" pendiente de confirmar con Diego.
 - Estándar cumplido: OG `public/og.jpg` (fuente `diseno/og.html`), favicon e íconos (fuente `diseno/icono.html`), manifest, `EducationalOrganization`, robots, sitemap, 404 y aviso de privacidad (borrador).
 - Regenerar imágenes: `google-chrome --headless=new --window-size=1200,630 --screenshot=/tmp/og.png file://$PWD/diseno/og.html` (y 512×512 para el ícono), luego convertir con PIL.
 
