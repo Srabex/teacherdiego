@@ -3,4 +3,4 @@ Disallow: /clases
 Disallow: /admin
 Disallow: /entrar
 Disallow: /api/
-Sitemap: https://teacherdiego.asesorsebas.com/sitemap.xml
+Sitemap: https://teacherdiego.com/sitemap.xml

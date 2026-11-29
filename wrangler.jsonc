@@ -9,8 +9,10 @@
     "run_worker_first": true,
     "not_found_handling": "404-page"
   },
-  // Dominio temporal mientras Diego decide el suyo (comprarlo en Cloudflare y cambiar DOMINIO + las URLs de og:).
+  // Dominio propio (comprado en Cloudflare el 28 nov 2026). El subdominio viejo y www redirigen (301) al principal.
   "routes": [
+    { "pattern": "teacherdiego.com", "custom_domain": true },
+    { "pattern": "www.teacherdiego.com", "custom_domain": true },
     { "pattern": "teacherdiego.asesorsebas.com", "custom_domain": true }
   ],
   "d1_databases": [
@@ -22,9 +24,9 @@
     }
   ],
   "vars": {
-    "DOMINIO": "teacherdiego.asesorsebas.com",
+    "DOMINIO": "teacherdiego.com",
     // Dominios viejos que redirigen (301) al principal, separados por coma.
-    "REDIRIGIR": "",
+    "REDIRIGIR": "teacherdiego.asesorsebas.com",
     // Pueden entrar al panel /admin (con el mismo código por correo). Agregar el correo de Diego.
     "ADMIN_EMAILS": "srab17.6@gmail.com",
     "REMITENTE": "Teacher Diego <teacherdiego@asesorsebas.com>",
