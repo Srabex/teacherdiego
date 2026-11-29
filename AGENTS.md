@@ -3,7 +3,7 @@
 Cliente: **Diego**, maestro de inglés (cliente de Asesor Sebas desde nov 2026). Marca **"Teacher Diego · El manual"**: la plataforma es su manual de inglés en línea con membresía.
 Objetivo: que se registren y paguen solos (suscripción mensual en Mercado Pago), que solo entren los que están al corriente y que su metodología no circule fuera de la plataforma.
 
-## Estado (25 nov 2026): cascarón / primera versión
+## Estado (28 nov 2026): landing nueva publicada; plataforma aún con Normal/VIP (falta rehacerla por niveles, ver abajo)
 - Hecho desde cero (sin Lovable). Landing, entrar con código, área de alumnos `/clases`, panel `/admin`, Mercado Pago listo para conectar, videos en Cloudflare Stream. 12 pruebas pasan.
 - **Falta de Diego** (ya se le pidió): precios Normal y VIP, qué incluye cada una, lista y orden de los 36–40 videos (y su duración), ejemplos de sus documentos, si habrá clases en vivo, su correo (admin) y WhatsApp, dominio, fotos (solo hay 1: `public/s/img/diego-*.webp`), nombre completo y domicilio para el aviso de privacidad.
 - **Landing nueva (28 nov 2026)** con la marca y el modelo por niveles: "¿Quieres aprender inglés y no has podido? Aquí es fácil y rápido", 3 manuales como imagen principal (sin fotos de Diego), 4 pasos por tema, niveles Básico/Intermedio/Avanzado a $400 pago único, "Para quién es", 18 años + TikTok, botón "Quiero clases particulares". **Mientras no esté el cobro por nivel, los botones de cada nivel mandan a WhatsApp** (`data-wa`); el área de alumnos y el panel siguen con Normal/VIP por suscripción hasta rehacerlos.
@@ -18,14 +18,21 @@ Objetivo: que se registren y paguen solos (suscripción mensual en Mercado Pago)
 - Le gusta el concepto de multinivel, pero quiere enfocarse en ser maestro de inglés (posible idea futura: maestros o embajadores que impartan o recomienden el método).
 - Oferta: una sola membresía (grabaciones, ejercicios en línea, manual y asesoría semanal); clases personalizadas con él aparte. Hoy tiene ~5 alumnos. Precio de la plataforma pendiente de cerrar con Sebas (Diego esperaba máx. $4,000); videos en Stream a costo real.
 
-## Modelo de venta que propone Diego (audio largo, 27 nov 2026) — CAMBIA el modelo de la plataforma, falta confirmar detalles
-- Embudo: TikTok/YouTube + tarjetas con QR → **landing que vende la plataforma** ("¿Quieres aprender inglés y no has podido?") → se registra y paga → acceso automático.
-- **3 niveles = 3 manuales**: Básico (12 temas), Intermedio (12), Avanzado (resto; ~35 temas en total). Cada tema = explicación breve + actividades + clase grabada. Avanzado incluye examen.
-- **Pago por nivel, $400**: incluye los 12 temas y 12 clases grabadas **para siempre** + **1 asesoría en vivo por semana durante un mes (4)**. Al terminar el mes pierde las asesorías (no los temas); puede pagar otro mes para volver a tener asesorías.
-- Diego da 3 asesorías en vivo por semana: una de básicos, una de intermedios y una de avanzados, agendadas. Quiere que queden grabadas y que cada alumno vea al menos las de su mes.
-- No quiere vender el manual solo (decepciona al que esperaba clases). Botón final "Quiero clases particulares" → WhatsApp.
-- Habla de alumnos de Perú y Colombia: revisar cobro internacional en Mercado Pago.
-- Implica: pago único por nivel (Checkout Pro) en vez de suscripción; tabla de compras por nivel; asesorías con horario y liga en vivo; grabaciones de asesorías en Stream con caducidad sugerida (~2 meses) para que el almacenamiento no crezca sin fin.
+## Modelo de venta CONFIRMADO por Diego (audios del 28 nov 2026) — siguiente etapa: rehacer la plataforma
+- **3 niveles**: Básico, Intermedio, Avanzado. **$400 cada uno, pago único** (Checkout Pro de Mercado Pago, no suscripción). 12 temas por nivel.
+- Al comprar un nivel el alumno tiene **dos accesos**:
+  1. **Para siempre** (las 3 pestañas del nivel dentro de la plataforma):
+     - **Clase**: la clase grabada de cada tema (las del Básico ya existen, grabadas en Zoom con alumnos reales; Diego las va a buscar y subir).
+     - **Actividades**: por cada tema, **3 actividades digitales + 1 examencito**. Se pueden repetir las veces que quiera; **se guardan todos los intentos con su calificación** (no se borra la anterior) para que vea cómo mejora.
+     - **Manual**: el manual del nivel **se puede descargar** (decisión de Diego; cambia la regla anterior de "nada se descarga"). Sugerido: PDF con el nombre/correo del alumno estampado.
+  2. **Un mes de asesorías en vivo** de su nivel (una por semana). Al terminar el mes las pierde (no los temas); puede pagar otro mes (precio de renovación por definir).
+- **Horarios de asesorías** (todas de 8 a 9; falta confirmar si es de la noche): **lunes Básico, miércoles Intermedio, viernes Avanzado**. El alumno se adapta a esos horarios. Se graban.
+- **Asesorías personalizadas** → botón para contratar directo a Diego por WhatsApp (ya está en la landing: "Quiero clases particulares").
+- **Contenido**: Diego manda los 12 temas del Básico y su manual (hecho con IA). Claude genera las 3 actividades + el examen de cada tema a partir del manual. Intermedio y Avanzado: Diego va a cambiar temas y manuales y aún no graba esas clases; se pueden vender ya las asesorías de esos niveles e ir subiendo las clases conforme las grabe.
+- **Voz**: de tú (confirmado).
+- **WhatsApp de Diego**: el mismo número del que le escribe a Sebas (falta que Sebas lo pase). Correo de Diego para admin: Sebas ya lo tiene (falta pasarlo).
+- Sebas le ofreció: correo **hi@teacherdiego.com** que reenvía a su Gmail y le permite responder como hi@ (Cloudflare Email Routing + "enviar como" con SMTP de Resend), firma de correo con el logo, embudo de ventas; redes (Facebook/Instagram Teacher Diego) y pautas serían un servicio aparte. Plataforma usable en una semana o menos.
+- A futuro: app.
 
 ## Reglas de negocio
 - Membresías: `normal` y `vip`. VIP ve todo; Normal solo lo marcado "Normal y VIP". Módulos, videos y lecciones tienen `plan_min`; manda el más alto entre el módulo y el elemento.
