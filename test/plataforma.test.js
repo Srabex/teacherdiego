@@ -367,3 +367,12 @@ test("combo: Intermedio + Básico a mitad de precio ($600) abre los dos niveles"
   assert.equal(yo.niveles.basico.comprado, true);
   assert.equal((await llamar("/api/pago/crear", { metodo: "POST", cookie: c, datos: { concepto: "combo", nivel: "intermedio" } })).j.codigo, "ya_tiene");
 });
+
+test("liga corta /clase: redirige a la clase en vivo de Diego (o a la clase gratis si no hay liga)", async () => {
+  const sin = await worker.fetch(new Request("http://localhost/clase"), env);
+  assert.equal(sin.status, 302); assert.ok(sin.headers.get("Location").endsWith("/#clase-gratis"));
+  env.CLASE_EN_VIVO = "https://vexa180.com/zoom.php?sponsor=Teacherdiego";
+  const con = await worker.fetch(new Request("http://localhost/clase"), env);
+  assert.equal(con.status, 302); assert.equal(con.headers.get("Location"), env.CLASE_EN_VIVO);
+  assert.equal((await llamar("/api/publico")).j.clase_en_vivo, true);
+});

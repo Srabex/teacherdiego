@@ -3,7 +3,10 @@ import { $, $$, api, ligaWA } from "./comun.js";
 
 $("#anio").textContent = new Date().getFullYear();
 
-api("/api/publico").then(({ whatsapp, pago_en_linea }) => {
+api("/api/publico").then(({ whatsapp, pago_en_linea, clase_en_vivo }) => {
+  // Con liga de clase en vivo, el botón de la sección "clase gratis" lleva directo a la clase.
+  const enVivo = document.querySelector("#video-gratis [data-wa]");
+  if (clase_en_vivo && enVivo) { enVivo.removeAttribute("data-wa"); enVivo.href = "/clase"; enVivo.target = "_blank"; enVivo.rel = "noopener"; enVivo.textContent = "Entrar a la clase en vivo"; }
   for (const a of $$("[data-wa]")) {
     if (whatsapp) { a.href = ligaWA(whatsapp, a.dataset.msg); a.target = "_blank"; a.rel = "noopener"; }
     else if (a.getAttribute("href") === "#") a.hidden = true;

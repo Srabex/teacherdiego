@@ -25,6 +25,12 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
 
+    // Liga corta de la clase en vivo (para imágenes y redes): teacherdiego.com/clase → liga de Zoom de Diego (var CLASE_EN_VIVO).
+    if (/^\/(clase|envivo|zoom)\/?$/.test(url.pathname)) {
+      if (env.CLASE_EN_VIVO) return new Response(null, { status: 302, headers: { Location: env.CLASE_EN_VIVO, "Cache-Control": "no-store" } });
+      return Response.redirect(`${url.origin}/#clase-gratis`, 302);
+    }
+
     if (!url.pathname.startsWith("/api/")) {
       const res = await env.ASSETS.fetch(request);
       const out = new Response(res.body, res);
@@ -38,7 +44,7 @@ export default {
       if (url.pathname === "/api/mp/aviso" && request.method === "POST") return await avisoMP(request, env, url);
       // Datos públicos de la landing (precios y WhatsApp salen de wrangler.jsonc, un solo lugar).
       if (url.pathname === "/api/publico" && request.method === "GET") {
-        return json({ precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN }, 200, { "Cache-Control": "public, max-age=300" });
+        return json({ precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, clase_en_vivo: !!env.CLASE_EN_VIVO }, 200, { "Cache-Control": "public, max-age=300" });
       }
 
       // Examen de ubicación y clase gratis: sin cuenta.
