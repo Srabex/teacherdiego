@@ -2,8 +2,14 @@
 // Cubre todo el Básico: personas, verbos, los 3 tiempos × presente/pasado/futuro × positivo/negativo/pregunta,
 // The Boss (perfecto continuo), WH, contracciones y el verbo VIP (be) en simple.
 // Resultado: SIEMPRE se recomienda el Básico; con calificación alta se ofrece Intermedio + Básico a mitad de precio.
-// Nunca se recomienda Avanzado (decisión de Diego). Se califica en el servidor y solo se guarda el resultado (sin datos personales).
-import { json, Publico, leerJson, iso, limpiar } from "./util.js";
+// Nunca se recomienda Avanzado (decisión de Diego). Se califica en el servidor.
+// Para ver el resultado se pide nombre y correo (WhatsApp opcional): se guarda como prospecto (panel → Prospectos)
+// y se le manda su resultado por correo (Resend). Así Diego arma su base de datos.
+import { json, Publico, leerJson, iso, limpiar, correoValido, whatsapp, esc, sha } from "./util.js";
+import { enviarCorreo } from "./correo.js";
+
+const MAX_POR_CORREO_DIA = 5;
+const MAX_POR_IP_DIA = 25;
 
 export const AREAS = {
   personas: "Personas (pronombres)",
@@ -84,11 +90,76 @@ export async function rutasUbicacion(request, env, url) {
   }
   if (request.method === "POST") {
     const b = await leerJson(request, 5000);
+    const nombre = limpiar(b.nombre, 80);
+    const correo = correoValido(b.correo);
+    if (nombre.length < 2) throw new Publico("Escribe tu nombre para mandarte tu resultado.", 400, "falta_nombre");
+    if (!correo) throw new Publico("Revisa tu correo: ahí te mandamos tu resultado.", 400, "falta_correo");
+    const wa = b.whatsapp ? whatsapp(b.whatsapp) : null;
+    if (b.whatsapp && String(b.whatsapp).replace(/\D/g, "") && !wa) throw new Publico("Tu WhatsApp debe tener 10 dígitos (o déjalo vacío).", 400, "whatsapp");
+    const ip = await sha(`ub:${request.headers.get("CF-Connecting-IP") || "local"}`);
+    const desde = iso(-864e5);
+    const [porCorreo, porIp] = await Promise.all([
+      env.DB.prepare("SELECT COUNT(*) AS n FROM ubicacion WHERE correo = ? AND fecha > ?").bind(correo, desde).first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM ubicacion WHERE ip = ? AND fecha > ?").bind(ip, desde).first(),
+    ]);
+    if ((porCorreo?.n || 0) >= MAX_POR_CORREO_DIA || (porIp?.n || 0) >= MAX_POR_IP_DIA) {
+      throw new Publico("Ya hiciste el examen varias veces hoy. Vuelve a intentarlo mañana.", 429, "muchos");
+    }
     const res = calificarUbicacion(b.respuestas || {});
     const origen = limpiar(b.origen, 60) || null;
-    await env.DB.prepare("INSERT INTO ubicacion (fecha, aciertos, total, nivel, areas, origen) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(iso(), res.aciertos, res.total, res.nivel, JSON.stringify(res.areas.map((a) => [a.area, a.aciertos, a.total])), origen).run().catch(() => {});
-    return json(res);
+    const envio = await enviarCorreo(env, { ...correoResultado(env, nombre, res, url.origin), para: correo }).catch(() => ({ ok: false }));
+    await env.DB.prepare("INSERT INTO ubicacion (fecha, aciertos, total, nivel, areas, origen, nombre, correo, whatsapp, ip, enviado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(iso(), res.aciertos, res.total, res.nivel, JSON.stringify(res.areas.map((a) => [a.area, a.aciertos, a.total])), origen, nombre, correo, wa, ip, envio.ok ? 1 : 0).run();
+    return json({ ...res, nombre: nombre.split(" ")[0], correo_enviado: !!envio.ok });
   }
   throw new Publico("Método no permitido.", 405);
+}
+
+/** Correo con su resultado: calificación, cada tema con barrita, su recomendación y botones para inscribirse o escribirle a Diego. */
+function correoResultado(env, nombre, r, origen) {
+  const n = esc(nombre.split(" ")[0]);
+  const alto = r.nivel === "intermedio";
+  const precio = Number(env.PRECIO_NIVEL) || 400;
+  const color = (p) => (p >= 0.8 ? "#1E7B4F" : p >= 0.6 ? "#B7791F" : "#C8102E");
+  const filas = r.areas.map((a) => {
+    const p = a.aciertos / a.total;
+    return `<tr><td style="padding:6px 0;font-size:14px;color:#14254A">${esc(a.nombre)}</td>
+      <td style="padding:6px 10px;width:120px"><div style="background:#EDE6D8;border-radius:6px;height:8px"><div style="background:${color(p)};width:${Math.round(p * 100)}%;height:8px;border-radius:6px"></div></div></td>
+      <td style="padding:6px 0;text-align:right;font-weight:bold;font-size:14px;color:#14254A">${a.aciertos}/${a.total}</td></tr>`;
+  }).join("");
+  const cta = alto
+    ? { txt: `Quiero Intermedio + Básico ($${precio + Math.round(precio / 2)})`, liga: `${origen}/entrar?registro=1&nivel=combo` }
+    : { txt: `Empezar el Básico ($${precio})`, liga: `${origen}/entrar?registro=1&nivel=basico` };
+  const wa = env.WHATSAPP ? `https://wa.me/${env.WHATSAPP}?text=${encodeURIComponent(`Hola Teacher Diego, soy ${nombre}. Hice el examen de ubicación: ${r.aciertos}/${r.total} (${r.porcentaje}%).`)}` : "";
+  const titulo = alto ? "¡Muy bien! Puedes entrar al Intermedio" : r.porcentaje >= 60 ? "Vas bien: tu lugar es el Básico" : "Empieza por el Básico: es justo para ti";
+  const html = `<div style="background:#F6F2EA;padding:24px 12px;font-family:Arial,Helvetica,sans-serif">
+  <div style="max-width:520px;margin:auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5DCCB">
+    <div style="background:#13233F;padding:26px 28px;color:#fff">
+      <div style="font-weight:bold;letter-spacing:1px;font-size:15px">TEACHER DIEGO</div>
+      <div style="color:#E8364A;font-size:11px;letter-spacing:3px;font-weight:bold">INGLÉS FÁCIL Y RÁPIDO</div>
+      <p style="margin:22px 0 0;color:#C9D3E6;font-size:14px">Hi ${n}! Este es tu resultado del examen de ubicación:</p>
+      <div style="font-size:52px;font-weight:bold;font-family:Georgia,serif;margin:6px 0 0">${r.porcentaje}%</div>
+      <div style="color:#C9D3E6;font-size:14px">${r.aciertos} de ${r.total} correctas</div>
+      <div style="font-size:21px;font-weight:bold;font-family:Georgia,serif;margin-top:12px">${titulo}</div>
+    </div>
+    <div style="padding:22px 28px">
+      <div style="font-weight:bold;color:#13233F;margin-bottom:6px">Cómo te fue en cada tema</div>
+      <table style="width:100%;border-collapse:collapse">${filas}</table>
+      ${r.repasar.length ? `<p style="font-size:13px;color:#5E6677;margin:14px 0 0">Te conviene reforzar: <b>${r.repasar.map(esc).join(", ")}</b>.</p>` : ""}
+      <div style="background:#F6F2EA;border-radius:12px;padding:16px 18px;margin-top:20px">
+        <div style="font-weight:bold;color:#13233F;font-size:16px">${alto ? "Recomendación de Teacher Diego: Intermedio + el Básico a mitad de precio" : "Tu siguiente paso: el nivel Básico"}</div>
+        <p style="font-size:14px;color:#5E6677;margin:6px 0 0">${alto ? "Aunque ya sepas, en el Básico está la estructura de todo el método. Llévate los dos." : "12 temas con su clase grabada, actividades y examen, el manual para descargar y un mes de asesorías en vivo. Pago único."}</p>
+      </div>
+      <p style="text-align:center;margin:22px 0 10px"><a href="${cta.liga}" style="background:#C8102E;color:#fff;text-decoration:none;font-weight:bold;padding:13px 24px;border-radius:999px;display:inline-block">${cta.txt}</a></p>
+      ${wa ? `<p style="text-align:center;margin:0"><a href="${wa}" style="color:#1F8F4E;font-weight:bold;text-decoration:none">Escríbele a Teacher Diego por WhatsApp</a></p>` : ""}
+      <p style="text-align:center;margin:16px 0 0"><a href="${origen}/#clase-gratis" style="color:#2148A0;font-size:14px">Mira la primera clase gratis</a></p>
+    </div>
+  </div>
+  <p style="text-align:center;font-size:11px;color:#8A8F99;margin-top:14px">Recibiste este correo porque hiciste el examen de ubicación en teacherdiego.com · <a href="${origen}/privacidad" style="color:#8A8F99">Aviso de privacidad</a></p>
+</div>`;
+  const texto = `Hi ${nombre.split(" ")[0]}! Tu resultado del examen de ubicación de Teacher Diego: ${r.porcentaje}% (${r.aciertos} de ${r.total}).
+${titulo}.
+${r.areas.map((a) => `- ${a.nombre}: ${a.aciertos}/${a.total}`).join("\n")}
+${cta.txt}: ${cta.liga}${wa ? `\nWhatsApp: ${wa}` : ""}`;
+  return { para: null, asunto: `${nombre.split(" ")[0]}, tu resultado: ${r.porcentaje}% · Teacher Diego`, html, texto };
 }

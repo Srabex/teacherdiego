@@ -82,6 +82,13 @@ const MIGRACIONES = [
   // Examen de ubicación público (30 nov 2026): solo resultados, sin datos personales.
   { nombre: "mig_ubicacion", sql: `CREATE TABLE IF NOT EXISTS ubicacion (
     id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, aciertos INTEGER, total INTEGER, nivel TEXT, areas TEXT, origen TEXT)` },
+  // Prospectos del examen de ubicación (30 nov 2026): nombre y correo obligatorios, WhatsApp opcional.
+  { nombre: "mig_ub_nombre", sql: "ALTER TABLE ubicacion ADD COLUMN nombre TEXT" },
+  { nombre: "mig_ub_correo", sql: "ALTER TABLE ubicacion ADD COLUMN correo TEXT" },
+  { nombre: "mig_ub_whatsapp", sql: "ALTER TABLE ubicacion ADD COLUMN whatsapp TEXT" },
+  { nombre: "mig_ub_ip", sql: "ALTER TABLE ubicacion ADD COLUMN ip TEXT" },
+  { nombre: "mig_ub_enviado", sql: "ALTER TABLE ubicacion ADD COLUMN enviado INTEGER NOT NULL DEFAULT 0" },
+  { nombre: "mig_ub_idx", sql: "CREATE INDEX IF NOT EXISTS idx_ubicacion_correo ON ubicacion (correo)" },
   { nombre: "mig_nivel_tema", sql: "UPDATE modulos SET nivel = 'basico' WHERE nivel IS NULL OR nivel NOT IN ('basico', 'intermedio', 'avanzado')" },
 ];
 

@@ -298,19 +298,50 @@ test("manual PDF: solo quien tiene el nivel; lleva su nombre al pie", async () =
   assert.ok(!txt.includes("@@TDNOMBRE@@"));
 });
 
-test("examen de ubicación: sin cuenta, sin respuestas en las preguntas; alto → Intermedio, bajo → Básico; nunca Avanzado", async () => {
+test("examen de ubicación: pide nombre y correo, guarda el prospecto y manda el resultado por correo; alto → Intermedio, bajo → Básico; nunca Avanzado", async () => {
   const { PREGUNTAS } = await import("../worker/ubicacion.js");
   const g = await llamar("/api/ubicacion");
   assert.equal(g.j.preguntas.length, PREGUNTAS.length);
   assert.ok(g.j.preguntas.every((p) => !("ok" in p) && !("area" in p)));
   const todas = Object.fromEntries(PREGUNTAS.map((p) => [p.id, p.ok]));
-  const alto = await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: todas } });
+
+  // Sin nombre o sin correo no hay resultado.
+  assert.equal((await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: todas, correo: "ana@demo.mx" } })).j.codigo, "falta_nombre");
+  assert.equal((await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: todas, nombre: "Ana" } })).j.codigo, "falta_correo");
+  assert.equal((await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: todas, nombre: "Ana", correo: "ana@demo.mx", whatsapp: "123" } })).j.codigo, "whatsapp");
+
+  // Con Resend: le llega su correo con su resultado.
+  env.RESEND_API_KEY = "re_test";
+  const correos = [];
+  globalThis.fetch = async (url, opts) => { if (String(url).includes("resend")) { correos.push(JSON.parse(opts.body)); return Response.json({ id: "x" }); } return Response.json({}); };
+  const alto = await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: todas, nombre: "Ana López", correo: "ANA@demo.mx", whatsapp: "33 3708 1210" } });
   assert.equal(alto.j.porcentaje, 100); assert.equal(alto.j.nivel, "intermedio"); assert.deepEqual(alto.j.repasar, []);
+  assert.equal(alto.j.correo_enviado, true);
+  assert.equal(correos.length, 1);
+  assert.deepEqual(correos[0].to, ["ana@demo.mx"]);
+  assert.ok(correos[0].subject.startsWith("Ana, tu resultado: 100%"));
+  assert.ok(correos[0].html.includes("nivel=combo"));
+
   const mitad = Object.fromEntries(PREGUNTAS.map((p, i) => [p.id, i % 2 ? p.ok : (p.ok + 1) % p.ops.length]));
-  const bajo = await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: mitad } });
+  const bajo = await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: mitad, nombre: "Luis", correo: "luis@demo.mx" } });
   assert.equal(bajo.j.nivel, "basico");
-  assert.ok(bajo.j.areas.every((a) => a.total > 0));
-  assert.equal(env.DB._db.prepare("SELECT COUNT(*) AS n FROM ubicacion").get().n, 2);
+  assert.ok(correos[1].html.includes("nivel=basico"));
+  const filas = env.DB._db.prepare("SELECT * FROM ubicacion ORDER BY id").all();
+  assert.equal(filas.length, 2);
+  assert.equal(filas[0].correo, "ana@demo.mx"); assert.equal(filas[0].whatsapp, "3337081210"); assert.equal(filas[0].enviado, 1);
+  assert.equal(filas[1].whatsapp, null);
+
+  // Prospectos en el panel (marca si ya es alumno).
+  delete env.RESEND_API_KEY; // en pruebas el código de entrada sale en la respuesta solo sin Resend
+  const admin = await entrar("diego@demo.mx");
+  await entrar("luis@demo.mx", { nombre: "Luis", whatsapp: "6141234567" });
+  const pr = await llamar("/api/admin/prospectos", { cookie: admin });
+  assert.equal(pr.j.prospectos.length, 2);
+  assert.ok(pr.j.prospectos.find((p) => p.correo === "luis@demo.mx").alumno_id);
+
+  // Tope por correo al día.
+  for (let i = 0; i < 4; i++) await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: mitad, nombre: "Luis", correo: "luis@demo.mx" } });
+  assert.equal((await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: mitad, nombre: "Luis", correo: "luis@demo.mx" } })).j.codigo, "muchos");
   assert.ok(PREGUNTAS.every((p) => p.ok >= 0 && p.ok < p.ops.length));
 });
 

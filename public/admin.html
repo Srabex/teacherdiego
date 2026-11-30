@@ -27,6 +27,7 @@
     <button role="tab" aria-selected="true" data-tab="alumnos">Alumnos</button>
     <button role="tab" aria-selected="false" data-tab="contenido">Contenido</button>
     <button role="tab" aria-selected="false" data-tab="asesorias">Asesorías</button>
+    <button role="tab" aria-selected="false" data-tab="prospectos">Prospectos</button>
     <button role="tab" aria-selected="false" data-tab="pagos">Pagos</button>
   </nav>
 
@@ -46,6 +47,14 @@
       <button class="btn btn-azul btn-chico" id="nuevo-modulo">+ Tema</button>
     </div>
     <div id="lista-modulos"></div>
+  </section>
+
+  <section data-panel="prospectos" hidden>
+    <div class="herramientas">
+      <p class="ayuda" style="flex:1;margin:0">Quienes hicieron el examen de ubicación (teacherdiego.com/ubicacion). Ya recibieron su resultado por correo. Escríbeles para ayudarles a elegir su nivel.</p>
+      <button class="btn btn-azul btn-chico" id="bajar-csv">Descargar lista (Excel)</button>
+    </div>
+    <div class="lista" id="prospectos"></div>
   </section>
 
   <section data-panel="asesorias" hidden>

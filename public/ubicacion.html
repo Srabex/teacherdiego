@@ -33,8 +33,23 @@
     <div id="preguntas"></div>
     <div class="ub-fin">
       <p class="error" id="faltan" hidden></p>
-      <button class="btn btn-rojo" type="submit">Ver mi resultado</button>
+      <button class="btn btn-rojo" type="submit">Terminé</button>
     </div>
+  </form>
+
+  <form id="datos" class="tarjeta ub-datos-form" hidden>
+    <span class="kicker">¡Listo!</span>
+    <h2>¿A dónde te mandamos tu resultado?</h2>
+    <p class="ayuda">Te lo mandamos a tu correo con lo que te conviene reforzar, y lo ves aquí mismo.</p>
+    <label for="ub-nombre">Tu nombre</label>
+    <input id="ub-nombre" name="nombre" autocomplete="name" required minlength="2" maxlength="80" placeholder="Nombre y apellido">
+    <label for="ub-correo">Tu correo</label>
+    <input id="ub-correo" name="correo" type="email" autocomplete="email" inputmode="email" required placeholder="tucorreo@gmail.com">
+    <label for="ub-wa">WhatsApp <span class="opcional">(opcional)</span></label>
+    <input id="ub-wa" name="whatsapp" type="tel" autocomplete="tel" inputmode="tel" placeholder="10 dígitos">
+    <p class="error" id="error-datos" hidden></p>
+    <button class="btn btn-rojo" type="submit">Ver mi resultado</button>
+    <p class="legal">Usamos tus datos solo para mandarte tu resultado y, si quieres, ayudarte a elegir tu nivel. <a href="/privacidad" target="_blank" rel="noopener">Aviso de privacidad</a>.</p>
   </form>
 
   <section id="resultado" hidden></section>

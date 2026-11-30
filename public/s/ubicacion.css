@@ -41,3 +41,9 @@ body.ubicacion { background: linear-gradient(170deg, var(--perla) 0%, var(--perl
 .oferta .precio s { font: 500 1rem "Poppins"; color: var(--gris); margin-left: 6px; }
 .oferta .fila-btns { margin-top: 12px; }
 .res-mas { text-align: center; margin-top: 18px; }
+.ub-datos-form { max-width: 520px; margin: 0 auto; padding: 28px clamp(20px, 5vw, 34px); }
+.ub-datos-form h2 { font-size: 1.6rem; margin: 6px 0 8px; }
+.ub-datos-form .btn { width: 100%; margin-top: 18px; }
+.ub-datos-form .opcional { color: var(--gris); font-weight: 500; }
+.ub-datos-form .legal { font-size: .8rem; color: var(--gris); margin: 14px 0 0; text-align: center; }
+.enviado { background: #E8F5EE; color: #1E5B3A; border-radius: 12px; padding: 10px 14px; margin-top: 14px; font-size: .92rem; }

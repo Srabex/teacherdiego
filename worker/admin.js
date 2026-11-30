@@ -127,6 +127,17 @@ export async function rutasAdmin(request, env, url, r) {
     });
   }
 
+  // ---------- Prospectos (examen de ubicación) ----------
+  if (pathname === "/api/admin/prospectos" && m === "GET") {
+    const { results } = await env.DB.prepare(
+      `SELECT u.id, u.fecha, u.nombre, u.correo, u.whatsapp, u.aciertos, u.total, u.nivel, u.origen, u.enviado,
+              a.id AS alumno_id, (SELECT COUNT(*) FROM compras c WHERE c.alumno_id = a.id) AS compras
+       FROM ubicacion u LEFT JOIN alumnos a ON a.correo = u.correo COLLATE NOCASE
+       WHERE u.correo IS NOT NULL ORDER BY u.id DESC LIMIT 1000`,
+    ).all();
+    return json({ prospectos: results });
+  }
+
   // ---------- Asesorías en vivo ----------
   if (pathname === "/api/admin/asesorias" && m === "GET") {
     const [ases, co] = await Promise.all([

@@ -22,7 +22,7 @@ document.addEventListener("click", (e) => {
   if (!t) return;
   $$("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b === t)));
   $$("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== t.dataset.tab; });
-  ({ alumnos: cargarAlumnos, contenido: cargarContenido, asesorias: cargarAsesorias, pagos: cargarPagos })[t.dataset.tab]();
+  ({ alumnos: cargarAlumnos, contenido: cargarContenido, asesorias: cargarAsesorias, prospectos: cargarProspectos, pagos: cargarPagos })[t.dataset.tab]();
 });
 
 // ---------- Alumnos ----------
@@ -422,6 +422,31 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault();
   try { await api(`/api/admin/asesorias/${f.dataset.asesoria}`, { metodo: "PUT", datos: Object.fromEntries(new FormData(f)) }); aviso("Asesoría guardada ✓"); cargarAsesorias(); }
   catch (err) { aviso(err.message); }
+});
+
+// ---------- Prospectos (examen de ubicación) ----------
+let prospectos = [];
+async function cargarProspectos() {
+  prospectos = (await api("/api/admin/prospectos")).prospectos;
+  $("#prospectos").innerHTML = prospectos.length ? prospectos.map((p) => {
+    const pct = Math.round((100 * p.aciertos) / p.total);
+    const msg = encodeURIComponent(`Hola ${String(p.nombre).split(" ")[0]}, soy Teacher Diego. Vi tu examen de ubicación (${pct}%). ¿Te ayudo a elegir tu nivel?`);
+    return `<div class="fila" style="cursor:default">
+      <div><div class="nom">${esc(p.nombre)}</div><div class="sub">${esc(p.correo)}${p.whatsapp ? ` · ${esc(p.whatsapp)}` : ""} · ${fechaCorta(p.fecha)}</div></div>
+      <div><b>${pct}%</b> <span class="sub">${p.nivel === "intermedio" ? "→ Intermedio" : "→ Básico"}</span></div>
+      <div>${p.compras ? `<span class="pill normal">Ya compró</span>` : p.alumno_id ? `<span class="pill gracia">Registrado</span>` : ""}
+        ${p.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/52${p.whatsapp}?text=${msg}">WhatsApp</a>` : `<a class="btn btn-claro btn-chico" href="mailto:${esc(p.correo)}">Correo</a>`}</div>
+    </div>`;
+  }).join("") : `<div class="vacio">Todavía nadie hace el examen. Comparte teacherdiego.com/ubicacion en tus redes.</div>`;
+}
+$("#bajar-csv").addEventListener("click", () => {
+  const col = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const filas = [["Fecha", "Nombre", "Correo", "WhatsApp", "Aciertos", "Total", "Porcentaje", "Recomendado", "Registrado", "Compró", "Origen"],
+    ...prospectos.map((p) => [p.fecha.slice(0, 10), p.nombre, p.correo, p.whatsapp, p.aciertos, p.total, Math.round((100 * p.aciertos) / p.total),
+      p.nivel === "intermedio" ? "Intermedio + Básico" : "Básico", p.alumno_id ? "Sí" : "No", p.compras ? "Sí" : "No", p.origen])];
+  const blob = new Blob(["\ufeff" + filas.map((f) => f.map(col).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `prospectos-teacher-diego-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
 });
 
 // ---------- Pagos ----------
