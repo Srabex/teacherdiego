@@ -18,7 +18,7 @@ export const precioDe = (env, concepto) => {
 };
 export const precios = (env) => ({ nivel: precioDe(env, "nivel"), asesorias: precioDe(env, "asesorias"), combo: precioDe(env, "combo") });
 export const nombreConcepto = (concepto, nivel) =>
-  concepto === "asesorias" ? `Asesorías en vivo · ${NOMBRE_NIVEL[nivel]} (1 mes)`
+  concepto === "asesorias" ? `Suscripción a asesorías semanales · ${NOMBRE_NIVEL[nivel]} (1 mes)`
     : concepto === "combo" ? "Nivel Intermedio + Nivel Básico a mitad de precio" : `Nivel ${NOMBRE_NIVEL[nivel]}`;
 
 async function mp(env, path, opts = {}) {

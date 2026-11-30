@@ -149,7 +149,7 @@ function correoResultado(env, nombre, r, origen) {
         : r.repasar.length ? `<p style="font-size:13px;color:#5E6677;margin:14px 0 0">Te conviene reforzar: <b>${r.repasar.map(esc).join(", ")}</b>.</p>` : ""}
       <div style="background:#F6F2EA;border-radius:12px;padding:16px 18px;margin-top:20px">
         <div style="font-weight:bold;color:#13233F;font-size:16px">${alto ? "Recomendación de Teacher Diego: Intermedio + el Básico a mitad de precio" : "Tu siguiente paso: el nivel Básico"}</div>
-        <p style="font-size:14px;color:#5E6677;margin:6px 0 0">${alto ? "Aunque ya sepas, en el Básico está la estructura de todo el método. Llévate los dos." : "12 temas con su clase grabada, actividades y examen, el manual para descargar y un mes de asesorías en vivo. Pago único."}</p>
+        <p style="font-size:14px;color:#5E6677;margin:6px 0 0">${alto ? "Aunque ya sepas, en el Básico está la estructura de todo el método. Llévate los dos." : "12 temas con sus clases grabadas, 3 actividades y examen por tema, tu manual para descargar e imprimir y 1 mes de asesorías semanales en vivo. Pago único."}</p>
       </div>
       <p style="text-align:center;margin:22px 0 10px"><a href="${cta.liga}" style="background:#C8102E;color:#fff;text-decoration:none;font-weight:bold;padding:13px 24px;border-radius:999px;display:inline-block">${cta.txt}</a></p>
       ${wa ? `<p style="text-align:center;margin:0"><a href="${wa}" style="color:#1F8F4E;font-weight:bold;text-decoration:none">Escríbele a Teacher Diego por WhatsApp</a></p>` : ""}

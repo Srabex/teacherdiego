@@ -130,10 +130,10 @@ function pintarComprar(n) {
       <h2>${PARA[n.nivel]}</h2>
       <div class="precio">${pesos(yo.precios.nivel)} <small>MXN · pago único</small></div>
       <ul>
-        <li><b>Para siempre:</b> la clase grabada de cada tema</li>
-        <li><b>Para siempre:</b> actividades y examen de cada tema; repítelos las veces que quieras y ve cómo mejoras</li>
-        <li><b>Para siempre:</b> el manual del nivel para descargar</li>
-        <li><b>Un mes de asesorías en vivo</b>${a ? `: cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}` : ""}</li>
+        <li><b>Para siempre:</b> 12 temas con su clase grabada</li>
+        <li><b>Para siempre:</b> 3 actividades digitales y un examen por tema; repítelos las veces que quieras y ve cómo mejoras</li>
+        <li><b>Para siempre:</b> tu manual para descargar e imprimir</li>
+        <li><b>1 mes de suscripción a las asesorías semanales en vivo</b>${a ? `: cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}` : ""}</li>
       </ul>
       <div class="fila-btns">
         <button class="btn btn-rojo" data-pagar="nivel" data-nivel="${n.nivel}">Comprar el ${esc(n.nombre)}</button>
@@ -171,10 +171,10 @@ function bandaAsesoria(n) {
     </div>`;
   }
   const renovar = yo.precios.asesorias
-    ? `<button class="btn btn-rojo btn-chico" data-pagar="asesorias" data-nivel="${n.nivel}">Renovar un mes · ${pesos(yo.precios.asesorias)}</button>`
+    ? `<button class="btn btn-rojo btn-chico" data-pagar="asesorias" data-nivel="${n.nivel}">Suscribirme otro mes · ${pesos(yo.precios.asesorias)}</button>`
     : yo.whatsapp ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, `Quiero renovar mis asesorías del nivel ${n.nombre}.`)}">Quiero renovar</a>` : "";
   return `<div class="asesoria vencida">
-    <div><h3>Tus asesorías en vivo terminaron${n.asesorias_hasta ? ` el ${fechaCorta(n.asesorias_hasta)}` : ""}</h3><p>Tus temas siguen abiertos para siempre. Si quieres seguir en las asesorías en vivo, renuévalas otro mes: ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}.</p></div>
+    <div><h3>Tu mes de asesorías en vivo terminó${n.asesorias_hasta ? ` el ${fechaCorta(n.asesorias_hasta)}` : ""}</h3><p>Tus temas siguen abiertos para siempre. Vuelve a suscribirte y tienes otro mes de asesorías semanales (4 asesorías): ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}.</p></div>
     ${renovar}</div>`;
 }
 

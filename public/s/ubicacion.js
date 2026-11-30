@@ -94,7 +94,7 @@ function pintar(r, datos) {
     </div>` : `<div class="oferta">
       <span class="kicker">Tu siguiente paso</span>
       <h2>Nivel Básico · el manual Teacher Diego</h2>
-      <p>12 temas con su clase grabada, actividades y examen que puedes repetir, el manual para descargar y un mes de asesorías en vivo.</p>
+      <p>12 temas con sus clases grabadas, 3 actividades y examen por tema, tu manual para descargar e imprimir y 1 mes de suscripción a las asesorías semanales en vivo.</p>
       <div class="precio">${pesos(P.nivel)} <small style="font:500 .9rem Poppins;color:var(--gris)">pago único</small></div>
       <div class="fila-btns">${boton("btn-rojo", "Empezar el Básico", ligaCompra("basico", "Hice el examen de ubicación y quiero empezar el Básico."))}
         <a class="btn btn-claro" href="/#clase-gratis">Ver la clase gratis</a></div>

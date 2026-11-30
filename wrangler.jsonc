@@ -35,9 +35,9 @@
     // Liga de la clase en vivo de Diego; teacherdiego.com/clase redirige aquí (vacío = manda a la clase gratis de la página).
     "CLASE_EN_VIVO": "https://vexa180.com/zoom.php?sponsor=Teacherdiego",
     // Precios en pesos, pago único (vacío = no deja pagar en línea y manda a WhatsApp).
-    // PRECIO_NIVEL: cada nivel (para siempre + 1 mes de asesorías). PRECIO_ASESORIAS: renovar 1 mes de asesorías (por definir con Diego).
+    // PRECIO_NIVEL: cada nivel (para siempre + 1 mes de asesorías). PRECIO_ASESORIAS: volver a suscribirse 1 mes a las asesorías semanales ($199, Diego 30 nov 2026).
     "PRECIO_NIVEL": "400",
-    "PRECIO_ASESORIAS": "",
+    "PRECIO_ASESORIAS": "199",
     // Cuenta de Cloudflare de Sebas (videos en Cloudflare Stream).
     "CF_ACCOUNT_ID": "a09ffdd2bda672d4af69975e08ddaaca"
   },
