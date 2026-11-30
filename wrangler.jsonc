@@ -29,7 +29,7 @@
     "REDIRIGIR": "teacherdiego.asesorsebas.com",
     // Pueden entrar al panel /admin (con el mismo código por correo). Agregar el correo de Diego.
     "ADMIN_EMAILS": "srab17.6@gmail.com,teacherdiegoramirez@gmail.com",
-    "REMITENTE": "Teacher Diego <teacherdiego@asesorsebas.com>",
+    "REMITENTE": "Teacher Diego <hi@teacherdiego.com>",
     // WhatsApp de Diego (52 + 10 dígitos).
     "WHATSAPP": "523337081210",
     // Precios en pesos, pago único (vacío = no deja pagar en línea y manda a WhatsApp).
