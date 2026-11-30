@@ -7,12 +7,19 @@ import { json, Publico, leerJson, iso, hoyLocal, sumarMeses, hmacHex } from "./u
 import { NIVELES, NOMBRE_NIVEL, esNivel } from "./db.js";
 
 const API = "https://api.mercadopago.com";
-export const CONCEPTOS = ["nivel", "asesorias"];
+export const CONCEPTOS = ["nivel", "asesorias", "combo"];
+// combo (30 nov 2026, idea de Diego): Intermedio + Básico a mitad de precio, para quien va al Intermedio sin tener el Básico.
 
-export const precioDe = (env, concepto) => Number(concepto === "asesorias" ? env.PRECIO_ASESORIAS : env.PRECIO_NIVEL) || 0;
-export const precios = (env) => ({ nivel: precioDe(env, "nivel"), asesorias: precioDe(env, "asesorias") });
+export const precioDe = (env, concepto) => {
+  const nivel = Number(env.PRECIO_NIVEL) || 0;
+  if (concepto === "asesorias") return Number(env.PRECIO_ASESORIAS) || 0;
+  if (concepto === "combo") return nivel ? nivel + Math.round(nivel / 2) : 0;
+  return nivel;
+};
+export const precios = (env) => ({ nivel: precioDe(env, "nivel"), asesorias: precioDe(env, "asesorias"), combo: precioDe(env, "combo") });
 export const nombreConcepto = (concepto, nivel) =>
-  concepto === "asesorias" ? `Asesorías en vivo · ${NOMBRE_NIVEL[nivel]} (1 mes)` : `Nivel ${NOMBRE_NIVEL[nivel]}`;
+  concepto === "asesorias" ? `Asesorías en vivo · ${NOMBRE_NIVEL[nivel]} (1 mes)`
+    : concepto === "combo" ? "Nivel Intermedio + Nivel Básico a mitad de precio" : `Nivel ${NOMBRE_NIVEL[nivel]}`;
 
 async function mp(env, path, opts = {}) {
   if (!env.MP_ACCESS_TOKEN) throw new Publico("El pago en línea todavía no está listo. Escríbenos por WhatsApp.", 503, "sin_mp");
@@ -31,7 +38,7 @@ async function mp(env, path, opts = {}) {
 /** external_reference = "alumno:<id>:<concepto>:<nivel>" */
 export const referencia = (id, concepto, nivel) => `alumno:${id}:${concepto}:${nivel}`;
 export function leerReferencia(ref) {
-  const m = /^alumno:(\d+):(nivel|asesorias):(basico|intermedio|avanzado)$/.exec(String(ref || ""));
+  const m = /^alumno:(\d+):(nivel|asesorias|combo):(basico|intermedio|avanzado)$/.exec(String(ref || ""));
   return m ? { id: Number(m[1]), concepto: m[2], nivel: m[3] } : null;
 }
 
@@ -42,25 +49,38 @@ export function leerReferencia(ref) {
  */
 export async function registrarCompra(env, { alumnoId, concepto, nivel, pagoId, monto = null, fecha = iso(), detalle = null }) {
   if (!esNivel(nivel) || !CONCEPTOS.includes(concepto)) return "concepto inválido";
+  if (concepto === "combo") nivel = "intermedio";
   const tiene = await env.DB.prepare("SELECT * FROM compras WHERE alumno_id = ? AND nivel = ?").bind(alumnoId, nivel).first();
   if (concepto === "asesorias" && !tiene) return "sin nivel";
   const r = await env.DB.prepare("INSERT OR IGNORE INTO pagos (alumno_id, mp_id, monto, estado, fecha, detalle, concepto) VALUES (?, ?, ?, 'aprobado', ?, ?, ?)")
     .bind(alumnoId, String(pagoId), monto, fecha, detalle, `${concepto}:${nivel}`).run();
   if (!(r?.meta?.changes ?? r?.changes)) return "repetido";
+  await darNivel(env, alumnoId, nivel);
+  if (concepto === "combo") await darNivel(env, alumnoId, "basico");
+  return "ok";
+}
+
+/** Nivel nuevo: para siempre + un mes de asesorías desde hoy. Si ya lo tenía: suma un mes de asesorías. */
+async function darNivel(env, alumnoId, nivel) {
   const hoy = hoyLocal();
+  const tiene = await env.DB.prepare("SELECT * FROM compras WHERE alumno_id = ? AND nivel = ?").bind(alumnoId, nivel).first();
   if (!tiene) {
     await env.DB.prepare("INSERT INTO compras (alumno_id, nivel, desde, asesorias_hasta) VALUES (?, ?, ?, ?)").bind(alumnoId, nivel, hoy, sumarMeses(hoy, 1)).run();
   } else {
     const base = tiene.asesorias_hasta && tiene.asesorias_hasta >= hoy ? tiene.asesorias_hasta : hoy;
     await env.DB.prepare("UPDATE compras SET asesorias_hasta = ? WHERE alumno_id = ? AND nivel = ?").bind(sumarMeses(base, 1), alumnoId, nivel).run();
   }
-  return "ok";
 }
 
 /** Crea la preferencia de Checkout Pro y regresa la liga de pago. */
 export async function crearPago(env, r, concepto, nivel, origen) {
   if (!esNivel(nivel)) throw new Publico("Elige un nivel.");
   if (!CONCEPTOS.includes(concepto)) throw new Publico("¿Qué quieres pagar?");
+  if (concepto === "combo") {
+    nivel = "intermedio";
+    if (r.niveles.intermedio?.comprado) throw new Publico("Ya tienes el Intermedio.", 409, "ya_tiene");
+    if (r.niveles.basico?.comprado) throw new Publico("Ya tienes el Básico: compra solo el Intermedio.", 409, "ya_tiene");
+  }
   const n = r.niveles[nivel];
   if (concepto === "nivel" && n?.comprado) throw new Publico("Ya tienes este nivel. Si quieres más asesorías, renuévalas.", 409, "ya_tiene");
   if (concepto === "asesorias" && !n?.comprado) throw new Publico("Primero compra el nivel (incluye un mes de asesorías).", 409, "sin_nivel");

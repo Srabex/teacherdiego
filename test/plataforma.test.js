@@ -14,6 +14,7 @@ beforeEach(() => {
   globalThis.fetch = fetchReal;
   env = {
     DB: d1Local(), DEV_LOCAL: "1", ADMIN_EMAILS: "diego@demo.mx", PRECIO_NIVEL: "400", PRECIO_ASESORIAS: "250", WHATSAPP: "523337081210",
+    SIN_CONTENIDO_BASICO: "1", // estas pruebas usan el tema de ejemplo; el Básico real se prueba aparte
     ASSETS: { fetch: async () => new Response("ok") },
   };
 });
@@ -242,4 +243,96 @@ test("panel: crea tema en Intermedio, clase con liga de Vimeo, examen y manual",
   const ases = await llamar("/api/admin/asesorias", { cookie: admin });
   assert.deepEqual(ases.j.asesorias.map((a) => a.dia), [1, 3, 5]);
   assert.equal((await llamar("/api/admin/asesorias/basico", { metodo: "PUT", cookie: admin, datos: { dia: 1, liga: "zoom.us/j/1" } })).status, 400);
+});
+
+test("contenido del Básico: se carga una sola vez (intro gratis + 12 temas, 3 actividades y examen cada uno) y quita el ejemplo", async () => {
+  delete env.SIN_CONTENIDO_BASICO;
+  const admin = await entrar("diego@demo.mx");
+  await llamar("/api/admin/alumnos", { cookie: admin });
+  _reiniciar(); // otra "instancia": no debe volver a cargar
+  const cont = await llamar("/api/admin/contenido", { cookie: admin });
+  const temas = cont.j.modulos.filter((m) => m.nivel === "basico");
+  assert.equal(temas.length, 13);
+  assert.ok(!temas.some((t) => t.titulo === "Tema 1 · Ejemplo"));
+  assert.equal(temas[0].titulo, "Easy English: El inglés es fácil");
+  assert.equal(temas[0].gratis, 1);
+  assert.equal(temas[1].titulo, "Tema 1 · Estructura del inglés");
+  assert.equal(temas[11].titulo, "Tema 11 · Verbo VIP (Be)");
+  assert.equal(temas[12].titulo, "Tema 12 · The Boss: perfecto continuo");
+  for (const t of temas.slice(1)) {
+    assert.equal(t.lecciones.filter((l) => l.tipo === "actividad").length, 3, t.titulo);
+    assert.equal(t.lecciones.filter((l) => l.tipo === "examen").length, 1, t.titulo);
+  }
+});
+
+test("clase gratis: la ve cualquiera (sin cuenta y sin comprar); los demás videos no", async () => {
+  delete env.SIN_CONTENIDO_BASICO;
+  assert.equal((await llamar("/api/clase-gratis")).j.video, null);
+  const admin = await entrar("diego@demo.mx");
+  const temas = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos;
+  await llamar("/api/admin/videos", { metodo: "POST", cookie: admin, datos: { modulo_id: temas[0].id, titulo: "Easy English", liga: "https://vimeo.com/123456789" } });
+  await llamar("/api/admin/videos", { metodo: "POST", cookie: admin, datos: { modulo_id: temas[1].id, titulo: "Estructura", liga: "https://vimeo.com/987654321" } });
+  const g = await llamar("/api/clase-gratis");
+  assert.ok(g.j.video.src.includes("123456789"));
+  const c = await entrar("pedro@demo.mx", { nombre: "Pedro", whatsapp: "6140000000" });
+  const cat = await llamar("/api/catalogo", { cookie: c });
+  const [intro, t1] = cat.j.niveles[0].temas;
+  assert.equal(intro.gratis, true);
+  assert.equal((await llamar(`/api/video/${intro.videos[0].id}`, { cookie: c })).status, 200);
+  assert.equal((await llamar(`/api/video/${t1.videos[0].id}`, { cookie: c })).status, 403);
+  assert.equal(cat.j.niveles[0].manual_pdf, true);
+});
+
+test("manual PDF: solo quien tiene el nivel; lleva su nombre al pie", async () => {
+  const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const sin = await worker.fetch(new Request("http://localhost/api/manual/basico.pdf", { headers: { Cookie: c } }), env);
+  assert.equal(sin.status, 403);
+  env.DB._db.prepare("INSERT INTO compras (alumno_id, nivel, desde, asesorias_hasta) VALUES (1, 'basico', ?, ?)").run(hoyLocal(), hoyLocal());
+  const res = await worker.fetch(new Request("http://localhost/api/manual/basico.pdf", { headers: { Cookie: c } }), env);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Content-Type"), "application/pdf");
+  assert.ok(res.headers.get("Content-Disposition").includes("Ana Lopez"));
+  const txt = Buffer.from(await res.arrayBuffer()).toString("latin1");
+  assert.ok(txt.startsWith("%PDF"));
+  assert.ok(txt.includes("Uso personal de Ana L\xf3pez \\(ana@demo.mx\\)"));
+  assert.ok(!txt.includes("@@TDNOMBRE@@"));
+});
+
+test("examen de ubicación: sin cuenta, sin respuestas en las preguntas; alto → Intermedio, bajo → Básico; nunca Avanzado", async () => {
+  const { PREGUNTAS } = await import("../worker/ubicacion.js");
+  const g = await llamar("/api/ubicacion");
+  assert.equal(g.j.preguntas.length, PREGUNTAS.length);
+  assert.ok(g.j.preguntas.every((p) => !("ok" in p) && !("area" in p)));
+  const todas = Object.fromEntries(PREGUNTAS.map((p) => [p.id, p.ok]));
+  const alto = await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: todas } });
+  assert.equal(alto.j.porcentaje, 100); assert.equal(alto.j.nivel, "intermedio"); assert.deepEqual(alto.j.repasar, []);
+  const mitad = Object.fromEntries(PREGUNTAS.map((p, i) => [p.id, i % 2 ? p.ok : (p.ok + 1) % p.ops.length]));
+  const bajo = await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: mitad } });
+  assert.equal(bajo.j.nivel, "basico");
+  assert.ok(bajo.j.areas.every((a) => a.total > 0));
+  assert.equal(env.DB._db.prepare("SELECT COUNT(*) AS n FROM ubicacion").get().n, 2);
+  assert.ok(PREGUNTAS.every((p) => p.ok >= 0 && p.ok < p.ops.length));
+});
+
+test("combo: Intermedio + Básico a mitad de precio ($600) abre los dos niveles", async () => {
+  env.MP_ACCESS_TOKEN = "TEST";
+  const c = await entrar("ana@demo.mx", { nombre: "Ana", whatsapp: "6141112233" });
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.endsWith("/checkout/preferences")) {
+      const b = JSON.parse(opts.body);
+      assert.equal(b.items[0].unit_price, 600);
+      assert.equal(b.external_reference, "alumno:1:combo:intermedio");
+      return Response.json({ init_point: "https://mp/combo" });
+    }
+    if (u.endsWith("/v1/payments/900")) return Response.json({ id: 900, status: "approved", transaction_amount: 600, external_reference: "alumno:1:combo:intermedio" });
+    return Response.json({ results: [] });
+  };
+  assert.equal((await llamar("/api/publico")).j.precios.combo, 600);
+  assert.equal((await llamar("/api/pago/crear", { metodo: "POST", cookie: c, datos: { concepto: "combo", nivel: "intermedio" } })).status, 200);
+  await llamar("/api/pago/revisar", { metodo: "POST", cookie: c, datos: { payment_id: "900" } });
+  const yo = (await llamar("/api/yo", { cookie: c })).j;
+  assert.equal(yo.niveles.intermedio.comprado, true);
+  assert.equal(yo.niveles.basico.comprado, true);
+  assert.equal((await llamar("/api/pago/crear", { metodo: "POST", cookie: c, datos: { concepto: "combo", nivel: "intermedio" } })).j.codigo, "ya_tiene");
 });

@@ -1,0 +1,43 @@
+/* Examen de ubicación (público). */
+body.ubicacion { background: linear-gradient(170deg, var(--perla) 0%, var(--perla2) 100%); min-height: 100vh; padding-bottom: 60px; }
+.barra-ub { background: #fff; border-bottom: 1px solid var(--linea); margin-bottom: 22px; }
+.barra-ub .contenedor { display: flex; justify-content: space-between; align-items: center; padding-block: 12px; }
+.ub-intro { max-width: 680px; margin: 0 auto; padding: 32px clamp(20px, 5vw, 40px); }
+.ub-intro h1 { font-size: clamp(1.8rem, 5vw, 2.5rem); margin: 8px 0 12px; }
+.ub-datos { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.ub-datos li { background: var(--perla); border-radius: 999px; padding: 6px 14px; font-weight: 600; font-size: .9rem; color: var(--marino); }
+.ub-intro .btn { margin-top: 8px; }
+#examen { max-width: 680px; margin: 0 auto; }
+.progreso { position: sticky; top: 0; z-index: 5; background: var(--perla); padding: 12px 0; display: flex; align-items: center; gap: 12px; }
+.progreso > div { flex: 1; height: 8px; border-radius: 9px; background: var(--perla2); overflow: hidden; position: relative; }
+#barra::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: var(--rojo); border-radius: 9px; transition: width .2s; }
+#cuenta { font-weight: 700; font-size: .85rem; color: var(--marino); min-width: 52px; text-align: right; }
+.pregunta { background: #fff; border: 1px solid var(--linea); border-radius: 16px; padding: 18px 20px; margin-bottom: 12px; }
+.pregunta legend { font-weight: 600; color: var(--marino); padding: 0; margin-bottom: 10px; font-size: 1.02rem; }
+.pregunta legend small { display: block; color: var(--gris); font-weight: 500; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 4px; }
+.pregunta fieldset { border: 0; padding: 0; margin: 0; }
+.pregunta label { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1.5px solid var(--perla2); border-radius: 12px; margin-top: 8px; cursor: pointer; font-weight: 500; }
+.pregunta label:has(input:checked) { border-color: var(--azul); background: #EEF3FD; }
+.pregunta input { accent-color: var(--azul); width: 18px; height: 18px; flex: none; }
+.ub-fin { text-align: center; margin-top: 18px; }
+#resultado { max-width: 720px; margin: 0 auto; }
+.res-cab { background: var(--marino); color: #fff; border-radius: 20px; padding: 28px clamp(20px, 5vw, 36px); }
+.res-cab .kicker { color: #FF8FA0; }
+.res-cab h1 { color: #fff; font-size: clamp(1.7rem, 5vw, 2.4rem); margin: 8px 0; }
+.res-cab p { color: #C9D3E6; margin: 0; }
+.res-num { display: flex; align-items: baseline; gap: 12px; margin: 14px 0 6px; }
+.res-num b { font: 700 3.4rem/1 "Lora"; color: #fff; }
+.res-num span { color: #C9D3E6; }
+.areas { background: #fff; border: 1px solid var(--linea); border-radius: 18px; padding: 18px 20px; margin-top: 14px; }
+.areas h2 { font-size: 1.15rem; margin: 0 0 10px; }
+.area { display: grid; grid-template-columns: 1fr 120px 44px; gap: 10px; align-items: center; padding: 6px 0; font-size: .93rem; }
+.area .b { height: 8px; background: var(--perla2); border-radius: 9px; overflow: hidden; }
+.area .b i { display: block; height: 100%; border-radius: 9px; }
+.area span:last-child { text-align: right; font-weight: 700; }
+@media (max-width: 520px) { .area { grid-template-columns: 1fr 70px 40px; } }
+.oferta { background: #fff; border: 2px solid var(--rojo); border-radius: 18px; padding: 22px; margin-top: 14px; box-shadow: var(--sombra); }
+.oferta h2 { font-size: 1.35rem; margin: 0 0 6px; }
+.oferta .precio { font: 700 2rem "Lora"; color: var(--marino); margin: 8px 0; }
+.oferta .precio s { font: 500 1rem "Poppins"; color: var(--gris); margin-left: 6px; }
+.oferta .fila-btns { margin-top: 12px; }
+.res-mas { text-align: center; margin-top: 18px; }

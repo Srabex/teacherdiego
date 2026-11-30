@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examen de ubicación gratis · Teacher Diego</title>
+<meta name="description" content="¿En qué nivel de inglés estás? Haz gratis el examen de ubicación de Teacher Diego: 32 preguntas, 10 minutos, resultado al instante.">
+<meta name="theme-color" content="#13233F">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://teacherdiego.com/ubicacion">
+<meta property="og:title" content="¿En qué nivel de inglés estás? · Examen gratis">
+<meta property="og:description" content="32 preguntas, 10 minutos y tu resultado al instante. Sin registrarte.">
+<meta property="og:image" content="https://teacherdiego.com/og.jpg">
+<link rel="stylesheet" href="/s/estilos.css">
+<link rel="stylesheet" href="/s/ubicacion.css">
+</head>
+<body class="ubicacion">
+<header class="barra-ub"><div class="contenedor"><a class="logo" href="/" id="logo"></a><a class="btn btn-claro btn-chico" href="/entrar">Entrar</a></div></header>
+
+<main class="contenedor">
+  <section id="inicio" class="tarjeta ub-intro">
+    <span class="kicker">Examen de ubicación gratis</span>
+    <h1>¿En qué nivel de inglés estás?</h1>
+    <p>Son <b>32 preguntas</b> de opción múltiple sobre lo que de verdad importa: personas, verbos, los tiempos, preguntas, contracciones y el verbo VIP.</p>
+    <ul class="ub-datos"><li>⏱ 10 minutos</li><li>✓ Sin registrarte</li><li>⚡ Resultado al instante</li></ul>
+    <p class="ayuda">Contesta sin traductor: si no sabes una, elige la que creas. Así el resultado te sirve de verdad.</p>
+    <button class="btn btn-rojo" id="empezar">Empezar el examen</button>
+  </section>
+
+  <form id="examen" hidden>
+    <div class="progreso" aria-hidden="true"><div id="barra"></div><span id="cuenta">0 / 32</span></div>
+    <div id="preguntas"></div>
+    <div class="ub-fin">
+      <p class="error" id="faltan" hidden></p>
+      <button class="btn btn-rojo" type="submit">Ver mi resultado</button>
+    </div>
+  </form>
+
+  <section id="resultado" hidden></section>
+</main>
+<script src="/s/ubicacion.js" type="module"></script>
+</body>
+</html>

@@ -2,4 +2,5 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://teacherdiego.com/</loc></url>
   <url><loc>https://teacherdiego.com/privacidad</loc></url>
+  <url><loc>https://teacherdiego.com/ubicacion</loc><changefreq>monthly</changefreq></url>
 </urlset>

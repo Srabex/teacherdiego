@@ -175,9 +175,9 @@ export async function rutasAdmin(request, env, url, r) {
     const b = await leerJson(request);
     const titulo = limpiar(b.titulo, 120);
     if (!titulo) throw new Publico("Escribe el título del tema.");
-    const vals = [titulo, limpiar(b.descripcion, 400) || null, nivel(b.nivel), "normal", num(b.orden), bit(b.publicado ?? 1)];
-    if (m === "POST") await env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden, publicado) VALUES (?, ?, ?, ?, ?, ?)").bind(...vals).run();
-    else await env.DB.prepare("UPDATE modulos SET titulo = ?, descripcion = ?, nivel = ?, plan_min = ?, orden = ?, publicado = ? WHERE id = ?").bind(...vals, mm[1]).run();
+    const vals = [titulo, limpiar(b.descripcion, 400) || null, nivel(b.nivel), "normal", num(b.orden), bit(b.publicado ?? 1), bit(b.gratis)];
+    if (m === "POST") await env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden, publicado, gratis) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(...vals).run();
+    else await env.DB.prepare("UPDATE modulos SET titulo = ?, descripcion = ?, nivel = ?, plan_min = ?, orden = ?, publicado = ?, gratis = ? WHERE id = ?").bind(...vals, mm[1]).run();
     return json({ ok: true });
   }
   if ((mm = /^\/api\/admin\/modulos\/(\d+)$/.exec(pathname)) && m === "DELETE") {
@@ -261,9 +261,10 @@ export async function rutasAdmin(request, env, url, r) {
 
   // ---------- Pagos ----------
   if (pathname === "/api/admin/pagos" && m === "GET") {
-    const [pagos, avisos] = await Promise.all([
+    const [pagos, avisos, ub] = await Promise.all([
       env.DB.prepare("SELECT p.*, a.nombre FROM pagos p LEFT JOIN alumnos a ON a.id = p.alumno_id ORDER BY p.fecha DESC LIMIT 100").all(),
       env.DB.prepare("SELECT * FROM mp_avisos ORDER BY id DESC LIMIT 30").all(),
+      env.DB.prepare("SELECT COUNT(*) AS n, SUM(nivel = 'intermedio') AS altos, ROUND(AVG(100.0 * aciertos / total)) AS promedio FROM ubicacion WHERE fecha > ?").bind(iso(-30 * 864e5)).first(),
     ]);
     const mes = hoy.slice(0, 7);
     const delMes = pagos.results.filter((p) => String(p.fecha).slice(0, 7) === mes);
@@ -271,6 +272,7 @@ export async function rutasAdmin(request, env, url, r) {
       pagos: pagos.results, avisos: avisos.results,
       mes: { cobros: delMes.length, total: delMes.reduce((s, p) => s + (Number(p.monto) || 0), 0) },
       mp_listo: !!env.MP_ACCESS_TOKEN, firma_lista: !!env.MP_WEBHOOK_SECRET,
+      ubicacion: { examenes: ub?.n || 0, intermedio: ub?.altos || 0, promedio: ub?.promedio ?? null },
     });
   }
 

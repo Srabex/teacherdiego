@@ -234,3 +234,23 @@ textarea { min-height: 120px; resize: vertical; }
 .marca-agua { position: absolute; inset: 0; pointer-events: none; z-index: 5; background-repeat: repeat; opacity: .13; }
 .marca-video { position: absolute; z-index: 6; pointer-events: none; color: rgba(255, 255, 255, .55); font: 600 13px "Poppins"; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); transition: top 1.5s, left 1.5s; white-space: nowrap; }
 @media print { body:not(.manual-pagina) * { display: none !important; } body:not(.manual-pagina)::after { content: "Contenido protegido · Teacher Diego"; display: block; font: 20px sans-serif; padding: 40px; } }
+
+/* Clase gratis + examen de ubicación (30 nov 2026) */
+.gratis-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 22px; align-items: stretch; }
+@media (max-width: 860px) { .gratis-grid { grid-template-columns: 1fr; } }
+.gratis-video, .gratis-ub { background: #fff; border: 1px solid var(--linea); border-radius: 22px; padding: 18px; box-shadow: var(--sombra); }
+.gratis-video h3, .gratis-ub h3 { font-size: 1.2rem; margin: 14px 4px 4px; }
+.gratis-video > p, .gratis-ub p { color: var(--gris); margin: 0 4px; }
+.gratis-video .marco { aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: var(--marino); display: grid; }
+.gratis-video .marco iframe { width: 100%; height: 100%; border: 0; }
+.gratis-video .pronto { align-self: center; padding: 22px clamp(18px, 4vw, 40px); color: #fff; }
+.gratis-video .pronto b { display: block; font: 700 clamp(1.25rem, 3vw, 1.7rem) "Lora"; margin: 6px 0; }
+.gratis-video .pronto p { color: #C9D3E6; margin: 0 0 14px; font-size: .95rem; }
+.gratis-video .en-vivo { display: inline-flex; align-items: center; gap: 6px; font-size: .72rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #FF8FA0; }
+.gratis-video .en-vivo::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #FF4D67; }
+.gratis-ub { padding: 26px; display: flex; flex-direction: column; }
+.gratis-ub .ico-ub { width: 46px; height: 46px; border-radius: 14px; background: var(--rojo); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 1.3rem; }
+.gratis-ub ul { list-style: none; padding: 0; margin: 14px 4px 20px; }
+.gratis-ub li { padding: 5px 0 5px 22px; position: relative; font-size: .95rem; }
+.gratis-ub li::before { content: "›"; position: absolute; left: 4px; color: var(--rojo); font-weight: 700; }
+.gratis-ub .btn { margin-top: auto; align-self: flex-start; }

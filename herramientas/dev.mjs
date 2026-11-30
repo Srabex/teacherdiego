@@ -48,18 +48,11 @@ compra.run(3, "intermedio", sumarDias(hoy, -3), sumarDias(hoy, 27));
 DB._db.prepare("INSERT INTO pagos (alumno_id, mp_id, monto, estado, fecha, concepto) VALUES (1, 'pay:demo1', 400, 'aprobado', ?, 'nivel:basico')").run(ahora);
 DB._db.prepare("UPDATE asesorias SET liga = 'https://zoom.us/j/0000000000' WHERE nivel = 'basico'").run();
 
-// Temas de ejemplo del Básico (el tema 1 ya lo crea la base sola).
-const tema = DB._db.prepare("INSERT INTO modulos (titulo, descripcion, nivel, orden) VALUES (?, ?, 'basico', ?)");
-tema.run("Tema 2 · The verb to be", "Am, is, are: quién soy y cómo estoy.", 2);
-tema.run("Tema 3 · Present simple", "Rutinas y cosas que haces siempre.", 3);
-const vid = DB._db.prepare("INSERT INTO videos (modulo_id, titulo, vimeo_id, minutos, orden) VALUES (?, ?, ?, ?, ?)");
-vid.run(1, "Clase · Greetings & introductions", "76979871", 45, 1);
-vid.run(2, "Clase · The verb to be", "76979871", 50, 1);
-const lec = DB._db.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, orden, actualizado) VALUES (?, ?, ?, ?, ?, ?)");
-lec.run(1, "Actividad 2", "# Actividad 2\n? I ___ from Mexico. | *am | is | are\n_ You [are] my friend.", "actividad", 2, ahora);
-lec.run(1, "Examen · Tema 1", "# Examen · Tema 1\n? Hello, ___ name is Ana. | *my | me | I\n? Nice to ___ you. | *meet | met | meets\n_ How [are] you?", "examen", 9, ahora);
-lec.run(2, "Actividad 1", "# Actividad 1\n? They ___ students. | is | *are | am", "actividad", 1, ahora);
-lec.run(2, "Manual · Tema 2", "# The verb to be\nSe usa para decir quién eres, cómo estás y dónde estás.\n\n## Formas\n= I am = yo soy / estoy\n= You are = tú eres / estás\n= He / She / It is = él / ella es / está\n\n! Tip: en inglés casi siempre se contrae: I'm, you're, she's.", "manual", 1, ahora);
+// El Básico real se carga solo (worker/contenido-basico.js). Videos de muestra en la intro gratis y el tema 1.
+const temas = DB._db.prepare("SELECT id FROM modulos WHERE nivel = 'basico' ORDER BY orden").all();
+const vid = DB._db.prepare("INSERT INTO videos (modulo_id, titulo, vimeo_id, minutos, orden) VALUES (?, ?, ?, ?, 1)");
+vid.run(temas[0].id, "Clase · Easy English: el inglés es fácil", "76979871", 55);
+vid.run(temas[1].id, "Clase · Estructura del inglés", "76979871", 60);
 
 http.createServer(async (req, res) => {
   const cuerpo = await new Promise((ok) => { const c = []; req.on("data", (d) => c.push(d)); req.on("end", () => ok(Buffer.concat(c))); });

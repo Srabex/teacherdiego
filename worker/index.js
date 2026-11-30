@@ -6,6 +6,8 @@ import { rutasAuth, sesionActual } from "./auth.js";
 import { rutasAlumno } from "./contenido.js";
 import { rutasAdmin } from "./admin.js";
 import { rutasPago, avisoMP, precios } from "./mp.js";
+import { rutasUbicacion } from "./ubicacion.js";
+import { reproductor } from "./stream.js";
 
 const SEGURIDAD = {
   "X-Content-Type-Options": "nosniff",
@@ -27,7 +29,7 @@ export default {
       const res = await env.ASSETS.fetch(request);
       const out = new Response(res.body, res);
       for (const [k, v] of Object.entries(SEGURIDAD)) out.headers.set(k, v);
-      if (/^\/(clases|admin|entrar|manual)(\.html)?$/.test(url.pathname)) out.headers.set("Cache-Control", "no-store");
+      if (/^\/(clases|admin|entrar|manual|ubicacion)(\.html)?$/.test(url.pathname)) out.headers.set("Cache-Control", "no-store");
       return out;
     }
 
@@ -38,6 +40,11 @@ export default {
       if (url.pathname === "/api/publico" && request.method === "GET") {
         return json({ precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN }, 200, { "Cache-Control": "public, max-age=300" });
       }
+
+      // Examen de ubicación y clase gratis: sin cuenta.
+      const ub = await rutasUbicacion(request, env, url);
+      if (ub) return ub;
+      if (url.pathname === "/api/clase-gratis" && request.method === "GET") return await claseGratis(env);
 
       const auth = await rutasAuth(request, env, url);
       if (auth) return auth;
@@ -60,3 +67,16 @@ export default {
     }
   },
 };
+
+/** La clase de introducción (tema marcado como gratis): la ve cualquiera en la página, sin cuenta. */
+async function claseGratis(env) {
+  const v = await env.DB.prepare(
+    `SELECT v.* FROM videos v JOIN modulos mo ON mo.id = v.modulo_id
+     WHERE mo.gratis = 1 AND mo.publicado = 1 AND v.publicado = 1 AND (v.stream_uid IS NULL OR v.stream_listo = 1)
+     ORDER BY mo.orden, v.orden, v.id LIMIT 1`,
+  ).first();
+  if (!v) return json({ video: null });
+  const src = v.stream_uid ? await reproductor(env, v.stream_uid)
+    : `https://player.vimeo.com/video/${encodeURIComponent(v.vimeo_id)}?${v.vimeo_h ? `h=${encodeURIComponent(v.vimeo_h)}&` : ""}dnt=1&title=0&byline=0&portrait=0`;
+  return json({ video: { titulo: v.titulo, minutos: v.minutos, src } }, 200, { "Cache-Control": "no-store" });
+}

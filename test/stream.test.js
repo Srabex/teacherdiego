@@ -16,7 +16,7 @@ beforeEach(async () => {
   publica = par.publicKey;
   const jwk = await crypto.subtle.exportKey("jwk", par.privateKey);
   env = {
-    DB: d1Local(), DEV_LOCAL: "1", ADMIN_EMAILS: "diego@demo.mx", CF_ACCOUNT_ID: "cuenta", CF_STREAM_TOKEN: "tok",
+    DB: d1Local(), DEV_LOCAL: "1", SIN_CONTENIDO_BASICO: "1", ADMIN_EMAILS: "diego@demo.mx", CF_ACCOUNT_ID: "cuenta", CF_STREAM_TOKEN: "tok",
     ASSETS: { fetch: async () => new Response("ok") },
   };
   globalThis.fetch = async (url, opts = {}) => {

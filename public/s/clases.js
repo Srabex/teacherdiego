@@ -39,7 +39,8 @@ async function iniciar() {
   // Viene de la landing con un nivel elegido: lo abrimos directo.
   const quiere = q.get("comprar") || sessionStorage.getItem("td_nivel");
   sessionStorage.removeItem("td_nivel");
-  if (quiere && niveles.some((n) => n.nivel === quiere) && !location.hash) location.hash = `#/n/${quiere}/clase`;
+  const abrir = quiere === "combo" ? "intermedio" : quiere;
+  if (abrir && niveles.some((n) => n.nivel === abrir) && !location.hash) location.hash = `#/n/${abrir}/clase`;
   if (q.has("comprar")) history.replaceState(null, "", `/clases${location.hash}`);
   ruta();
 }
@@ -112,14 +113,17 @@ function pintarSinNiveles() {
           <a class="btn ${i === 0 ? "btn-rojo" : "btn-azul"}" href="#/n/${n.nivel}/clase">Ver el ${esc(n.nombre)}</a>
         </article>`).join("")}
       </div>
-      ${yo.whatsapp ? `<p class="ayuda" style="margin-top:18px">¿No sabes en qué nivel estás? <a target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "No sé en qué nivel estoy, ¿me ayudas?")}">Pregúntale a Diego por WhatsApp</a>.</p>` : ""}
+      <p class="ayuda" style="margin-top:18px">¿No sabes en qué nivel estás? <a href="/ubicacion">Haz el examen de ubicación gratis</a> (10 minutos).</p>
     </div>`;
 }
 
 // ---------- Nivel sin comprar ----------
 function pintarComprar(n) {
   const a = n.asesoria;
-  const temas = n.temas.map((t) => t.titulo);
+  const temas = n.temas.filter((t) => !t.gratis).map((t) => t.titulo);
+  const gratis = n.temas.find((t) => t.gratis && t.videos.length);
+  const basico = niveles.find((x) => x.nivel === "basico");
+  const combo = n.nivel === "intermedio" && !basico?.comprado && yo.precios.combo;
   $("#nivel").innerHTML = `
     <div class="comprar-nivel">
       <span class="kicker">Nivel ${esc(n.nombre)}</span>
@@ -133,8 +137,15 @@ function pintarComprar(n) {
       </ul>
       <div class="fila-btns">
         <button class="btn btn-rojo" data-pagar="nivel" data-nivel="${n.nivel}">Comprar el ${esc(n.nombre)}</button>
+        ${gratis ? `<a class="btn btn-azul" href="#/video/${gratis.videos[0].id}">Ver la clase gratis</a>` : ""}
         ${yo.whatsapp ? `<a class="btn btn-claro" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, `Tengo una duda del nivel ${n.nombre}.`)}">Tengo una duda</a>` : ""}
       </div>
+      ${combo ? `<div class="combo">
+        <b>Recomendado: llévate también el Básico a mitad de precio</b>
+        <p>Aunque ya sepas inglés, en el Básico está la estructura de todo el método. Intermedio + Básico por ${pesos(yo.precios.combo)} en lugar de ${pesos(yo.precios.nivel * 2)}.</p>
+        <button class="btn btn-marino" data-pagar="combo" data-nivel="intermedio">Quiero los dos · ${pesos(yo.precios.combo)}</button>
+      </div>` : ""}
+      ${!temas.length ? `<p class="ayuda" style="margin-top:12px"><b>Los temas de este nivel se están grabando.</b> Te van apareciendo aquí conforme se suben, sin pagar de nuevo; mientras, ya tienes tus asesorías en vivo.</p>` : ""}
       <p class="ayuda" style="margin-top:12px">Pagas con tarjeta, OXXO o tu cuenta de Mercado Pago. Se abre en cuanto se confirma el pago.</p>
       ${temas.length ? `<div class="temas-previa"><b>Lo que vas a ver</b><ol>${temas.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>` : ""}
     </div>`;
@@ -151,7 +162,7 @@ function pintarNivel(n, pestana) {
 function bandaAsesoria(n) {
   const a = n.asesoria;
   if (!a) return "";
-  const cuando = `Cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)} (hora de Chihuahua)`;
+  const cuando = `Cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)} (hora del centro de México)`;
   if (n.asesorias) {
     const hasta = n.asesorias_hasta ? ` · tus asesorías van hasta el ${fechaCorta(n.asesorias_hasta)}` : "";
     return `<div class="asesoria">
@@ -168,26 +179,39 @@ function bandaAsesoria(n) {
 }
 
 const vacio = (txt) => `<div class="vacio">${txt}</div>`;
-const conTemas = (n, fn) => (n.temas.length ? n.temas.map((t, i) => fn(t, i)).join("") : vacio("Este nivel se está preparando. Muy pronto verás aquí tus temas."));
-const cabTema = (t, i) => `<div class="modulo-cab"><div class="modulo-num">${i + 1}</div><div><h2>${esc(t.titulo)}</h2>${t.descripcion ? `<p>${esc(t.descripcion)}</p>` : ""}</div></div>`;
+const conTemas = (n, fn, filtro = () => true) => {
+  const temas = n.temas.filter(filtro);
+  return temas.length ? temas.map((t) => fn(t)).join("") : vacio("Este nivel se está preparando. Muy pronto verás aquí tus temas.");
+};
+// Los temas se numeran sin contar la intro gratis ("Easy English"), que lleva una estrella.
+const numTema = (n, t) => (t.gratis ? "★" : n.temas.filter((x) => !x.gratis).indexOf(t) + 1);
+const cabTema = (n, t) => `<div class="modulo-cab"><div class="modulo-num">${numTema(n, t)}</div><div><h2>${esc(t.titulo)}</h2>${t.descripcion ? `<p>${esc(t.descripcion)}</p>` : ""}</div></div>`;
 
 function pestanaClase(n) {
-  return conTemas(n, (t, i) => `<article class="modulo">${cabTema(t, i)}<ul class="items">
+  return conTemas(n, (t) => `<article class="modulo">${cabTema(n, t)}<ul class="items">
     ${t.videos.map((v) => `<li><a class="item" href="#/video/${v.id}"><span class="ico video">▶</span><span class="titulo">${esc(v.titulo)}</span><span class="meta">${v.minutos ? `${v.minutos} min` : "Clase"}</span></a></li>`).join("")
       || `<li class="vacio" style="padding:14px 22px;text-align:left">La clase de este tema se sube muy pronto.</li>`}</ul></article>`);
 }
 
 function pestanaActividades(n) {
-  return conTemas(n, (t, i) => `<article class="modulo">${cabTema(t, i)}<ul class="items">
+  return conTemas(n, (t) => `<article class="modulo">${cabTema(n, t)}<ul class="items">
     ${t.actividades.map((l) => `<li><a class="item" href="#/actividad/${l.id}">
       <span class="ico ${l.tipo === "examen" ? "examen" : "leccion"}">${l.tipo === "examen" ? "★" : "✍"}</span>
       <span class="titulo">${esc(l.titulo)}</span>
       <span class="meta">${l.intentos ? `<span class="mejor ${colorNota(l.mejor)}">${l.mejor ?? "—"}${l.mejor != null ? "%" : ""}</span> · ${l.intentos} ${l.intentos === 1 ? "intento" : "intentos"}` : l.tipo === "examen" ? "Examen" : "Sin hacer"}</span>
-    </a></li>`).join("") || `<li class="vacio" style="padding:14px 22px;text-align:left">Las actividades de este tema se suben muy pronto.</li>`}</ul></article>`);
+    </a></li>`).join("") || `<li class="vacio" style="padding:14px 22px;text-align:left">Las actividades de este tema se suben muy pronto.</li>`}</ul></article>`, (t) => !t.gratis);
 }
 
 function pestanaManual(n) {
   const con = n.temas.filter((t) => t.manual);
+  if (n.manual_pdf) {
+    return `<div class="manual-tab">
+      <h2 style="font-size:1.4rem">Manual del nivel ${esc(n.nombre)}</h2>
+      <p class="ayuda">Tu workbook de Teacher Diego en PDF: la explicación de cada tema y sus ejercicios para practicar. Lleva tu nombre en cada hoja: es para tu uso personal.</p>
+      <ol>${n.temas.filter((t) => !t.gratis).map((t) => `<li>${esc(t.titulo.replace(/^Tema \d+ · /, ""))}</li>`).join("")}</ol>
+      <div class="fila-btns"><a class="btn btn-rojo" href="/api/manual/${n.nivel}.pdf" download>Descargar el manual (PDF)</a></div>
+    </div>`;
+  }
   return `<div class="manual-tab">
     <h2 style="font-size:1.4rem">Manual del nivel ${esc(n.nombre)}</h2>
     <p class="ayuda">La explicación de cada tema, lista para leer o descargar en PDF. Lleva tu nombre: es para tu uso personal.</p>
@@ -209,7 +233,8 @@ document.addEventListener("click", async (ev) => {
     location.href = r.liga;
   } catch (e) {
     if (["sin_mp", "sin_precio"].includes(e.codigo) && yo.whatsapp) {
-      location.href = ligaWA(yo.whatsapp, concepto === "asesorias" ? `Quiero renovar mis asesorías del nivel ${nombre}.` : `Quiero comprar el nivel ${nombre}.`);
+      location.href = ligaWA(yo.whatsapp, concepto === "asesorias" ? `Quiero renovar mis asesorías del nivel ${nombre}.`
+        : concepto === "combo" ? "Quiero el nivel Intermedio + el Básico a mitad de precio." : `Quiero comprar el nivel ${nombre}.`);
     } else aviso(e.message);
     b.disabled = false;
   }
@@ -228,7 +253,9 @@ async function verVideo(cont, id) {
       <div class="marca-video" aria-hidden="true">${esc(yo.correo)}</div>
     </div>
     ${v.descripcion ? `<p>${esc(v.descripcion)}</p>` : ""}
-    <a class="btn btn-azul btn-chico" href="#/n/${v.nivel}/actividades">Ir a las actividades →</a>`;
+    ${niveles.find((x) => x.nivel === v.nivel)?.comprado
+      ? `<a class="btn btn-azul btn-chico" href="#/n/${v.nivel}/actividades">Ir a las actividades →</a>`
+      : `<a class="btn btn-rojo btn-chico" href="#/n/${v.nivel}/clase">¿Te gustó? Compra el nivel</a>`}`;
   // El correo del alumno se mueve sobre el video: si alguien graba la pantalla, se sabe de qué cuenta salió.
   const marca = cont.querySelector(".marca-video");
   const mover = () => { marca.style.top = `${8 + Math.random() * 70}%`; marca.style.left = `${4 + Math.random() * 60}%`; };

@@ -148,3 +148,5 @@
 .pestanas a.tab { padding: 12px 16px; font: 600 .98rem "Poppins"; color: var(--gris); border-bottom: 3px solid transparent; white-space: nowrap; text-decoration: none; }
 .pestanas a.tab[aria-selected="true"] { color: var(--marino); border-color: var(--rojo); }
 a.item { text-decoration: none; }
+.combo { margin-top: 18px; background: var(--perla); border: 1.5px dashed var(--azul); border-radius: 16px; padding: 16px 18px; }
+.combo p { margin: 6px 0 12px; color: var(--gris); font-size: .93rem; }

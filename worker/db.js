@@ -1,6 +1,7 @@
 // Base D1: las tablas se crean solas la primera vez (no hay que correr SQL a mano en la Console).
 // Columnas nuevas: agregar un ALTER en MIGRACIONES con su nombre; se corre una vez y queda marcado en `meta`.
 import { hoyLocal, sumarDias } from "./util.js";
+import { BASICO } from "./contenido-basico.js";
 
 const TABLAS = [
   `CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT)`,
@@ -76,6 +77,11 @@ const MIGRACIONES = [
   { nombre: "mig_leccion_tipo", sql: "ALTER TABLE lecciones ADD COLUMN tipo TEXT NOT NULL DEFAULT 'actividad'" },
   { nombre: "mig_pago_concepto", sql: "ALTER TABLE pagos ADD COLUMN concepto TEXT" },
   { nombre: "mig_quitar_vip", sql: "DELETE FROM modulos WHERE titulo = 'Módulo VIP · Conversación' AND id NOT IN (SELECT modulo_id FROM videos UNION SELECT modulo_id FROM lecciones)" },
+  // Tema gratis (30 nov 2026): la clase de introducción "Easy English" la ve cualquiera, sin pagar.
+  { nombre: "mig_tema_gratis", sql: "ALTER TABLE modulos ADD COLUMN gratis INTEGER NOT NULL DEFAULT 0" },
+  // Examen de ubicación público (30 nov 2026): solo resultados, sin datos personales.
+  { nombre: "mig_ubicacion", sql: `CREATE TABLE IF NOT EXISTS ubicacion (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, aciertos INTEGER, total INTEGER, nivel TEXT, areas TEXT, origen TEXT)` },
   { nombre: "mig_nivel_tema", sql: "UPDATE modulos SET nivel = 'basico' WHERE nivel IS NULL OR nivel NOT IN ('basico', 'intermedio', 'avanzado')" },
 ];
 
@@ -120,7 +126,41 @@ export async function asegurarTablas(env) {
     if (t1) await env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, plan_min, orden, actualizado) VALUES (?, 'Manual · Tema 1', ?, 'manual', 'normal', 1, ?)").bind(t1.id, MANUAL_EJEMPLO, new Date().toISOString()).run();
     await env.DB.prepare("INSERT OR REPLACE INTO meta (clave, valor) VALUES ('ejemplo_manual', ?)").bind(new Date().toISOString()).run();
   }
+  await cargarBasico(env);
   lista = true;
+}
+
+/**
+ * Carga UNA vez el nivel Básico de Diego (worker/contenido-basico.js): intro gratis + 12 temas con 3 actividades
+ * y examen cada uno. Quita el "Tema 1 · Ejemplo" si sigue ahí. Después Diego lo edita desde el panel.
+ */
+async function cargarBasico(env) {
+  if (env.SIN_CONTENIDO_BASICO) return;
+  // Se "aparta" primero la marca: si dos peticiones llegan a la vez, solo una carga el contenido.
+  const ap = await env.DB.prepare("INSERT OR IGNORE INTO meta (clave, valor) VALUES ('basico_v1', 'cargando')").run();
+  if (!(ap?.meta?.changes ?? ap?.changes)) return;
+  const ej = await env.DB.prepare("SELECT id FROM modulos WHERE titulo = 'Tema 1 · Ejemplo'").first();
+  if (ej) {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM intentos WHERE leccion_id IN (SELECT id FROM lecciones WHERE modulo_id = ?)").bind(ej.id),
+      env.DB.prepare("DELETE FROM respuestas WHERE leccion_id IN (SELECT id FROM lecciones WHERE modulo_id = ?)").bind(ej.id),
+      env.DB.prepare("DELETE FROM lecciones WHERE modulo_id = ?").bind(ej.id),
+      env.DB.prepare("DELETE FROM videos WHERE modulo_id = ?").bind(ej.id),
+      env.DB.prepare("DELETE FROM modulos WHERE id = ?").bind(ej.id),
+    ]);
+  }
+  const ahora = new Date().toISOString();
+  for (const [i, t] of BASICO.entries()) {
+    const r = await env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden, gratis) VALUES (?, ?, 'basico', 'normal', ?, ?)")
+      .bind(t.titulo, t.descripcion, i, t.gratis || 0).run();
+    const id = r?.meta?.last_row_id ?? r?.lastInsertRowid;
+    if (t.lecciones.length) {
+      await env.DB.batch(t.lecciones.map((l, j) =>
+        env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, plan_min, orden, actualizado) VALUES (?, ?, ?, ?, 'normal', ?, ?)")
+          .bind(id, l.titulo, l.texto, l.tipo, l.tipo === "examen" ? 9 : j + 1, ahora)));
+    }
+  }
+  await env.DB.prepare("UPDATE meta SET valor = ? WHERE clave = 'basico_v1'").bind(ahora).run();
 }
 
 /** Contenido de ejemplo para que la plataforma no arranque vacía (Diego lo borra o edita desde el panel). */

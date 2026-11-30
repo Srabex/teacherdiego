@@ -20,3 +20,10 @@ for (const fig of $$("[data-foto]")) {
   img.onload = () => { const f = fig.querySelector(".foto"); f.style.backgroundImage = `url(${src})`; f.classList.add("con-foto"); };
   img.src = src;
 }
+
+// Clase gratis (tema "Easy English"): si ya hay video, se muestra; si no, queda la invitación a la clase en vivo.
+api("/api/clase-gratis").then(({ video }) => {
+  const caja = $("#video-gratis");
+  if (!video || !caja) return;
+  caja.innerHTML = `<iframe src="${video.src}" allow="accelerometer; gyroscope; autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen title="Clase gratis · Teacher Diego" loading="lazy"></iframe>`;
+}).catch(() => {});

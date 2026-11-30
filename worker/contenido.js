@@ -5,6 +5,7 @@ import { NIVELES, NOMBRE_NIVEL, proximaAsesoria } from "./db.js";
 import { publicoYo } from "./auth.js";
 import { precios } from "./mp.js";
 import { reproductor } from "./stream.js";
+import { hayPdf, manualPdf } from "./manual-pdf.js";
 import { parsear, sinRespuestas, calificar, limpiarDatos } from "../public/s/formato.js";
 
 const MAX_INTENTOS_DIA = 60; // por actividad; frena abusos sin estorbar a quien practica mucho
@@ -19,7 +20,7 @@ export async function rutasAlumno(request, env, url, r) {
 
   if (pathname === "/api/catalogo" && m === "GET") {
     const [mods, vids, lecs, ints, ases] = await Promise.all([
-      env.DB.prepare("SELECT id, titulo, descripcion, nivel FROM modulos WHERE publicado = 1 ORDER BY orden, id").all(),
+      env.DB.prepare("SELECT id, titulo, descripcion, nivel, gratis FROM modulos WHERE publicado = 1 ORDER BY orden, id").all(),
       env.DB.prepare("SELECT id, modulo_id, titulo, descripcion, minutos FROM videos WHERE publicado = 1 AND (stream_uid IS NULL OR stream_listo = 1) ORDER BY orden, id").all(),
       env.DB.prepare("SELECT id, modulo_id, titulo, tipo FROM lecciones WHERE publicado = 1 ORDER BY orden, id").all(),
       env.DB.prepare("SELECT leccion_id, COUNT(*) AS intentos, MAX(CASE WHEN total > 0 THEN 100.0 * aciertos / total END) AS mejor FROM intentos WHERE alumno_id = ? GROUP BY leccion_id").bind(r.a.id).all(),
@@ -32,14 +33,14 @@ export async function rutasAlumno(request, env, url, r) {
       const temas = mods.results.filter((mo) => mo.nivel === nivel).map((mo) => {
         const delTema = lecs.results.filter((l) => l.modulo_id === mo.id);
         return {
-          id: mo.id, titulo: mo.titulo, descripcion: mo.descripcion,
+          id: mo.id, titulo: mo.titulo, descripcion: mo.descripcion, gratis: !!mo.gratis,
           videos: vids.results.filter((v) => v.modulo_id === mo.id).map(({ id, titulo, minutos }) => ({ id, titulo, minutos })),
           actividades: delTema.filter((l) => l.tipo !== "manual").map((l) => ({ id: l.id, titulo: l.titulo, tipo: l.tipo, ...(avance.get(l.id) || { intentos: 0, mejor: null }) })),
           manual: delTema.some((l) => l.tipo === "manual"),
         };
       });
       return {
-        nivel, nombre: NOMBRE_NIVEL[nivel], ...mio, temas,
+        nivel, nombre: NOMBRE_NIVEL[nivel], ...mio, temas, manual_pdf: hayPdf(nivel),
         asesoria: a ? {
           dia: a.dia, hora_ini: a.hora_ini, hora_fin: a.hora_fin, nota: a.nota || "",
           proxima: proximaAsesoria(a.dia, a.hora_fin),
@@ -52,9 +53,9 @@ export async function rutasAlumno(request, env, url, r) {
 
   let mm;
   if ((mm = /^\/api\/video\/(\d+)$/.exec(pathname)) && m === "GET") {
-    const v = await env.DB.prepare("SELECT v.*, mo.nivel FROM videos v JOIN modulos mo ON mo.id = v.modulo_id WHERE v.id = ? AND v.publicado = 1").bind(mm[1]).first();
+    const v = await env.DB.prepare("SELECT v.*, mo.nivel, mo.gratis FROM videos v JOIN modulos mo ON mo.id = v.modulo_id WHERE v.id = ? AND v.publicado = 1").bind(mm[1]).first();
     if (!v) throw new Publico("Ese video no existe.", 404);
-    exigirNivel(r, v.nivel);
+    if (!v.gratis) exigirNivel(r, v.nivel);
     if (v.stream_uid) {
       if (!v.stream_listo) throw new Publico("Este video todavía se está procesando. Intenta en unos minutos.", 409);
       return json({ id: v.id, titulo: v.titulo, descripcion: v.descripcion, nivel: v.nivel, src: await reproductor(env, v.stream_uid) });
@@ -92,6 +93,20 @@ export async function rutasAlumno(request, env, url, r) {
         .bind(r.a.id, l.id, JSON.stringify(datos), res.aciertos, res.total, ahora),
     ]);
     return json({ ok: true, resultado: res, intentos: await historial(env, r.a.id, l.id) });
+  }
+
+  // Manual PDF original de Diego con el nombre y correo del alumno al pie de cada hoja.
+  if ((mm = /^\/api\/manual\/([a-z]+)\.pdf$/.exec(pathname)) && m === "GET") {
+    const nivel = mm[1];
+    if (!NIVELES.includes(nivel)) throw new Publico("Ese nivel no existe.", 404);
+    exigirNivel(r, nivel);
+    const pdf = manualPdf(nivel, r.a.nombre, r.a.correo);
+    if (!pdf) throw new Publico("El manual de este nivel se sube muy pronto.", 404);
+    const nombre = `Manual Teacher Diego - ${NOMBRE_NIVEL[nivel]} - ${r.a.nombre}`.normalize("NFD").replace(/[^\w .-]/g, "");
+    return new Response(pdf, { headers: {
+      "Content-Type": "application/pdf", "Cache-Control": "private, no-store",
+      "Content-Disposition": `attachment; filename="${nombre}.pdf"`,
+    } });
   }
 
   // Manual del nivel: todas las partes "manual" de sus temas, en orden, con el nombre del alumno para estamparlo.
