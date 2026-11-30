@@ -145,7 +145,8 @@ function correoResultado(env, nombre, r, origen) {
     <div style="padding:22px 28px">
       <div style="font-weight:bold;color:#13233F;margin-bottom:6px">Cómo te fue en cada tema</div>
       <table style="width:100%;border-collapse:collapse">${filas}</table>
-      ${r.repasar.length ? `<p style="font-size:13px;color:#5E6677;margin:14px 0 0">Te conviene reforzar: <b>${r.repasar.map(esc).join(", ")}</b>.</p>` : ""}
+      ${r.repasar.length > 4 ? `<p style="font-size:13px;color:#5E6677;margin:14px 0 0">Te conviene reforzar casi todos los temas: justo lo que ves en el Básico, paso a paso.</p>`
+        : r.repasar.length ? `<p style="font-size:13px;color:#5E6677;margin:14px 0 0">Te conviene reforzar: <b>${r.repasar.map(esc).join(", ")}</b>.</p>` : ""}
       <div style="background:#F6F2EA;border-radius:12px;padding:16px 18px;margin-top:20px">
         <div style="font-weight:bold;color:#13233F;font-size:16px">${alto ? "Recomendación de Teacher Diego: Intermedio + el Básico a mitad de precio" : "Tu siguiente paso: el nivel Básico"}</div>
         <p style="font-size:14px;color:#5E6677;margin:6px 0 0">${alto ? "Aunque ya sepas, en el Básico está la estructura de todo el método. Llévate los dos." : "12 temas con su clase grabada, actividades y examen, el manual para descargar y un mes de asesorías en vivo. Pago único."}</p>
