@@ -3,7 +3,7 @@
 import { json, Publico } from "./util.js";
 import { asegurarTablas } from "./db.js";
 import { rutasAuth, sesionActual } from "./auth.js";
-import { rutasAlumno } from "./contenido.js";
+import { rutasAlumno, srcDeLiga } from "./contenido.js";
 import { rutasAdmin } from "./admin.js";
 import { rutasPago, avisoMP, precios } from "./mp.js";
 import { rutasUbicacion } from "./ubicacion.js";
@@ -83,6 +83,6 @@ async function claseGratis(env) {
   ).first();
   if (!v) return json({ video: null });
   const src = v.stream_uid ? await reproductor(env, v.stream_uid)
-    : `https://player.vimeo.com/video/${encodeURIComponent(v.vimeo_id)}?${v.vimeo_h ? `h=${encodeURIComponent(v.vimeo_h)}&` : ""}dnt=1&title=0&byline=0&portrait=0`;
+    : srcDeLiga(v);
   return json({ video: { titulo: v.titulo, minutos: v.minutos, src } }, 200, { "Cache-Control": "no-store" });
 }

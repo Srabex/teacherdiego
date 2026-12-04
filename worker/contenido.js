@@ -60,7 +60,7 @@ export async function rutasAlumno(request, env, url, r) {
       if (!v.stream_listo) throw new Publico("Este video todavía se está procesando. Intenta en unos minutos.", 409);
       return json({ id: v.id, titulo: v.titulo, descripcion: v.descripcion, nivel: v.nivel, src: await reproductor(env, v.stream_uid) });
     }
-    return json({ id: v.id, titulo: v.titulo, descripcion: v.descripcion, nivel: v.nivel, vimeo_id: v.vimeo_id, vimeo_h: v.vimeo_h || "" });
+    return json({ id: v.id, titulo: v.titulo, descripcion: v.descripcion, nivel: v.nivel, src: srcDeLiga(v) });
   }
 
   if ((mm = /^\/api\/leccion\/(\d+)$/.exec(pathname)) && m === "GET") {
@@ -142,6 +142,27 @@ async function leccionPermitida(env, r, id) {
 
 const historial = async (env, alumnoId, leccionId) =>
   (await env.DB.prepare("SELECT id, aciertos, total, fecha FROM intentos WHERE alumno_id = ? AND leccion_id = ? ORDER BY id DESC LIMIT 50").bind(alumnoId, leccionId).all()).results;
+
+/** Saca el id de una liga de YouTube (watch?v=, youtu.be/, shorts/, embed/, live/). */
+export function youtubeDeLiga(liga) {
+  const s = String(liga ?? "").trim();
+  const m = /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/i.exec(s);
+  return m ? m[1] : null;
+}
+
+/** Liga de YouTube o Vimeo → lo que se guarda en videos (YouTube va como vimeo_id "yt:<id>", sin cambiar la tabla). */
+export function videoDeLiga(liga) {
+  const yt = youtubeDeLiga(liga);
+  if (yt) return { id: `yt:${yt}`, h: "" };
+  return vimeoDeLiga(liga);
+}
+
+/** URL del reproductor para un video guardado con liga (YouTube o Vimeo). */
+export function srcDeLiga(v) {
+  const id = String(v.vimeo_id || "");
+  if (id.startsWith("yt:")) return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id.slice(3))}?rel=0&modestbranding=1&playsinline=1`;
+  return `https://player.vimeo.com/video/${encodeURIComponent(id)}?${v.vimeo_h ? `h=${encodeURIComponent(v.vimeo_h)}&` : ""}dnt=1&title=0&byline=0&portrait=0&badge=0`;
+}
 
 /** Saca id y hash de una liga de Vimeo (vimeo.com/123/abc, player.vimeo.com/video/123?h=abc, /manage/videos/123/abc). */
 export function vimeoDeLiga(liga) {

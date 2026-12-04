@@ -376,3 +376,24 @@ test("liga corta /clase: redirige a la clase en vivo de Diego (o a la clase grat
   assert.equal(con.status, 302); assert.equal(con.headers.get("Location"), env.CLASE_EN_VIVO);
   assert.equal((await llamar("/api/publico")).j.clase_en_vivo, true);
 });
+
+test("clases con liga de YouTube (no listado): se guardan y se ven con el reproductor de YouTube", async () => {
+  const { youtubeDeLiga } = await import("../worker/contenido.js");
+  for (const l of ["https://youtu.be/dQw4w9WgXcQ?si=abc", "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10", "youtube.com/shorts/dQw4w9WgXcQ", "https://www.youtube.com/live/dQw4w9WgXcQ", "https://m.youtube.com/watch?feature=share&v=dQw4w9WgXcQ"])
+    assert.equal(youtubeDeLiga(l), "dQw4w9WgXcQ", l);
+  assert.equal(youtubeDeLiga("https://youtube.com/@teacherdiego"), null);
+  delete env.SIN_CONTENIDO_BASICO;
+  const admin = await entrar("diego@demo.mx");
+  const temas = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos;
+  const r = await llamar("/api/admin/videos", { metodo: "POST", cookie: admin, datos: { modulo_id: temas[0].id, titulo: "Easy English", liga: "https://youtu.be/dQw4w9WgXcQ?si=xyz" } });
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  const m = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos.find((x) => x.id === temas[0].id);
+  assert.equal(m.videos[0].vimeo_id, "yt:dQw4w9WgXcQ");
+  const g = await llamar("/api/clase-gratis");
+  assert.ok(g.j.video.src.startsWith("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?"), g.j.video.src);
+  const c = await entrar("pedro@demo.mx", { nombre: "Pedro", whatsapp: "6140000000" });
+  const v = await llamar(`/api/video/${m.videos[0].id}`, { cookie: c });
+  assert.equal(v.status, 200);
+  assert.ok(v.j.src.includes("youtube-nocookie.com/embed/dQw4w9WgXcQ"));
+  assert.equal(v.j.vimeo_id, undefined, "no manda el id crudo");
+});

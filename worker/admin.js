@@ -4,7 +4,7 @@ import { json, Publico, leerJson, limpiar, correoValido, whatsapp, iso, hoyLocal
 import { NIVELES, TIPOS, esNivel, nivelesDe, proximaAsesoria } from "./db.js";
 import { esAdmin } from "./auth.js";
 import { revisarAlumno, registrarCompra, CONCEPTOS } from "./mp.js";
-import { vimeoDeLiga } from "./contenido.js";
+import { videoDeLiga } from "./contenido.js";
 import { crearSubida, estadoVideo, borrarVideo, streamListo } from "./stream.js";
 import { parsear } from "../public/s/formato.js";
 
@@ -218,8 +218,8 @@ export async function rutasAdmin(request, env, url, r) {
     if (!titulo) throw new Publico("Escribe el título del video.");
     const previo = mm ? await env.DB.prepare("SELECT * FROM videos WHERE id = ?").bind(mm[1]).first() : null;
     const uid = /^[a-f0-9]{32}$/i.test(String(b.stream_uid || "")) ? String(b.stream_uid) : previo?.stream_uid || null;
-    const v = uid ? null : vimeoDeLiga(b.liga);
-    if (!uid && !v) throw new Publico("Sube el archivo del video (o pega una liga de Vimeo).");
+    const v = uid ? null : videoDeLiga(b.liga);
+    if (!uid && !v) throw new Publico("Pega la liga del video de YouTube (o sube el archivo).");
     const listo = uid ? (uid === previo?.stream_uid ? previo.stream_listo : 0) : 0;
     const vals = [num(b.modulo_id), titulo, limpiar(b.descripcion, 600) || null, v?.id || "", v?.h || null, uid, listo, num(b.minutos) || null, "normal", num(b.orden), bit(b.publicado ?? 1)];
     if (m === "POST") await env.DB.prepare("INSERT INTO videos (modulo_id, titulo, descripcion, vimeo_id, vimeo_h, stream_uid, stream_listo, minutos, plan_min, orden, publicado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(...vals).run();

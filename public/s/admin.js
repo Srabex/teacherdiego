@@ -193,7 +193,7 @@ async function cargarContenido() {
           <button class="btn btn-claro btn-chico" data-nueva-leccion="${m.id}" data-tipo="manual">+ Manual</button>
         </div>
       </header>
-      ${m.videos.map((v) => `<div class="fila" data-video="${v.id}"><span>▶</span><div><div class="nom">${esc(v.titulo)}</div><div class="sub">Clase · ${v.stream_uid ? "video subido" : `Vimeo ${esc(v.vimeo_id)}`}${v.minutos ? ` · ${v.minutos} min` : ""}</div></div><div>${v.stream_uid && !v.stream_listo ? `<span class="pill gracia" data-procesando="${v.id}">Procesando…</span>` : ""} ${v.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
+      ${m.videos.map((v) => `<div class="fila" data-video="${v.id}"><span>▶</span><div><div class="nom">${esc(v.titulo)}</div><div class="sub">Clase · ${v.stream_uid ? "video subido" : String(v.vimeo_id).startsWith("yt:") ? "YouTube" : "Vimeo"}${v.minutos ? ` · ${v.minutos} min` : ""}</div></div><div>${v.stream_uid && !v.stream_listo ? `<span class="pill gracia" data-procesando="${v.id}">Procesando…</span>` : ""} ${v.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
       ${[...m.lecciones].sort((a, b) => Object.keys(TIPO).indexOf(a.tipo) - Object.keys(TIPO).indexOf(b.tipo) || a.orden - b.orden).map((l) => { const [ico, t, c] = TIPO[l.tipo] || TIPO.actividad; return `<div class="fila" data-leccion="${l.id}"><span>${ico}</span><div><div class="nom">${esc(l.titulo)}</div><div class="sub">${t} · ${fechaCorta(l.actualizado)}</div></div><div><span class="pill ${c}">${t}</span> ${l.publicado ? "" : `<span class="pill gris">Oculta</span>`}</div></div>`; }).join("")}
     </section>`).join("") : `<div class="vacio">Este nivel no tiene temas todavía. Crea el primero con “+ Tema”.</div>`;
   revisarProcesando();
@@ -247,20 +247,26 @@ function formModulo(m = {}) {
   });
 }
 
+const ligaGuardada = (v) => String(v.vimeo_id).startsWith("yt:") ? `https://youtu.be/${v.vimeo_id.slice(3)}`
+  : `https://vimeo.com/${v.vimeo_id}${v.vimeo_h ? `/${v.vimeo_h}` : ""}`;
+
 function formVideo(v = {}) {
   const conVimeo = !!v.vimeo_id && !v.stream_uid;
+  // Sin Stream activo, la clase se agrega pegando la liga de YouTube (no listado).
+  const campoLiga = `<input name="liga" value="${conVimeo ? esc(ligaGuardada(v)) : ""}" placeholder="https://youtu.be/…" ${streamActivo ? "" : "required"}>
+      <p class="ayuda">En YouTube: sube el video como <b>No listado</b>, dale <b>Compartir</b> → <b>Copiar</b> y pega aquí la liga.</p>`;
   dlg(v.id ? "Editar clase" : "Subir clase", `<form id="f-video">
     <label>Título</label><input name="titulo" value="${esc(v.titulo || "")}" required placeholder="Clase · Present simple">
-    ${streamActivo || !conVimeo ? `
+    ${streamActivo ? `
       <label>${v.stream_uid ? "Reemplazar archivo (opcional)" : "Archivo del video"}</label>
       <input type="file" name="archivo" accept="video/*" ${v.id ? "" : "required"}>
       <p class="ayuda">MP4 o MOV, idealmente en 1080p. Puedes subirlo desde el celular; no cierres esta ventana hasta que termine.</p>
       <div id="progreso" hidden><div style="height:10px;background:var(--perla2);border-radius:99px;overflow:hidden"><div id="barra" style="height:100%;width:0;background:var(--rojo);transition:width .3s"></div></div><p class="ayuda" id="progreso-txt"></p></div>` : ""}
-    <details ${conVimeo ? "open" : ""} style="margin-top:8px"><summary class="ayuda" style="cursor:pointer">O pega una liga de Vimeo</summary>
-      <input name="liga" value="${conVimeo ? `https://vimeo.com/${v.vimeo_id}${v.vimeo_h ? `/${v.vimeo_h}` : ""}` : ""}" placeholder="https://vimeo.com/123456789/abc123"></details>
+    ${streamActivo ? `<details ${conVimeo ? "open" : ""} style="margin-top:8px"><summary class="ayuda" style="cursor:pointer">O pega una liga de YouTube</summary>
+      ${campoLiga}</details>` : `<label>Liga del video en YouTube</label>${campoLiga}`}
     <label>Descripción (opcional)</label><textarea name="descripcion" rows="3">${esc(v.descripcion || "")}</textarea>
     <div class="dos"><div><label>Tema</label><select name="modulo_id">${opcionesModulo(v.modulo_id)}</select></div></div>
-    <div class="dos"><div><label>Orden</label><input name="orden" type="number" value="${v.orden ?? 1}"></div><div><label>Minutos (se llena solo)</label><input name="minutos" type="number" value="${v.minutos ?? ""}"></div></div>
+    <div class="dos"><div><label>Orden</label><input name="orden" type="number" value="${v.orden ?? 1}"></div><div><label>Minutos${streamActivo ? " (se llena solo)" : ""}</label><input name="minutos" type="number" value="${v.minutos ?? ""}"></div></div>
     <label class="check"><input type="checkbox" name="publicado" ${v.publicado === 0 ? "" : "checked"}> Publicado</label>
     <div class="fila-btns"><button class="btn btn-rojo btn-chico" id="guardar-video">Guardar</button>${v.id ? `<button type="button" class="btn btn-claro btn-chico" id="borrar">Borrar</button>` : ""}</div></form>`);
   $("#f-video").addEventListener("submit", async (e) => {

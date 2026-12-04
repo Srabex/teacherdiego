@@ -244,8 +244,8 @@ document.addEventListener("click", async (ev) => {
 async function verVideo(cont, id) {
   const v = await api(`/api/video/${id}`);
   ultimoNivel = v.nivel;
-  // Stream: el Worker manda la URL con permiso firmado. Vimeo (respaldo): id + hash.
-  const src = v.src || `https://player.vimeo.com/video/${encodeURIComponent(v.vimeo_id)}?${v.vimeo_h ? `h=${encodeURIComponent(v.vimeo_h)}&` : ""}dnt=1&title=0&byline=0&portrait=0&badge=0`;
+  // El Worker manda la URL del reproductor: Stream con permiso firmado, o YouTube/Vimeo.
+  const src = v.src;
   cont.innerHTML = `
     <h1 style="margin-top:18px;font-size:1.8rem">${esc(v.titulo)}</h1>
     <div class="reproductor protegido" oncontextmenu="return false">
