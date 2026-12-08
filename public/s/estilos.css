@@ -157,6 +157,11 @@ p { margin: 0 0 1em; }
 .nivel.destacado .num, .nivel.destacado li::before { color: #FF6B7F; }
 .nivel .etiqueta { position: absolute; top: -13px; right: 22px; background: var(--rojo); color: #fff; font-size: .7rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; padding: 5px 12px; border-radius: 999px; }
 .nota-niveles { text-align: center; color: var(--gris); margin-top: 26px; font-size: .95rem; }
+.suscripcion { margin: 30px auto 0; max-width: 820px; background: var(--marino); color: #fff; border-radius: 18px; padding: 24px 28px; }
+.suscripcion h3 { color: #fff; margin: 0 0 .4em; font-size: 1.35rem; }
+.suscripcion h3 b { color: #FF8FA0; }
+.suscripcion p { margin: 0; color: #D5DCEA; font-size: .97rem; line-height: 1.55; }
+.suscripcion .kicker { color: #FF8FA0; }
 @media (max-width: 900px) { .niveles { grid-template-columns: 1fr; max-width: 440px; margin-inline: auto; } .nivel .para { min-height: 0; } }
 
 /* Para quién (fotos de stock: public/s/img/<data-foto>.webp; sin foto se ve la textura de marca) */

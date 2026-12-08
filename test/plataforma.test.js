@@ -93,9 +93,17 @@ test("registro → sin nivel → pago en efectivo del Básico → ve clase, acti
 
   yo = await llamar("/api/yo", { cookie: c });
   assert.equal(yo.j.niveles.basico.comprado, true);
+  assert.equal(yo.j.niveles.basico.asesorias, false, "comprar el nivel ya no incluye asesorías (8 dic 2026)");
+  assert.equal(yo.j.niveles.basico.asesorias_hasta, null);
+  assert.equal(yo.j.niveles.intermedio.comprado, false);
+  cat = await llamar("/api/catalogo", { cookie: c });
+  assert.equal(cat.j.niveles[0].asesoria.liga, undefined, "sin suscripción no ve la liga");
+
+  // Se suscribe a las asesorías: un mes desde hoy y ya ve la liga.
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "asesorias", nivel: "basico", monto: 200 } });
+  yo = await llamar("/api/yo", { cookie: c });
   assert.equal(yo.j.niveles.basico.asesorias, true);
   assert.equal(yo.j.niveles.basico.asesorias_hasta, sumarMeses(hoyLocal(), 1));
-  assert.equal(yo.j.niveles.intermedio.comprado, false);
 
   cat = await llamar("/api/catalogo", { cookie: c });
   assert.equal(cat.j.niveles[0].asesoria.liga, "https://zoom.us/j/123");
@@ -192,7 +200,7 @@ test("Mercado Pago: Checkout Pro por nivel; aviso con firma abre el nivel una so
   const yo = await llamar("/api/yo", { cookie: c });
   assert.equal(yo.j.niveles.intermedio.comprado, true);
   assert.equal(yo.j.niveles.avanzado.comprado, false, "pago rechazado no abre");
-  assert.equal(yo.j.niveles.intermedio.asesorias_hasta, sumarMeses(hoyLocal(), 1), "el aviso repetido no suma otro mes");
+  assert.equal(yo.j.niveles.intermedio.asesorias_hasta, null, "el nivel no trae asesorías");
   const pagos = env.DB._db.prepare("SELECT * FROM pagos").all();
   assert.equal(pagos.length, 1);
   assert.equal(pagos[0].concepto, "nivel:intermedio");
@@ -252,14 +260,18 @@ test("contenido del Básico: se carga una sola vez (intro gratis + 12 temas, 3 a
   _reiniciar(); // otra "instancia": no debe volver a cargar
   const cont = await llamar("/api/admin/contenido", { cookie: admin });
   const temas = cont.j.modulos.filter((m) => m.nivel === "basico");
-  assert.equal(temas.length, 13);
+  assert.equal(temas.length, 14);
+  const final = temas[13];
+  assert.equal(final.titulo, "Examen final · Básico");
+  assert.equal(final.lecciones.length, 1);
+  assert.equal(final.lecciones[0].tipo, "examen");
   assert.ok(!temas.some((t) => t.titulo === "Tema 1 · Ejemplo"));
   assert.equal(temas[0].titulo, "Easy English: El inglés es fácil");
   assert.equal(temas[0].gratis, 1);
   assert.equal(temas[1].titulo, "Tema 1 · Estructura del inglés");
   assert.equal(temas[11].titulo, "Tema 11 · Verbo VIP (Be)");
   assert.equal(temas[12].titulo, "Tema 12 · The Boss: perfecto continuo");
-  for (const t of temas.slice(1)) {
+  for (const t of temas.slice(1, 13)) {
     assert.equal(t.lecciones.filter((l) => l.tipo === "actividad").length, 3, t.titulo);
     assert.equal(t.lecciones.filter((l) => l.tipo === "examen").length, 1, t.titulo);
   }

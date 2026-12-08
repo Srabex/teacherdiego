@@ -103,7 +103,7 @@ function pintarSinNiveles() {
     <div class="comprar-nivel">
       <span class="kicker">Empieza en tu nivel</span>
       <h2>Elige tu nivel y paga solo ese</h2>
-      <p class="ayuda">Un solo pago por nivel. Los temas, las clases grabadas y el manual son tuyos para siempre, y tienes un mes de asesorías en vivo.</p>
+      <p class="ayuda">Un solo pago por nivel. Los temas, las clases grabadas, las actividades y el manual son tuyos para siempre. Las asesorías en vivo son una suscripción aparte.</p>
       <div class="planes" style="margin-top:18px">
         ${niveles.map((n, i) => `<article class="plan ${i === 0 ? "vip" : ""}">
           ${i === 0 ? `<span class="etiqueta">Empieza aquí</span>` : ""}
@@ -120,7 +120,7 @@ function pintarSinNiveles() {
 // ---------- Nivel sin comprar ----------
 function pintarComprar(n) {
   const a = n.asesoria;
-  const temas = n.temas.filter((t) => !t.gratis).map((t) => t.titulo);
+  const temas = n.temas.filter((t) => !t.gratis && !esFinal(t)).map((t) => t.titulo);
   const gratis = n.temas.find((t) => t.gratis && t.videos.length);
   const basico = niveles.find((x) => x.nivel === "basico");
   const combo = n.nivel === "intermedio" && !basico?.comprado && yo.precios.combo;
@@ -133,8 +133,9 @@ function pintarComprar(n) {
         <li><b>Para siempre:</b> 12 temas con su clase grabada</li>
         <li><b>Para siempre:</b> 3 actividades digitales y un examen por tema; repítelos las veces que quieras y ve cómo mejoras</li>
         <li><b>Para siempre:</b> tu manual para descargar e imprimir</li>
-        <li><b>1 mes de suscripción a las asesorías semanales en vivo</b>${a ? `: cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}` : ""}</li>
+        <li><b>Para siempre:</b> el examen final del nivel</li>
       </ul>
+      ${yo.precios.asesorias ? `<p class="ayuda">¿Quieres practicar en vivo? Ya con tu nivel puedes sumar la <b>suscripción a las asesorías</b> por ${pesos(yo.precios.asesorias)} al mes${a ? `: cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}` : ""}.</p>` : ""}
       <div class="fila-btns">
         <button class="btn btn-rojo" data-pagar="nivel" data-nivel="${n.nivel}">Comprar el ${esc(n.nombre)}</button>
         ${gratis ? `<a class="btn btn-azul" href="#/video/${gratis.videos[0].id}">Ver la clase gratis</a>` : ""}
@@ -145,7 +146,7 @@ function pintarComprar(n) {
         <p>Aunque ya sepas inglés, en el Básico está la estructura de todo el método. Intermedio + Básico por ${pesos(yo.precios.combo)} en lugar de ${pesos(yo.precios.nivel * 2)}.</p>
         <button class="btn btn-marino" data-pagar="combo" data-nivel="intermedio">Quiero los dos · ${pesos(yo.precios.combo)}</button>
       </div>` : ""}
-      ${!temas.length ? `<p class="ayuda" style="margin-top:12px"><b>Los temas de este nivel se están grabando.</b> Te van apareciendo aquí conforme se suben, sin pagar de nuevo; mientras, ya tienes tus asesorías en vivo.</p>` : ""}
+      ${!temas.length ? `<p class="ayuda" style="margin-top:12px"><b>Los temas de este nivel se están grabando.</b> Te van apareciendo aquí conforme se suben, sin pagar de nuevo.</p>` : ""}
       <p class="ayuda" style="margin-top:12px">Pagas con tarjeta, OXXO o tu cuenta de Mercado Pago. Se abre en cuanto se confirma el pago.</p>
       ${temas.length ? `<div class="temas-previa"><b>Lo que vas a ver</b><ol>${temas.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>` : ""}
     </div>`;
@@ -171,10 +172,11 @@ function bandaAsesoria(n) {
     </div>`;
   }
   const renovar = yo.precios.asesorias
-    ? `<button class="btn btn-rojo btn-chico" data-pagar="asesorias" data-nivel="${n.nivel}">Suscribirme otro mes · ${pesos(yo.precios.asesorias)}</button>`
-    : yo.whatsapp ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, `Quiero renovar mis asesorías del nivel ${n.nombre}.`)}">Quiero renovar</a>` : "";
+    ? `<button class="btn btn-rojo btn-chico" data-pagar="asesorias" data-nivel="${n.nivel}">${n.asesorias_hasta ? "Suscribirme otro mes" : "Suscribirme"} · ${pesos(yo.precios.asesorias)}</button>`
+    : yo.whatsapp ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, `Quiero suscribirme a las asesorías del nivel ${n.nombre}.`)}">Quiero suscribirme</a>` : "";
+  const titulo = n.asesorias_hasta ? `Tu suscripción a las asesorías terminó el ${fechaCorta(n.asesorias_hasta)}` : "Practica en vivo con Teacher Diego";
   return `<div class="asesoria vencida">
-    <div><h3>Tu mes de asesorías en vivo terminó${n.asesorias_hasta ? ` el ${fechaCorta(n.asesorias_hasta)}` : ""}</h3><p>Tus temas siguen abiertos para siempre. Vuelve a suscribirte y tienes otro mes de asesorías semanales (4 asesorías): ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}.</p></div>
+    <div><h3>${titulo}</h3><p>Suscripción a las asesorías en vivo${yo.precios.asesorias ? ` por ${pesos(yo.precios.asesorias)} al mes` : ""}: una asesoría cada semana con alumnos de tu nivel (4 al mes), ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}. Sin cargos automáticos.</p></div>
     ${renovar}</div>`;
 }
 
@@ -185,12 +187,14 @@ const conTemas = (n, fn, filtro = () => true) => {
 };
 // Los temas se numeran sin contar la intro gratis ("Easy English"), que lleva una estrella.
 const numTema = (n, t) => (t.gratis ? "★" : n.temas.filter((x) => !x.gratis).indexOf(t) + 1);
-const cabTema = (n, t) => `<div class="modulo-cab"><div class="modulo-num">${numTema(n, t)}</div><div><h2>${esc(t.titulo)}</h2>${t.descripcion ? `<p>${esc(t.descripcion)}</p>` : ""}</div></div>`;
+const cabTema = (n, t) => `<div class="modulo-cab"><div class="modulo-num">${esFinal(t) ? "★" : numTema(n, t)}</div><div><h2>${esc(t.titulo)}</h2>${t.descripcion ? `<p>${esc(t.descripcion)}</p>` : ""}</div></div>`;
+
+const esFinal = (t) => /^Examen final/i.test(t.titulo);
 
 function pestanaClase(n) {
   return conTemas(n, (t) => `<article class="modulo">${cabTema(n, t)}<ul class="items">
     ${t.videos.map((v) => `<li><a class="item" href="#/video/${v.id}"><span class="ico video">▶</span><span class="titulo">${esc(v.titulo)}</span><span class="meta">${v.minutos ? `${v.minutos} min` : "Clase"}</span></a></li>`).join("")
-      || `<li class="vacio" style="padding:14px 22px;text-align:left">La clase de este tema se sube muy pronto.</li>`}</ul></article>`);
+      || `<li class="vacio" style="padding:14px 22px;text-align:left">La clase de este tema se sube muy pronto.</li>`}</ul></article>`, (t) => !esFinal(t));
 }
 
 function pestanaActividades(n) {
@@ -208,7 +212,7 @@ function pestanaManual(n) {
     return `<div class="manual-tab">
       <h2 style="font-size:1.4rem">Manual del nivel ${esc(n.nombre)}</h2>
       <p class="ayuda">Tu workbook de Teacher Diego en PDF: la explicación de cada tema y sus ejercicios para practicar. Lleva tu nombre en cada hoja: es para tu uso personal.</p>
-      <ol>${n.temas.filter((t) => !t.gratis).map((t) => `<li>${esc(t.titulo.replace(/^Tema \d+ · /, ""))}</li>`).join("")}</ol>
+      <ol>${n.temas.filter((t) => !t.gratis && !esFinal(t)).map((t) => `<li>${esc(t.titulo.replace(/^Tema \d+ · /, ""))}</li>`).join("")}</ol>
       <div class="fila-btns"><a class="btn btn-rojo" href="/api/manual/${n.nivel}.pdf" download>Descargar el manual (PDF)</a></div>
     </div>`;
   }
@@ -233,7 +237,7 @@ document.addEventListener("click", async (ev) => {
     location.href = r.liga;
   } catch (e) {
     if (["sin_mp", "sin_precio"].includes(e.codigo) && yo.whatsapp) {
-      location.href = ligaWA(yo.whatsapp, concepto === "asesorias" ? `Quiero renovar mis asesorías del nivel ${nombre}.`
+      location.href = ligaWA(yo.whatsapp, concepto === "asesorias" ? `Quiero suscribirme a las asesorías del nivel ${nombre}.`
         : concepto === "combo" ? "Quiero el nivel Intermedio + el Básico a mitad de precio." : `Quiero comprar el nivel ${nombre}.`);
     } else aviso(e.message);
     b.disabled = false;

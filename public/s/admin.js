@@ -99,8 +99,8 @@ async function fichaAlumno(id) {
       const c = compras[n];
       const vig = c?.asesorias_hasta && c.asesorias_hasta >= new Date().toISOString().slice(0, 10);
       return `<div class="fila" style="cursor:default"><div><div class="nom">${t}</div>
-        <div class="sub">${c ? `Desde ${fechaCorta(c.desde)} · asesorías ${vig ? "hasta" : "terminaron el"} ${fechaCorta(c.asesorias_hasta)}` : a.cortesia ? "Cortesía" : "No lo tiene"}</div></div>
-        <div>${c ? `<button class="btn btn-claro btn-chico" data-acc="fecha" data-nivel="${n}" data-fecha="${c.asesorias_hasta || ""}">Cambiar fecha</button>` : ""}</div>
+        <div class="sub">${c ? `Desde ${fechaCorta(c.desde)} · ${!c.asesorias_hasta ? "sin suscripción a asesorías" : `asesorías ${vig ? "hasta" : "terminaron el"} ${fechaCorta(c.asesorias_hasta)}`}` : a.cortesia ? "Cortesía" : "No lo tiene"}</div></div>
+        <div>${c ? `<button class="btn btn-claro btn-chico" data-acc="fecha" data-nivel="${n}" data-fecha="${c.asesorias_hasta || ""}">Asesorías hasta…</button>` : ""}</div>
         <div>${c ? `<button class="btn btn-claro btn-chico" data-acc="quitar" data-nivel="${n}">Quitar</button>` : ""}</div></div>`;
     }).join("")}</div>
     <div class="fila-btns">
@@ -152,11 +152,11 @@ async function fichaAlumno(id) {
   };
 }
 
-const concepto = (c) => { const [t, n] = String(c || "").split(":"); return t === "asesorias" ? `Asesorías ${NOMBRE[n] || ""} (1 mes)` : t === "combo" ? "Intermedio + Básico" : t === "nivel" ? `Nivel ${NOMBRE[n] || ""}` : "Pago"; };
+const concepto = (c) => { const [t, n] = String(c || "").split(":"); return t === "asesorias" ? `Suscripción asesorías ${NOMBRE[n] || ""} (1 mes)` : t === "combo" ? "Intermedio + Básico" : t === "nivel" ? `Nivel ${NOMBRE[n] || ""}` : "Pago"; };
 
 function formPago(id, nombre, tiene) {
   dlg(`Registrar pago · ${nombre}`, `<form id="f-pago">
-    <div class="dos"><div><label>¿Qué pagó?</label><select name="concepto"><option value="nivel">Un nivel (para siempre + 1 mes de asesorías)</option><option value="asesorias">Renovar 1 mes de asesorías</option><option value="combo">Intermedio + Básico a mitad de precio</option></select></div>
+    <div class="dos"><div><label>¿Qué pagó?</label><select name="concepto"><option value="nivel">Un nivel (para siempre, sin asesorías)</option><option value="asesorias">1 mes de suscripción a asesorías</option><option value="combo">Intermedio + Básico a mitad de precio</option></select></div>
       <div><label>Nivel</label>${selNivel(NIVELES.find(([k]) => !tiene.includes(k))?.[0] || "basico")}</div></div>
     <div class="dos"><div><label>Monto</label><input name="monto" type="number" inputmode="numeric" value="400"></div>
       <div><label>¿Cómo pagó?</label><select name="metodo"><option>efectivo</option><option>transferencia</option><option>cortesía</option></select></div></div>

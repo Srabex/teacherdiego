@@ -1,7 +1,7 @@
 // Base D1: las tablas se crean solas la primera vez (no hay que correr SQL a mano en la Console).
 // Columnas nuevas: agregar un ALTER en MIGRACIONES con su nombre; se corre una vez y queda marcado en `meta`.
 import { hoyLocal, sumarDias } from "./util.js";
-import { BASICO } from "./contenido-basico.js";
+import { BASICO, examenFinalBasico } from "./contenido-basico.js";
 
 const TABLAS = [
   `CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT)`,
@@ -134,6 +134,7 @@ export async function asegurarTablas(env) {
     await env.DB.prepare("INSERT OR REPLACE INTO meta (clave, valor) VALUES ('ejemplo_manual', ?)").bind(new Date().toISOString()).run();
   }
   await cargarBasico(env);
+  await cargarExamenFinal(env);
   lista = true;
 }
 
@@ -169,6 +170,21 @@ async function cargarBasico(env) {
   }
   await env.DB.prepare("UPDATE meta SET valor = ? WHERE clave = 'basico_v1'").bind(ahora).run();
 }
+
+/** Examen final del Básico (8 dic 2026): un tema al final con un solo examen. Se agrega UNA vez si ya está el Básico. */
+async function cargarExamenFinal(env) {
+  if (env.SIN_CONTENIDO_BASICO) return;
+  const hay = await env.DB.prepare("SELECT valor FROM meta WHERE clave = 'basico_v1'").first();
+  if (!hay || hay.valor === "cargando") return;
+  const ap = await env.DB.prepare("INSERT OR IGNORE INTO meta (clave, valor) VALUES ('basico_final_v1', ?)").bind(new Date().toISOString()).run();
+  if (!(ap?.meta?.changes ?? ap?.changes)) return;
+  const r = await env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden, gratis) VALUES (?, ?, 'basico', 'normal', 100, 0)")
+    .bind(EXAMEN_FINAL, "Repaso de los 12 temas del Básico.").run();
+  const id = r?.meta?.last_row_id ?? r?.lastInsertRowid;
+  await env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, plan_min, orden, actualizado) VALUES (?, ?, ?, 'examen', 'normal', 9, ?)")
+    .bind(id, "Examen final · Básico", examenFinalBasico(), new Date().toISOString()).run();
+}
+export const EXAMEN_FINAL = "Examen final · Básico";
 
 /** Contenido de ejemplo para que la plataforma no arranque vacía (Diego lo borra o edita desde el panel). */
 async function sembrar(env) {

@@ -581,3 +581,21 @@ _ We [had been playing] soccer in the rain. (play, pasado)`),
     ],
   },
 ];
+
+/**
+ * Examen final del Básico (8 dic 2026, lo pidió Diego): 3 preguntas de cada uno de los 12 temas,
+ * sacadas de los exámenes por tema (2 de opción múltiple y 1 de completar). Diego lo puede editar en el panel.
+ */
+export function examenFinalBasico() {
+  const partes = ["# Examen final · Nivel Básico", "Repasa los 12 temas. Contesta todo y califica; puedes repetirlo las veces que quieras."];
+  for (const t of BASICO.filter((x) => !x.gratis)) {
+    const ex = t.lecciones.find((l) => l.tipo === "examen");
+    if (!ex) continue;
+    const lineas = ex.texto.split("\n");
+    const opcion = lineas.filter((l) => l.startsWith("? "));
+    const completar = lineas.filter((l) => l.startsWith("_ "));
+    const elegidas = [opcion[1], opcion[opcion.length - 2], completar[completar.length - 1] ?? opcion[0]].filter(Boolean);
+    partes.push("", `## ${t.titulo.replace(/^Tema (\d+) · /, "Tema $1 · ")}`, ...elegidas);
+  }
+  return partes.join("\n");
+}

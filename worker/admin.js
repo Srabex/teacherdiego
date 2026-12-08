@@ -77,7 +77,7 @@ export async function rutasAdmin(request, env, url, r) {
     return json(await revisarAlumno(env, a.id));
   }
 
-  // Pago fuera de Mercado Pago (efectivo, transferencia o cortesía): da el nivel o renueva un mes de asesorías.
+  // Pago fuera de Mercado Pago (efectivo, transferencia o cortesía): da el nivel o un mes de suscripción a asesorías.
   if ((mm = /^\/api\/admin\/alumnos\/(\d+)\/pago$/.exec(pathname)) && m === "POST") {
     const a = await alumno(env, mm[1]);
     const b = await leerJson(request);
