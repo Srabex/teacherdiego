@@ -6,6 +6,7 @@ const HERR = [
   ["ver", "✋", "Mover"],
   ["lapiz", "✏️", "Lápiz"],
   ["marcador", "🖍️", "Marcador"],
+  ["texto", "🔤", "Texto"],
   ["borrador", "🧽", "Borrador"],
 ];
 const COLORES = ["#C8102E", "#2148A0", "#13233F", "#1E8A4C"];
@@ -36,7 +37,7 @@ export async function abrirLibro(cont, { url, marca, titulo }) {
         <canvas class="libro-pdf"></canvas><canvas class="libro-raya"></canvas>
         <div class="libro-marca" aria-hidden="true"></div>
       </div><div class="libro-cargando">Abriendo tu libro…</div></div>
-      <p class="ayuda libro-nota">Los rayones son para explicar o practicar y se borran al cambiar de nivel o cerrar la página. Flechas ← → del teclado para cambiar de página.</p>
+      <p class="ayuda libro-nota">Con <b>Texto</b> das clic donde quieras escribir y tecleas (Enter para dejarlo). Los rayones y textos son para practicar o explicar y se borran al cerrar la página. Flechas ← → del teclado para cambiar de página.</p>
     </div>`;
   const $ = (s) => cont.querySelector(s);
   const hoja = $(".libro-hoja"), cPdf = $(".libro-pdf"), cRaya = $(".libro-raya"), caja = $(".libro-hoja-cont");
@@ -84,9 +85,20 @@ export async function abrirLibro(cont, { url, marca, titulo }) {
     ctx.clearRect(0, 0, cRaya.width, cRaya.height);
     for (const r of rayas.get(pagina) || []) trazo(ctx, r);
   }
+  const TAM = 0.024; // tamaño de letra relativo al ancho de la hoja
   function trazo(ctx, r) {
-    if (r.puntos.length < 1) return;
     const W = cRaya.width, H = cRaya.height;
+    if (r.tipo === "texto") {
+      ctx.save();
+      ctx.font = `600 ${TAM * W}px Poppins, sans-serif`;
+      ctx.fillStyle = r.color;
+      ctx.textBaseline = "top";
+      ctx.fillText(r.texto, r.x * W, r.y * H);
+      r.ancho = ctx.measureText(r.texto).width / W;
+      ctx.restore();
+      return;
+    }
+    if (r.puntos.length < 1) return;
     ctx.save();
     ctx.lineCap = "round"; ctx.lineJoin = "round";
     ctx.strokeStyle = r.color;
@@ -106,6 +118,7 @@ export async function abrirLibro(cont, { url, marca, titulo }) {
     ev.preventDefault();
     cRaya.setPointerCapture(ev.pointerId);
     if (herramienta === "borrador") { borrarEn(punto(ev)); actual = { borrando: true }; return; }
+    if (herramienta === "texto") { escribirEn(punto(ev)); return; }
     actual = { tipo: herramienta, color, puntos: [punto(ev)] };
     if (!rayas.has(pagina)) rayas.set(pagina, []);
     rayas.get(pagina).push(actual);
@@ -123,14 +136,49 @@ export async function abrirLibro(cont, { url, marca, titulo }) {
   cRaya.addEventListener("contextmenu", (e) => e.preventDefault());
   cPdf.addEventListener("contextmenu", (e) => e.preventDefault());
 
+  function escribirEn([x, y]) {
+    hoja.querySelector(".libro-escribir")?.blur();
+    const inp = document.createElement("input");
+    inp.className = "libro-escribir";
+    inp.type = "text";
+    inp.maxLength = 120;
+    inp.setAttribute("aria-label", "Escribe aquí");
+    const ancho = cRaya.clientWidth;
+    Object.assign(inp.style, { left: `${x * 100}%`, top: `${y * 100}%`, fontSize: `${TAM * ancho}px`, color });
+    const pag = pagina, col = color;
+    let listo = false;
+    const fijar = (guardar) => {
+      if (listo) return; listo = true;
+      const t = inp.value.trim();
+      inp.remove();
+      if (guardar && t) {
+        if (!rayas.has(pag)) rayas.set(pag, []);
+        rayas.get(pag).push({ tipo: "texto", color: col, texto: t, x, y, puntos: [] });
+        if (pag === pagina) redibujar();
+      }
+    };
+    inp.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") fijar(true);
+      if (e.key === "Escape") fijar(false);
+    });
+    inp.addEventListener("blur", () => fijar(true));
+    hoja.appendChild(inp);
+    setTimeout(() => inp.focus({ preventScroll: true }), 0);
+  }
+
   function borrarEn([x, y]) {
     const lista = rayas.get(pagina) || [];
-    const r = 0.02;
-    const quedan = lista.filter((t) => !t.puntos.some(([a, b]) => Math.hypot(a - x, (b - y) * (cRaya.height / cRaya.width)) < r));
+    const r = 0.02, prop = cRaya.width / cRaya.height;
+    const toca = (t) => t.tipo === "texto"
+      ? x >= t.x - r && x <= t.x + (t.ancho || 0.1) + r && y >= t.y - r && y <= t.y + TAM * prop + r
+      : t.puntos.some(([a, b]) => Math.hypot(a - x, (b - y) * (cRaya.height / cRaya.width)) < r);
+    const quedan = lista.filter((t) => !toca(t));
     if (quedan.length !== lista.length) { rayas.set(pagina, quedan); redibujar(); }
   }
 
   function ir(n) {
+    hoja.querySelector(".libro-escribir")?.blur();
     const nueva = Math.min(pdf.numPages, Math.max(1, n));
     if (nueva === pagina) { inp.value = pagina; return; }
     pagina = nueva; pintar();

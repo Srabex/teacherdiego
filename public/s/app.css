@@ -185,3 +185,5 @@ a.item { text-decoration: none; }
   .libro-hoja-cont { padding: 8px; max-height: 75vh; }
 }
 @media print { .libro-dig { display: none; } }
+.libro-hoja[data-herr="texto"] .libro-raya { cursor: text; }
+.libro-escribir { position: absolute; z-index: 4; min-width: 160px; padding: 0; margin: 0; border: 0; outline: 1.5px dashed var(--azul); outline-offset: 3px; border-radius: 2px; background: rgba(255,255,255,.9); font-family: "Poppins", sans-serif; font-weight: 600; line-height: 1; }
