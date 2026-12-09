@@ -150,3 +150,38 @@
 a.item { text-decoration: none; }
 .combo { margin-top: 18px; background: var(--perla); border: 1.5px dashed var(--azul); border-radius: 16px; padding: 16px 18px; }
 .combo p { margin: 6px 0 12px; color: var(--gris); font-size: .93rem; }
+
+/* Libro digital (9 dic 2026) */
+.libro-cab { display: flex; gap: 14px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+.libro-cab h2 { font-size: 1.4rem; margin: 0 0 4px; }
+.libro-cab .ayuda { margin: 0; }
+.libro-dig { background: #fff; border: 1px solid var(--linea); border-radius: 18px; overflow: hidden; }
+.libro-barra { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--marino); color: #fff; }
+.libro-barra .grupo { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.libro-barra button { font: 600 .85rem "Poppins", sans-serif; color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.18); border-radius: 10px; padding: 7px 10px; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
+.libro-barra button:hover { background: rgba(255,255,255,.2); }
+.libro-barra button[aria-pressed="true"] { background: #fff; color: var(--marino); }
+.libro-barra button:disabled { opacity: .35; cursor: default; }
+.libro-barra .colores button[data-c] { width: 26px; height: 26px; padding: 0; border-radius: 50%; background: var(--c); border: 2px solid rgba(255,255,255,.5); }
+.libro-barra .colores button[data-c][aria-pressed="true"] { outline: 3px solid #fff; outline-offset: 1px; }
+.libro-barra .pag { font-size: .88rem; display: inline-flex; gap: 6px; align-items: center; }
+.libro-barra .pag input { width: 52px; padding: 5px 6px; border-radius: 8px; border: 0; font: 600 .88rem "Poppins"; text-align: center; }
+.libro-hoja-cont { position: relative; overflow: auto; background: #E9E4DA; padding: 14px; max-height: 80vh; text-align: center; }
+.libro-hoja { position: relative; display: inline-block; box-shadow: 0 6px 24px rgba(19,35,63,.18); background: #fff; user-select: none; -webkit-user-select: none; }
+.libro-hoja canvas { position: absolute; inset: 0; display: block; }
+.libro-hoja .libro-pdf { position: relative; }
+.libro-hoja .libro-raya { z-index: 2; cursor: crosshair; touch-action: none; }
+.libro-hoja[data-herr="ver"] .libro-raya { pointer-events: none; }
+.libro-hoja[data-herr="borrador"] .libro-raya { cursor: cell; }
+.libro-marca { position: absolute; inset: 0; z-index: 1; opacity: .06; pointer-events: none; }
+.libro-cargando { padding: 60px 20px; color: var(--gris); }
+.libro-nota { margin: 0; padding: 10px 14px 14px; font-size: .82rem; }
+.libro-dig:fullscreen, .libro-dig.pantalla { border-radius: 0; border: 0; display: flex; flex-direction: column; height: 100%; }
+.libro-dig.pantalla { position: fixed; inset: 0; z-index: 50; }
+.libro-dig:fullscreen .libro-hoja-cont, .libro-dig.pantalla .libro-hoja-cont { max-height: none; flex: 1; }
+.libro-dig:fullscreen .libro-nota, .libro-dig.pantalla .libro-nota { display: none; }
+@media (max-width: 640px) {
+  .libro-barra button span { display: none; }
+  .libro-hoja-cont { padding: 8px; max-height: 75vh; }
+}
+@media print { .libro-dig { display: none; } }

@@ -1,7 +1,8 @@
-// Área del alumno: sus niveles; en cada nivel comprado, sus asesorías en vivo y 3 pestañas (Clase, Actividades, Manual).
+// Área del alumno: sus niveles; en cada nivel comprado, sus asesorías en vivo y 3 pestañas (Clase, Actividades, Libro digital).
 // Rutas: #/n/<nivel>/<clase|actividades|manual> · #/video/<id> · #/actividad/<id>
 import { $, $$, api, esc, aviso, pesos, fechaCorta, ligaWA, marcaDeAgua, LOGO } from "./comun.js";
 import { pintarHoja, leerRespuestas, marcar } from "./hoja.js";
+import { abrirLibro } from "./libro.js";
 
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Inglés fácil y rápido</small></span>`;
 let yo = null;
@@ -9,7 +10,7 @@ let niveles = [];
 
 export const DIAS = ["", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 const DIAS_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
-const PESTANAS = [["clase", "Clase"], ["actividades", "Actividades"], ["manual", "Manual"]];
+const PESTANAS = [["clase", "Clase"], ["actividades", "Actividades"], ["manual", "Libro digital"]];
 const PARA = {
   basico: "Si empiezas de cero o se te olvidó todo.",
   intermedio: "Si ya te defiendes pero te trabas al hablar.",
@@ -158,6 +159,8 @@ function pintarNivel(n, pestana) {
     <nav class="pestanas alumno" role="tablist">${PESTANAS.map(([k, t]) => `<a role="tab" href="#/n/${n.nivel}/${k}" aria-selected="${k === pestana}" class="tab">${t}</a>`).join("")}</nav>
     <div id="pestana"></div>`;
   $("#pestana").innerHTML = { clase: pestanaClase, actividades: pestanaActividades, manual: pestanaManual }[pestana](n);
+  const libro = $("#libro-digital");
+  if (libro) abrirLibro(libro, { url: `/api/manual/${n.nivel}.pdf`, marca: marcaDeAgua(`${yo.nombre} · ${yo.correo}`), titulo: n.nombre });
 }
 
 function bandaAsesoria(n) {
@@ -209,12 +212,12 @@ function pestanaActividades(n) {
 function pestanaManual(n) {
   const con = n.temas.filter((t) => t.manual);
   if (n.manual_pdf) {
-    return `<div class="manual-tab">
-      <h2 style="font-size:1.4rem">Manual del nivel ${esc(n.nombre)}</h2>
-      <p class="ayuda">Tu workbook de Teacher Diego en PDF: la explicación de cada tema y sus ejercicios para practicar. Lleva tu nombre en cada hoja: es para tu uso personal.</p>
-      <ol>${n.temas.filter((t) => !t.gratis && !esFinal(t)).map((t) => `<li>${esc(t.titulo.replace(/^Tema \d+ · /, ""))}</li>`).join("")}</ol>
-      <div class="fila-btns"><a class="btn btn-rojo" href="/api/manual/${n.nivel}.pdf" download>Descargar el manual (PDF)</a></div>
-    </div>`;
+    return `<div class="libro-cab">
+        <div><h2>Libro digital · ${esc(n.nombre)}</h2>
+        <p class="ayuda">Tu manual de Teacher Diego: léelo aquí mismo, página por página, y ráyalo para practicar o explicar en clase.</p></div>
+        <a class="btn btn-borde btn-chico" href="/api/manual/${n.nivel}.pdf" download>Descargar para imprimir</a>
+      </div>
+      <div id="libro-digital"></div>`;
   }
   return `<div class="manual-tab">
     <h2 style="font-size:1.4rem">Manual del nivel ${esc(n.nombre)}</h2>
