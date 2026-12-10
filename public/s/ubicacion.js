@@ -6,8 +6,22 @@ let preguntas = [];
 let publico = { whatsapp: "", pago_en_linea: false, precios: { nivel: 400, combo: 600 } };
 api("/api/publico").then((p) => { publico = p; }).catch(() => {});
 
-$("#empezar").addEventListener("click", async () => {
-  $("#empezar").disabled = true;
+// 10 dic 2026 (Diego): para hacer el examen primero se registran (nombre, correo y WhatsApp obligatorios).
+let datos = null;
+$("#empezar").addEventListener("click", () => {
+  $("#inicio").hidden = true; $("#datos").hidden = false; window.scrollTo(0, 0);
+  $("#ub-nombre").focus();
+});
+
+$("#datos").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  const err = (m) => { $("#error-datos").textContent = m; $("#error-datos").hidden = false; };
+  if (String(f.nombre).trim().length < 2) return err("Escribe tu nombre.");
+  if (String(f.whatsapp).replace(/\D/g, "").length < 10) return err("Tu WhatsApp debe tener 10 dígitos.");
+  $("#error-datos").hidden = true;
+  datos = f;
+  const btn = e.submitter; btn.disabled = true;
   try {
     preguntas = (await api("/api/ubicacion")).preguntas;
     $("#preguntas").innerHTML = preguntas.map((p, i) => `
@@ -15,9 +29,9 @@ $("#empezar").addEventListener("click", async () => {
         <legend><small>Pregunta ${i + 1} de ${preguntas.length}</small>${esc(p.q)}</legend>
         ${p.ops.map((o, j) => `<label><input type="radio" name="${p.id}" value="${j}"> ${esc(o)}</label>`).join("")}
       </fieldset></div>`).join("");
-    $("#inicio").hidden = true; $("#examen").hidden = false;
+    $("#datos").hidden = true; $("#examen").hidden = false;
     contar(); window.scrollTo(0, 0);
-  } catch (e) { alert(e.message); $("#empezar").disabled = false; }
+  } catch (e2) { err(e2.message); btn.disabled = false; }
 });
 
 function contar() {
@@ -40,22 +54,20 @@ $("#examen").addEventListener("submit", (e) => {
     return;
   }
   respuestas = Object.fromEntries($$("#preguntas input:checked").map((x) => [x.name, Number(x.value)]));
-  $("#examen").hidden = true; $("#datos").hidden = false; window.scrollTo(0, 0);
-  $("#ub-nombre").focus();
+  enviar(e.submitter);
 });
 
-$("#datos").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const f = Object.fromEntries(new FormData(e.target));
-  const btn = e.submitter; btn.disabled = true; $("#error-datos").hidden = true;
+async function enviar(btn) {
+  btn.disabled = true; $("#error-envio").hidden = true;
   try {
     const q = new URLSearchParams(location.search);
-    const r = await api("/api/ubicacion", { metodo: "POST", datos: { ...f, respuestas, origen: q.get("utm_source") || document.referrer.slice(0, 60) } });
-    pintar(r, f);
+    const r = await api("/api/ubicacion", { metodo: "POST", datos: { ...datos, respuestas, origen: q.get("utm_source") || document.referrer.slice(0, 60) } });
+    $("#examen").hidden = true;
+    pintar(r, datos);
   } catch (err) {
-    $("#error-datos").textContent = err.message; $("#error-datos").hidden = false; btn.disabled = false;
+    $("#error-envio").textContent = err.message; $("#error-envio").hidden = false; btn.disabled = false;
   }
-});
+}
 
 /** Liga para comprar: con Mercado Pago conectado va a crear cuenta y pagar; si no, a WhatsApp. */
 function ligaCompra(que, msg) {
@@ -64,17 +76,24 @@ function ligaCompra(que, msg) {
 }
 const boton = (clase, texto, l) => `<a class="btn ${clase}" href="${l.href}" ${l.externo ? 'target="_blank" rel="noopener"' : ""}>${texto}</a>`;
 
+// 3 resultados (10 dic 2026, Diego): mal = Básico, más o menos = Básico-Intermedio, casi todo bien = Intermedio. Nunca Avanzado.
+const RESULTADO = {
+  basico: { titulo: "Empieza por el Básico: es justo para ti", corto: "Tu lugar: el nivel Básico", sub: "Te recomendamos empezar desde el inicio para aprender bien las bases, paso a paso, con el método Teacher Diego.", rec: "el Básico" },
+  basico_intermedio: { titulo: "Vas bien: refuerza con el Básico y luego al Intermedio", corto: "Básico y luego Intermedio", sub: "Ya sabes algo de inglés. Toma el Básico primero para reforzar las bases y después pasa al Intermedio.", rec: "el Básico y luego el Intermedio" },
+  intermedio: { titulo: "¡Muy bien! Puedes entrar al Intermedio", corto: "Puedes entrar al Intermedio", sub: "Ya dominas las bases. Puedes tomar el Básico como repaso o saltarte directo al Intermedio.", rec: "el Intermedio" },
+};
+
 function pintar(r, datos) {
-  const alto = r.nivel === "intermedio";
+  const R = RESULTADO[r.nivel] || RESULTADO.basico;
   const color = (p) => (p >= 0.8 ? "var(--verde)" : p >= 0.6 ? "var(--ambar)" : "var(--rojo)");
-  const resumen = `Soy ${datos.nombre}. Hice el examen de ubicación: ${r.aciertos}/${r.total} (${r.porcentaje}%). Me recomendó ${alto ? "el Intermedio + Básico" : "el Básico"}.`;
+  const resumen = `Soy ${datos.nombre}. Hice el examen de ubicación: ${r.aciertos}/${r.total} (${r.porcentaje}%). Me recomendó ${R.rec}.`;
   const P = publico.precios;
   $("#resultado").innerHTML = `
     <div class="res-cab">
       <span class="kicker">Tu resultado</span>
       <div class="res-num"><b>${r.porcentaje}%</b><span>${r.aciertos} de ${r.total} correctas</span></div>
-      <h1>${alto ? "¡Muy bien! Puedes entrar al Intermedio" : r.porcentaje >= 60 ? "Vas bien: tu lugar es el Básico" : "Empieza por el Básico: es justo para ti"}</h1>
-      <p>${alto ? "Dominas la mayor parte de la estructura del inglés." : "En el Básico vas a dominar la estructura del inglés paso a paso, con el método Teacher Diego."}</p>
+      <h1>${R.titulo}</h1>
+      <p>${R.sub}</p>
     </div>
     <p class="enviado">${r.correo_enviado ? `✓ ${esc(r.nombre)}, te mandamos tu resultado a <b>${esc(datos.correo)}</b> (revisa también en spam o promociones).` : `${esc(r.nombre)}, guarda tu resultado con el botón de abajo.`}</p>
     <div class="areas"><h2>Cómo te fue en cada tema</h2>
@@ -88,22 +107,29 @@ function pintar(r, datos) {
         <div class="tuya">✗ Tu respuesta: <b>${e.tuya ? esc(e.tuya) : "sin contestar"}</b></div>
         <div class="tema">📘 Lo aprendes en el <b>${esc(e.tema)}</b> del Básico</div></div>`).join("")}
     </div>` : ""}
-    ${alto ? `<div class="oferta">
+    ${r.nivel === "intermedio" ? `<div class="oferta">
       <span class="kicker">Recomendación de Teacher Diego</span>
-      <h2>Intermedio + el Básico a mitad de precio</h2>
-      <p>Aunque ya sepas, en el Básico está el tronco de todo el método: 12 temas que te van a dar seguridad para hablar. Llévate los dos.</p>
+      <h2>Entra directo al Intermedio</h2>
+      <p>Ya dominas las bases. Si quieres repasarlas, llévate también el Básico a mitad de precio: ahí está el tronco de todo el método.</p>
+      <div class="fila-btns">
+        ${boton("btn-rojo", `Quiero el Intermedio · ${pesos(P.nivel)}`, ligaCompra("intermedio", "Hice el examen de ubicación y quiero el nivel Intermedio."))}
+        ${boton("btn-claro", `Intermedio + Básico de repaso · ${pesos(P.combo || P.nivel * 1.5)}`, ligaCompra("combo", "Hice el examen de ubicación y quiero el Intermedio + el Básico a mitad de precio."))}
+      </div>
+    </div>` : r.nivel === "basico_intermedio" ? `<div class="oferta">
+      <span class="kicker">Recomendación de Teacher Diego</span>
+      <h2>Básico para reforzar + Intermedio</h2>
+      <p>Empieza por el Básico para que las bases queden firmes y, cuando lo termines, sigue con el Intermedio. Llévate los dos con el Básico a mitad de precio.</p>
       <div class="precio">${pesos(P.combo || P.nivel * 1.5)} <s>${pesos(P.nivel * 2)}</s></div>
       <div class="fila-btns">
-        ${boton("btn-rojo", "Quiero los dos", ligaCompra("combo", "Hice el examen de ubicación y quiero el Intermedio + el Básico a mitad de precio."))}
-        ${boton("btn-claro", `Solo el Intermedio · ${pesos(P.nivel)}`, ligaCompra("intermedio", "Hice el examen de ubicación y quiero el nivel Intermedio."))}
+        ${boton("btn-rojo", "Quiero los dos", ligaCompra("combo", "Hice el examen de ubicación y quiero el Básico + el Intermedio."))}
+        ${boton("btn-claro", `Solo el Básico · ${pesos(P.nivel)}`, ligaCompra("basico", "Hice el examen de ubicación y quiero empezar el Básico."))}
       </div>
     </div>` : `<div class="oferta">
       <span class="kicker">Tu siguiente paso</span>
-      <h2>Nivel Básico · el manual Teacher Diego</h2>
-      <p>12 temas con su clase grabada, 3 actividades y examen por tema, tu manual como libro digital y el examen final. Tuyo para siempre.</p>
+      <h2>Nivel Básico · el método Teacher Diego</h2>
+      <p>13 temas con su clase grabada, 3 actividades y examen por tema, tu manual como libro digital y el examen final. Acceso por un año.</p>
       <div class="precio">${pesos(P.nivel)} <small style="font:500 .9rem Poppins;color:var(--gris)">pago único</small></div>
-      <div class="fila-btns">${boton("btn-rojo", "Empezar el Básico", ligaCompra("basico", "Hice el examen de ubicación y quiero empezar el Básico."))}
-        <a class="btn btn-claro" href="/#clase-gratis">Ver la clase gratis</a></div>
+      <div class="fila-btns">${boton("btn-rojo", "Empezar el Básico", ligaCompra("basico", "Hice el examen de ubicación y quiero empezar el Básico."))}</div>
     </div>`}
     <div class="res-mas">
       <button class="btn btn-claro" id="bajar">Descargar mi resultado (imagen)</button>
@@ -130,9 +156,8 @@ async function bajarImagen(r, nombre) {
   x.fillStyle = "#C9D3E6"; x.font = "500 30px Poppins, sans-serif"; x.fillText(`Examen de ubicación · ${nombre}`.slice(0, 48), M, 240);
   x.fillStyle = "#fff"; x.font = "700 150px Lora, Georgia, serif"; x.fillText(`${r.porcentaje}%`, M, 400);
   x.fillStyle = "#C9D3E6"; x.font = "500 30px Poppins, sans-serif"; x.fillText(`${r.aciertos} de ${r.total} correctas`, M, 450);
-  const alto = r.nivel === "intermedio";
   x.fillStyle = "#fff"; x.font = "700 46px Lora, Georgia, serif";
-  x.fillText(alto ? "Puedes entrar al Intermedio" : "Tu lugar: el nivel Básico", M, 535);
+  x.fillText((RESULTADO[r.nivel] || RESULTADO.basico).corto, M, 535);
   // áreas
   let y = 610;
   x.font = "500 27px Poppins, sans-serif";

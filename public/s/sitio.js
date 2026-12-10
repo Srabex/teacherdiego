@@ -24,9 +24,4 @@ for (const fig of $$("[data-foto]")) {
   img.src = src;
 }
 
-// Clase gratis (tema "Easy English"): si ya hay video, se muestra; si no, queda la invitación a la clase en vivo.
-api("/api/clase-gratis").then(({ video }) => {
-  const caja = $("#video-gratis");
-  if (!video || !caja) return;
-  caja.innerHTML = `<iframe src="${video.src}" allow="accelerometer; gyroscope; autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen title="Clase gratis · Teacher Diego" loading="lazy"></iframe>`;
-}).catch(() => {});
+// 10 dic 2026 (Diego): ya no hay clase gratis en la portada; el gancho es solo el examen de ubicación.

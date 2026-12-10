@@ -1,4 +1,5 @@
-// Nivel Básico (orden que pidió Diego el 30 nov 2026): intro gratis "Easy English" + 12 temas.
+// Nivel Básico (orden que pidió Diego el 30 nov 2026; 10 dic 2026: ya sin clase gratis, Easy English es el Tema 1
+// y "Estructura del inglés" (el mapa general) el Tema 2): 13 temas.
 // Cada tema: 3 actividades + 1 examen, sacados de "Manual Teacher Diego, 3a edición (oct 2026)".
 // Se cargan solos UNA vez en la base (ver cargarBasico en db.js). Después Diego los edita desde el panel.
 // Formato: ver public/s/formato.js (? opción múltiple con *correcta · _ completar con [respuesta|otra válida]).
@@ -8,15 +9,14 @@ const E = (titulo, texto) => ({ titulo, tipo: "examen", texto });
 
 export const BASICO = [
   {
-    titulo: "Easy English: El inglés es fácil",
+    titulo: "Tema 1 · Easy English: el inglés es fácil",
     descripcion: "Clase de introducción: cómo funciona el método Teacher Diego. Gratis para todos.",
-    gratis: 1,
     lecciones: [],
   },
 
   // 1 ─────────────────────────────────────────────
   {
-    titulo: "Tema 1 · Estructura del inglés",
+    titulo: "Tema 2 · Estructura del inglés",
     descripcion: "El mapa general: Simple, Continuo y Perfecto.",
     lecciones: [
       A("Actividad 1 · ¿Simple, continuo o perfecto?", `# Actividad 1 · ¿Simple, continuo o perfecto?
@@ -66,7 +66,7 @@ _ He [has] lived here for ten years.`),
 
   // 2 ─────────────────────────────────────────────
   {
-    titulo: "Tema 2 · Personas: los pronombres",
+    titulo: "Tema 3 · Personas: los pronombres",
     descripcion: "Sujeto, objeto y posesivo.",
     lecciones: [
       A("Actividad 1 · Pronombre de sujeto", `# Actividad 1 · Pronombre de sujeto
@@ -113,7 +113,7 @@ _ We do [our] homework every day.`),
 
   // 3 ─────────────────────────────────────────────
   {
-    titulo: "Tema 3 · Verbos regulares e irregulares",
+    titulo: "Tema 4 · Verbos regulares e irregulares",
     descripcion: "Los que llevan -ED y los que cambian.",
     lecciones: [
       A("Actividad 1 · Regulares: agrega -ED", `# Actividad 1 · Regulares: agrega -ED
@@ -164,7 +164,7 @@ _ They [made] a cake. (make)`),
 
   // 4 ─────────────────────────────────────────────
   {
-    titulo: "Tema 4 · Tiempo simple",
+    titulo: "Tema 5 · Tiempo simple",
     descripcion: "Presente, pasado y futuro simple.",
     lecciones: [
       A("Actividad 1 · Presente simple: la -S", `# Actividad 1 · Presente simple: la -S
@@ -209,7 +209,7 @@ _ We [watched] a movie yesterday. (watch, pasado)`),
 
   // 5 ─────────────────────────────────────────────
   {
-    titulo: "Tema 5 · Tiempo continuo",
+    titulo: "Tema 6 · Tiempo continuo",
     descripcion: "Verbo to be + -ING.",
     lecciones: [
       A("Actividad 1 · Forma -ING", `# Actividad 1 · Forma -ING
@@ -256,7 +256,7 @@ _ We [are learning|'re learning] English with Teacher Diego. (learn)`),
 
   // 6 ─────────────────────────────────────────────
   {
-    titulo: "Tema 6 · Tiempo perfecto",
+    titulo: "Tema 7 · Tiempo perfecto",
     descripcion: "HAVE / HAS + pasado participio.",
     lecciones: [
       A("Actividad 1 · ¿HAVE o HAS?", `# Actividad 1 · ¿HAVE o HAS?
@@ -302,7 +302,7 @@ _ We [have] visited Paris twice.`),
 
   // 7 ─────────────────────────────────────────────
   {
-    titulo: "Tema 7 · Oraciones negativas",
+    titulo: "Tema 8 · Oraciones negativas",
     descripcion: "Auxiliar + NOT.",
     lecciones: [
       A("Actividad 1 · DON'T o DOESN'T", `# Actividad 1 · DON'T o DOESN'T
@@ -348,7 +348,7 @@ _ We [haven't|have not] seen the movie.`),
 
   // 8 ─────────────────────────────────────────────
   {
-    titulo: "Tema 8 · Preguntas de sí o no",
+    titulo: "Tema 9 · Preguntas de sí o no",
     descripcion: "El auxiliar se cruza al inicio.",
     lecciones: [
       A("Actividad 1 · El auxiliar de pregunta", `# Actividad 1 · El auxiliar de pregunta
@@ -394,7 +394,7 @@ _ [Has] she finished her homework?`),
 
   // 9 ─────────────────────────────────────────────
   {
-    titulo: "Tema 9 · Preguntas con WH",
+    titulo: "Tema 10 · Preguntas con WH",
     descripcion: "What, where, when, who, why, how.",
     lecciones: [
       A("Actividad 1 · ¿Qué significa?", `# Actividad 1 · ¿Qué significa?
@@ -445,7 +445,7 @@ _ [Why] do you study English? Because I want a better job.`),
 
   // 10 ────────────────────────────────────────────
   {
-    titulo: "Tema 10 · Contracciones",
+    titulo: "Tema 11 · Contracciones",
     descripcion: "Habla más fluido: I'm, don't, won't…",
     lecciones: [
       A("Actividad 1 · Escribe la contracción", `# Actividad 1 · Escribe la contracción
@@ -493,7 +493,7 @@ _ [They'll] travel tomorrow. (They will)`),
 
   // 11 ────────────────────────────────────────────
   {
-    titulo: "Tema 11 · Verbo VIP (Be)",
+    titulo: "Tema 12 · Verbo VIP (Be)",
     descripcion: "Ser o estar en tiempo simple: am, is, are, was, were, will be.",
     lecciones: [
       A("Actividad 1 · AM, IS, ARE, WAS, WERE", `# Actividad 1 · AM, IS, ARE, WAS, WERE
@@ -539,7 +539,7 @@ _ She [won't be|will not be] late. (futuro, negativo)`),
 
   // 12 ────────────────────────────────────────────
   {
-    titulo: "Tema 12 · The Boss: perfecto continuo",
+    titulo: "Tema 13 · The Boss: perfecto continuo",
     descripcion: "El jefe final: have / has been + -ING.",
     lecciones: [
       A("Actividad 1 · HAVE / HAS BEEN + -ING", `# Actividad 1 · HAVE / HAS BEEN + -ING

@@ -1,10 +1,10 @@
 // Examen de ubicación GRATIS (sin cuenta): /ubicacion. Pedido por Diego el 30 nov 2026.
 // Cubre todo el Básico: personas, verbos, los 3 tiempos × presente/pasado/futuro × positivo/negativo/pregunta,
 // The Boss (perfecto continuo), WH, contracciones y el verbo VIP (be) en simple.
-// Resultado: SIEMPRE se recomienda el Básico; con calificación alta se ofrece Intermedio + Básico a mitad de precio.
-// Nunca se recomienda Avanzado (decisión de Diego). Se califica en el servidor.
-// Para ver el resultado se pide nombre y correo (WhatsApp opcional): se guarda como prospecto (panel → Prospectos)
-// y se le manda su resultado por correo (Resend). Así Diego arma su base de datos.
+// Resultado en 3 niveles (10 dic 2026, Diego): mal = Básico, más o menos = Básico-Intermedio (Básico para reforzar
+// y luego Intermedio), casi todo bien = Intermedio (directo, o con el Básico de repaso). Nunca Avanzado. Se califica en el servidor.
+// Para hacer el examen se registran ANTES (nombre, correo y WhatsApp obligatorios): se guarda como prospecto con
+// todas sus respuestas (panel → Prospectos, Diego ve en qué falló cada quien) y se le manda su resultado por correo.
 import { json, Publico, leerJson, iso, limpiar, correoValido, whatsapp, esc, sha } from "./util.js";
 import { enviarCorreo } from "./correo.js";
 
@@ -27,9 +27,9 @@ export const AREAS = {
 
 // Dónde se aprende cada área en el Básico (para decirle al prospecto en qué tema lo ve). 10 dic 2026.
 export const TEMA_DE_AREA = {
-  personas: "Tema 2 · Personas", verbos: "Tema 3 · Verbos", simple: "Tema 4 · Simple", continuo: "Tema 5 · Continuo",
-  perfecto: "Tema 6 · Perfecto", negativo: "Tema 7 · Negativos", pregunta: "Tema 8 · Preguntas sí/no", wh: "Tema 9 · WH",
-  contracciones: "Tema 10 · Contracciones", be: "Tema 11 · Verbo VIP (Be)", boss: "Tema 12 · The Boss",
+  personas: "Tema 3 · Personas", verbos: "Tema 4 · Verbos", simple: "Tema 5 · Simple", continuo: "Tema 6 · Continuo",
+  perfecto: "Tema 7 · Perfecto", negativo: "Tema 8 · Negativos", pregunta: "Tema 9 · Preguntas sí/no", wh: "Tema 10 · WH",
+  contracciones: "Tema 11 · Contracciones", be: "Tema 12 · Verbo VIP (Be)", boss: "Tema 13 · The Boss",
 };
 
 // [área, pregunta, opciones, índice correcto]
@@ -69,7 +69,8 @@ const P = [
 ];
 
 export const PREGUNTAS = P.map(([area, q, ops, ok], i) => ({ id: `u${i + 1}`, area, q, ops, ok }));
-export const UMBRAL_INTERMEDIO = 0.85; // 85% o más: puede ir al Intermedio (con el Básico a mitad de precio)
+export const UMBRAL_INTERMEDIO = 0.85; // 85% o más: Intermedio
+export const UMBRAL_MEDIO = 0.6; // de 60% a 84%: Básico-Intermedio; menos de 60%: Básico
 
 export function calificarUbicacion(respuestas) {
   const areas = {};
@@ -86,7 +87,7 @@ export function calificarUbicacion(respuestas) {
   }
   const total = PREGUNTAS.length;
   const pct = aciertos / total;
-  const nivel = pct >= UMBRAL_INTERMEDIO ? "intermedio" : "basico";
+  const nivel = pct >= UMBRAL_INTERMEDIO ? "intermedio" : pct >= UMBRAL_MEDIO ? "basico_intermedio" : "basico";
   const lista = Object.values(areas);
   return {
     aciertos, total, porcentaje: Math.round(pct * 100), nivel,
@@ -107,8 +108,8 @@ export async function rutasUbicacion(request, env, url) {
     const correo = correoValido(b.correo);
     if (nombre.length < 2) throw new Publico("Escribe tu nombre para mandarte tu resultado.", 400, "falta_nombre");
     if (!correo) throw new Publico("Revisa tu correo: ahí te mandamos tu resultado.", 400, "falta_correo");
-    const wa = b.whatsapp ? whatsapp(b.whatsapp) : null;
-    if (b.whatsapp && String(b.whatsapp).replace(/\D/g, "") && !wa) throw new Publico("Tu WhatsApp debe tener 10 dígitos (o déjalo vacío).", 400, "whatsapp");
+    const wa = whatsapp(b.whatsapp || "");
+    if (!wa) throw new Publico("Escribe tu WhatsApp (10 dígitos).", 400, "whatsapp");
     const ip = await sha(`ub:${request.headers.get("CF-Connecting-IP") || "local"}`);
     const desde = iso(-864e5);
     const [porCorreo, porIp] = await Promise.all([
@@ -121,8 +122,9 @@ export async function rutasUbicacion(request, env, url) {
     const res = calificarUbicacion(b.respuestas || {});
     const origen = limpiar(b.origen, 60) || null;
     const envio = await enviarCorreo(env, { ...correoResultado(env, nombre, res, url.origin), para: correo }).catch(() => ({ ok: false }));
-    await env.DB.prepare("INSERT INTO ubicacion (fecha, aciertos, total, nivel, areas, origen, nombre, correo, whatsapp, ip, enviado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(iso(), res.aciertos, res.total, res.nivel, JSON.stringify(res.areas.map((a) => [a.area, a.aciertos, a.total])), origen, nombre, correo, wa, ip, envio.ok ? 1 : 0).run();
+    const resp = Object.fromEntries(PREGUNTAS.map((p) => [p.id, Number.isInteger(Number(b.respuestas?.[p.id])) && b.respuestas?.[p.id] !== "" && b.respuestas?.[p.id] !== null ? Number(b.respuestas[p.id]) : null]));
+    await env.DB.prepare("INSERT INTO ubicacion (fecha, aciertos, total, nivel, areas, origen, nombre, correo, whatsapp, ip, enviado, respuestas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(iso(), res.aciertos, res.total, res.nivel, JSON.stringify(res.areas.map((a) => [a.area, a.aciertos, a.total])), origen, nombre, correo, wa, ip, envio.ok ? 1 : 0, JSON.stringify(resp)).run();
     return json({ ...res, nombre: nombre.split(" ")[0], correo_enviado: !!envio.ok });
   }
   throw new Publico("Método no permitido.", 405);
@@ -131,7 +133,7 @@ export async function rutasUbicacion(request, env, url) {
 /** Correo con su resultado: calificación, cada tema con barrita, su recomendación y botones para inscribirse o escribirle a Diego. */
 function correoResultado(env, nombre, r, origen) {
   const n = esc(nombre.split(" ")[0]);
-  const alto = r.nivel === "intermedio";
+  const alto = r.nivel === "intermedio", medio = r.nivel === "basico_intermedio";
   const precio = Number(env.PRECIO_NIVEL) || 400;
   const color = (p) => (p >= 0.8 ? "#1E7B4F" : p >= 0.6 ? "#B7791F" : "#C8102E");
   const filas = r.areas.map((a) => {
@@ -141,10 +143,11 @@ function correoResultado(env, nombre, r, origen) {
       <td style="padding:6px 0;text-align:right;font-weight:bold;font-size:14px;color:#14254A">${a.aciertos}/${a.total}</td></tr>`;
   }).join("");
   const cta = alto
-    ? { txt: `Quiero Intermedio + Básico ($${precio + Math.round(precio / 2)})`, liga: `${origen}/entrar?registro=1&nivel=combo` }
+    ? { txt: `Quiero el Intermedio ($${precio})`, liga: `${origen}/entrar?registro=1&nivel=intermedio` }
+    : medio ? { txt: `Quiero Básico + Intermedio ($${precio + Math.round(precio / 2)})`, liga: `${origen}/entrar?registro=1&nivel=combo` }
     : { txt: `Empezar el Básico ($${precio})`, liga: `${origen}/entrar?registro=1&nivel=basico` };
   const wa = env.WHATSAPP ? `https://wa.me/${env.WHATSAPP}?text=${encodeURIComponent(`Hola Teacher Diego, soy ${nombre}. Hice el examen de ubicación: ${r.aciertos}/${r.total} (${r.porcentaje}%).`)}` : "";
-  const titulo = alto ? "¡Muy bien! Puedes entrar al Intermedio" : r.porcentaje >= 60 ? "Vas bien: tu lugar es el Básico" : "Empieza por el Básico: es justo para ti";
+  const titulo = alto ? "¡Muy bien! Puedes entrar al Intermedio" : medio ? "Vas bien: refuerza con el Básico y luego al Intermedio" : "Empieza por el Básico: es justo para ti";
   const html = `<div style="background:#F6F2EA;padding:24px 12px;font-family:Arial,Helvetica,sans-serif">
   <div style="max-width:520px;margin:auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #E5DCCB">
     <div style="background:#13233F;padding:26px 28px;color:#fff">
@@ -167,12 +170,11 @@ function correoResultado(env, nombre, r, origen) {
         <div style="font-size:12px;color:#5E6677">Lo aprendes en el <b>${esc(e.tema)}</b> del Básico</div></div>`).join("")}
       ${r.errores.length > 12 ? `<p style="font-size:13px;color:#5E6677;margin:6px 0 0">…y ${r.errores.length - 12} más. Todo esto lo ves en el Básico.</p>` : ""}` : ""}
       <div style="background:#F6F2EA;border-radius:12px;padding:16px 18px;margin-top:20px">
-        <div style="font-weight:bold;color:#13233F;font-size:16px">${alto ? "Recomendación de Teacher Diego: Intermedio + el Básico a mitad de precio" : "Tu siguiente paso: el nivel Básico"}</div>
-        <p style="font-size:14px;color:#5E6677;margin:6px 0 0">${alto ? "Aunque ya sepas, en el Básico está la estructura de todo el método. Llévate los dos." : "12 temas con su clase grabada, 3 actividades y examen por tema, tu manual como libro digital y el examen final. Pago único, tuyo para siempre."}</p>
+        <div style="font-weight:bold;color:#13233F;font-size:16px">${alto ? "Recomendación de Teacher Diego: entra directo al Intermedio" : medio ? "Recomendación de Teacher Diego: Básico para reforzar y luego Intermedio" : "Tu siguiente paso: el nivel Básico"}</div>
+        <p style="font-size:14px;color:#5E6677;margin:6px 0 0">${alto ? `Ya dominas las bases. Si quieres repasarlas, llévate también el Básico a mitad de precio ($${precio + Math.round(precio / 2)} los dos).` : medio ? "Empieza por el Básico para que las bases queden firmes y luego sigue con el Intermedio. Llévate los dos con el Básico a mitad de precio." : "Te recomendamos empezar desde el inicio para aprender bien las bases: 13 temas con su clase grabada, 3 actividades y examen por tema, tu manual como libro digital y el examen final. Acceso por un año."}</p>
       </div>
       <p style="text-align:center;margin:22px 0 10px"><a href="${cta.liga}" style="background:#C8102E;color:#fff;text-decoration:none;font-weight:bold;padding:13px 24px;border-radius:999px;display:inline-block">${cta.txt}</a></p>
       ${wa ? `<p style="text-align:center;margin:0"><a href="${wa}" style="color:#1F8F4E;font-weight:bold;text-decoration:none">Escríbele a Teacher Diego por WhatsApp</a></p>` : ""}
-      <p style="text-align:center;margin:16px 0 0"><a href="${origen}/#clase-gratis" style="color:#2148A0;font-size:14px">Mira la primera clase gratis</a></p>
     </div>
   </div>
   <p style="text-align:center;font-size:11px;color:#8A8F99;margin-top:14px">Recibiste este correo porque hiciste el examen de ubicación en teacherdiego.com · <a href="${origen}/privacidad" style="color:#8A8F99">Aviso de privacidad</a></p>

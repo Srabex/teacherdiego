@@ -1,11 +1,11 @@
 // Mercado Pago: pago único por nivel con Checkout Pro (/checkout/preferences).
 // Flujo: el alumno elige un nivel → creamos una "preferencia" → lo mandamos al checkout de MP (init_point) →
 // MP avisa (webhook /api/mp/aviso, tipo "payment") → si el pago está aprobado se registra la compra una sola vez.
-// Conceptos: "nivel" (el nivel para siempre; desde el 8 dic 2026 ya NO incluye asesorías) y "asesorias"
+// Conceptos: "nivel" (el nivel por un año desde el 10 dic 2026; desde el 8 dic ya NO incluye asesorías) y "asesorias"
 // (suscripción de 1 mes a las asesorías en vivo de un nivel que ya compró; $200).
 // Secrets: MP_ACCESS_TOKEN (Access Token de producción de la app de Diego) y MP_WEBHOOK_SECRET (clave secreta de Webhooks).
 import { json, Publico, leerJson, iso, hoyLocal, sumarMeses, hmacHex } from "./util.js";
-import { NIVELES, NOMBRE_NIVEL, esNivel } from "./db.js";
+import { NIVELES, NOMBRE_NIVEL, esNivel, venceNivel } from "./db.js";
 
 const API = "https://api.mercadopago.com";
 export const CONCEPTOS = ["nivel", "asesorias", "combo"];
@@ -45,14 +45,15 @@ export function leerReferencia(ref) {
 
 /**
  * Registra una compra una sola vez por id de pago (MP o manual).
- * - nivel / combo: el nivel queda para siempre (sin asesorías: esas son solo para suscriptores, 8 dic 2026).
+ * - nivel / combo: el nivel queda por un año (sin asesorías: esas son solo para suscriptores, 8 dic 2026). Si ya lo
+ *   tenía y se le venció, la compra le abre otro año desde hoy.
  * - asesorias: suma un mes desde el fin de su mes actual (o desde hoy si no tenía o ya había terminado). Solo si tiene el nivel.
  */
 export async function registrarCompra(env, { alumnoId, concepto, nivel, pagoId, monto = null, fecha = iso(), detalle = null }) {
   if (!esNivel(nivel) || !CONCEPTOS.includes(concepto)) return "concepto inválido";
   if (concepto === "combo") nivel = "intermedio";
   const tiene = await env.DB.prepare("SELECT * FROM compras WHERE alumno_id = ? AND nivel = ?").bind(alumnoId, nivel).first();
-  if (concepto === "asesorias" && !tiene) return "sin nivel";
+  if (concepto === "asesorias" && (!tiene || venceNivel(tiene.desde) < hoyLocal())) return "sin nivel";
   const r = await env.DB.prepare("INSERT OR IGNORE INTO pagos (alumno_id, mp_id, monto, estado, fecha, detalle, concepto) VALUES (?, ?, ?, 'aprobado', ?, ?, ?)")
     .bind(alumnoId, String(pagoId), monto, fecha, detalle, `${concepto}:${nivel}`).run();
   if (!(r?.meta?.changes ?? r?.changes)) return "repetido";
@@ -64,9 +65,12 @@ export async function registrarCompra(env, { alumnoId, concepto, nivel, pagoId, 
   return "ok";
 }
 
-/** Nivel nuevo: para siempre, sin asesorías. Si ya lo tenía, no cambia nada. */
+/** Nivel nuevo: un año desde hoy, sin asesorías. Si ya lo tenía vigente no cambia; si se le venció, otro año desde hoy. */
 async function darNivel(env, alumnoId, nivel) {
-  await env.DB.prepare("INSERT OR IGNORE INTO compras (alumno_id, nivel, desde, asesorias_hasta) VALUES (?, ?, ?, NULL)").bind(alumnoId, nivel, hoyLocal()).run();
+  const hoy = hoyLocal();
+  await env.DB.prepare("INSERT OR IGNORE INTO compras (alumno_id, nivel, desde, asesorias_hasta) VALUES (?, ?, ?, NULL)").bind(alumnoId, nivel, hoy).run();
+  const c = await env.DB.prepare("SELECT desde FROM compras WHERE alumno_id = ? AND nivel = ?").bind(alumnoId, nivel).first();
+  if (c?.desde && venceNivel(c.desde) < hoy) await env.DB.prepare("UPDATE compras SET desde = ? WHERE alumno_id = ? AND nivel = ?").bind(hoy, alumnoId, nivel).run();
 }
 
 /** Suscripción a asesorías: un mes desde que se acaba la actual (o desde hoy). */
@@ -86,7 +90,7 @@ export async function crearPago(env, r, concepto, nivel, origen) {
     if (r.niveles.basico?.comprado) throw new Publico("Ya tienes el Básico: compra solo el Intermedio.", 409, "ya_tiene");
   }
   const n = r.niveles[nivel];
-  if (concepto === "nivel" && n?.comprado) throw new Publico("Ya tienes este nivel. Si quieres asesorías en vivo, suscríbete.", 409, "ya_tiene");
+  if (concepto === "nivel" && n?.comprado) throw new Publico("Ya tienes este nivel vigente. Si quieres asesorías en vivo, suscríbete.", 409, "ya_tiene");
   if (concepto === "asesorias" && !n?.comprado) throw new Publico("Las asesorías son para alumnos del nivel: primero compra el nivel.", 409, "sin_nivel");
   const monto = precioDe(env, concepto);
   if (!monto) throw new Publico("Todavía no hay precio para esto. Escríbenos por WhatsApp.", 503, "sin_precio");

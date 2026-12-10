@@ -23,34 +23,36 @@
     <span class="kicker">Examen de ubicación gratis</span>
     <h1>¿En qué nivel de inglés estás?</h1>
     <p>Son <b>32 preguntas</b> de opción múltiple sobre lo que de verdad importa: personas, verbos, los tiempos, preguntas, contracciones y el verbo VIP.</p>
-    <ul class="ub-datos"><li>⏱ 10 minutos</li><li>✓ Sin registrarte</li><li>⚡ Resultado al instante</li></ul>
+    <ul class="ub-datos"><li>⏱ 10 minutos</li><li>✓ Solo nombre, correo y WhatsApp</li><li>⚡ Resultado al instante</li></ul>
     <p class="ayuda">Contesta sin traductor: si no sabes una, elige la que creas. Así el resultado te sirve de verdad.</p>
     <button class="btn btn-rojo" id="empezar">Empezar el examen</button>
   </section>
+
+  <form id="datos" class="tarjeta ub-datos-form" hidden>
+    <span class="kicker">Antes de empezar</span>
+    <h2>¿A dónde te mandamos tu resultado?</h2>
+    <p class="ayuda">Al terminar te lo mandamos a tu correo con lo que te conviene reforzar, y lo ves aquí mismo.</p>
+    <label for="ub-nombre">Tu nombre</label>
+    <input id="ub-nombre" name="nombre" autocomplete="name" required minlength="2" maxlength="80" placeholder="Nombre y apellido">
+    <label for="ub-correo">Tu correo</label>
+    <input id="ub-correo" name="correo" type="email" autocomplete="email" inputmode="email" required placeholder="tucorreo@gmail.com">
+    <label for="ub-wa">Tu WhatsApp</label>
+    <input id="ub-wa" name="whatsapp" type="tel" autocomplete="tel" inputmode="tel" required placeholder="10 dígitos">
+    <p class="error" id="error-datos" hidden></p>
+    <button class="btn btn-rojo" type="submit">Empezar el examen</button>
+    <p class="legal">Usamos tus datos solo para mandarte tu resultado y ayudarte a elegir tu nivel. <a href="/privacidad" target="_blank" rel="noopener">Aviso de privacidad</a>.</p>
+  </form>
 
   <form id="examen" hidden>
     <div class="progreso" aria-hidden="true"><div id="barra"></div><span id="cuenta">0 / 32</span></div>
     <div id="preguntas"></div>
     <div class="ub-fin">
       <p class="error" id="faltan" hidden></p>
-      <button class="btn btn-rojo" type="submit">Terminé</button>
+      <p class="error" id="error-envio" hidden></p>
+      <button class="btn btn-rojo" type="submit">Terminé: ver mi resultado</button>
     </div>
   </form>
 
-  <form id="datos" class="tarjeta ub-datos-form" hidden>
-    <span class="kicker">¡Listo!</span>
-    <h2>¿A dónde te mandamos tu resultado?</h2>
-    <p class="ayuda">Te lo mandamos a tu correo con lo que te conviene reforzar, y lo ves aquí mismo.</p>
-    <label for="ub-nombre">Tu nombre</label>
-    <input id="ub-nombre" name="nombre" autocomplete="name" required minlength="2" maxlength="80" placeholder="Nombre y apellido">
-    <label for="ub-correo">Tu correo</label>
-    <input id="ub-correo" name="correo" type="email" autocomplete="email" inputmode="email" required placeholder="tucorreo@gmail.com">
-    <label for="ub-wa">WhatsApp <span class="opcional">(opcional)</span></label>
-    <input id="ub-wa" name="whatsapp" type="tel" autocomplete="tel" inputmode="tel" placeholder="10 dígitos">
-    <p class="error" id="error-datos" hidden></p>
-    <button class="btn btn-rojo" type="submit">Ver mi resultado</button>
-    <p class="legal">Usamos tus datos solo para mandarte tu resultado y, si quieres, ayudarte a elegir tu nivel. <a href="/privacidad" target="_blank" rel="noopener">Aviso de privacidad</a>.</p>
-  </form>
 
   <section id="resultado" hidden></section>
 </main>

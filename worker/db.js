@@ -89,6 +89,12 @@ const MIGRACIONES = [
   { nombre: "mig_ub_ip", sql: "ALTER TABLE ubicacion ADD COLUMN ip TEXT" },
   { nombre: "mig_ub_enviado", sql: "ALTER TABLE ubicacion ADD COLUMN enviado INTEGER NOT NULL DEFAULT 0" },
   { nombre: "mig_ub_idx", sql: "CREATE INDEX IF NOT EXISTS idx_ubicacion_correo ON ubicacion (correo)" },
+  { nombre: "mig_ub_respuestas", sql: "ALTER TABLE ubicacion ADD COLUMN respuestas TEXT" },
+  // 10 dic 2026 (Diego): ya no hay clase gratis; el gancho es solo el examen de ubicación. Easy English pasa a ser el
+  // Tema 1 y los demás temas del Básico recorren un número (Estructura del inglés = Tema 2, … The Boss = Tema 13).
+  { nombre: "mig_basico_renumera", sql: "UPDATE modulos SET titulo = 'Tema ' || (CAST(substr(titulo, 6, instr(substr(titulo, 6), ' ') - 1) AS INTEGER) + 1) || substr(titulo, 5 + instr(substr(titulo, 6), ' ')) WHERE nivel = 'basico' AND gratis = 0 AND titulo GLOB 'Tema [0-9]* · *' AND titulo NOT LIKE '%Ejemplo%'" },
+  { nombre: "mig_easy_tema1", sql: "UPDATE modulos SET titulo = 'Tema 1 · Easy English: el inglés es fácil' WHERE nivel = 'basico' AND gratis = 1 AND titulo LIKE 'Easy English%'" },
+  { nombre: "mig_sin_gratis", sql: "UPDATE modulos SET gratis = 0" },
   { nombre: "mig_nivel_tema", sql: "UPDATE modulos SET nivel = 'basico' WHERE nivel IS NULL OR nivel NOT IN ('basico', 'intermedio', 'avanzado')" },
 ];
 
@@ -179,7 +185,7 @@ async function cargarExamenFinal(env) {
   const ap = await env.DB.prepare("INSERT OR IGNORE INTO meta (clave, valor) VALUES ('basico_final_v1', ?)").bind(new Date().toISOString()).run();
   if (!(ap?.meta?.changes ?? ap?.changes)) return;
   const r = await env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden, gratis) VALUES (?, ?, 'basico', 'normal', 100, 0)")
-    .bind(EXAMEN_FINAL, "Repaso de los 12 temas del Básico.").run();
+    .bind(EXAMEN_FINAL, "Repaso de los temas del Básico.").run();
   const id = r?.meta?.last_row_id ?? r?.lastInsertRowid;
   await env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, plan_min, orden, actualizado) VALUES (?, ?, ?, 'examen', 'normal', 9, ?)")
     .bind(id, "Examen final · Básico", examenFinalBasico(), new Date().toISOString()).run();
@@ -209,9 +215,12 @@ export const NIVELES = ["basico", "intermedio", "avanzado"];
 export const NOMBRE_NIVEL = { basico: "Básico", intermedio: "Intermedio", avanzado: "Avanzado" };
 export const TIPOS = ["actividad", "examen", "manual"];
 export const esNivel = (n) => NIVELES.includes(n);
+// 10 dic 2026 (Diego): las clases se pueden ver durante UN AÑO desde la compra (antes: para siempre).
+export const DIAS_ACCESO = 365;
+export const venceNivel = (desde) => (desde ? sumarDias(desde, DIAS_ACCESO) : null);
 
 /**
- * Qué niveles tiene el alumno. Un nivel comprado es para siempre (clase, actividades, manual);
+ * Qué niveles tiene el alumno. Un nivel comprado dura un año desde `desde` (clase, actividades, libro digital);
  * las asesorías en vivo duran hasta `asesorias_hasta` (un mes por compra o renovación).
  * Admins y cortesías tienen todo. Dado de baja: nada.
  */
@@ -223,7 +232,9 @@ export async function nivelesDe(env, a, admin = false, hoy = hoyLocal()) {
   const { results } = await env.DB.prepare("SELECT nivel, desde, asesorias_hasta FROM compras WHERE alumno_id = ?").bind(a.id).all();
   for (const c of results) {
     if (!out[c.nivel]) continue;
-    out[c.nivel] = { comprado: true, desde: c.desde, asesorias_hasta: c.asesorias_hasta, asesorias: !!c.asesorias_hasta && c.asesorias_hasta >= hoy };
+    const vence = venceNivel(c.desde);
+    if (vence && vence < hoy) { out[c.nivel] = { comprado: false, vencido: true, desde: c.desde, vence, asesorias: false }; continue; }
+    out[c.nivel] = { comprado: true, desde: c.desde, vence, asesorias_hasta: c.asesorias_hasta, asesorias: !!c.asesorias_hasta && c.asesorias_hasta >= hoy };
   }
   return out;
 }

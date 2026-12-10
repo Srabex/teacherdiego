@@ -104,7 +104,7 @@ function pintarSinNiveles() {
     <div class="comprar-nivel">
       <span class="kicker">Empieza en tu nivel</span>
       <h2>Elige tu nivel y paga solo ese</h2>
-      <p class="ayuda">Un solo pago por nivel. Los temas, las clases grabadas, las actividades y el manual son tuyos para siempre. Las asesorías en vivo son una suscripción aparte.</p>
+      <p class="ayuda">Un solo pago por nivel: las clases grabadas, las actividades, los exámenes y tu libro digital por un año. Las asesorías en vivo son una suscripción aparte.</p>
       <div class="planes" style="margin-top:18px">
         ${niveles.map((n, i) => `<article class="plan ${i === 0 ? "vip" : ""}">
           ${i === 0 ? `<span class="etiqueta">Empieza aquí</span>` : ""}
@@ -122,7 +122,6 @@ function pintarSinNiveles() {
 function pintarComprar(n) {
   const a = n.asesoria;
   const temas = n.temas.filter((t) => !t.gratis && !esFinal(t)).map((t) => t.titulo);
-  const gratis = n.temas.find((t) => t.gratis && t.videos.length);
   const basico = niveles.find((x) => x.nivel === "basico");
   const combo = n.nivel === "intermedio" && !basico?.comprado && yo.precios.combo;
   $("#nivel").innerHTML = `
@@ -130,16 +129,17 @@ function pintarComprar(n) {
       <span class="kicker">Nivel ${esc(n.nombre)}</span>
       <h2>${PARA[n.nivel]}</h2>
       <div class="precio">${pesos(yo.precios.nivel)} <small>MXN · pago único</small></div>
+      ${n.vencido ? `<p class="aviso">Tu acceso a este nivel terminó el ${fechaCorta(n.vence)}. Vuelve a comprarlo y tienes otro año completo.</p>` : ""}
       <ul>
-        <li><b>Para siempre:</b> 12 temas con su clase grabada</li>
-        <li><b>Para siempre:</b> 3 actividades digitales y un examen por tema; repítelos las veces que quieras y ve cómo mejoras</li>
-        <li><b>Para siempre:</b> tu manual para descargar e imprimir</li>
-        <li><b>Para siempre:</b> el examen final del nivel</li>
+        <li>${temas.length || 12} temas, cada uno con su clase grabada</li>
+        <li>3 actividades digitales y un examen por tema; repítelos las veces que quieras y ve cómo mejoras</li>
+        <li>Tu manual como libro digital (y para imprimir)</li>
+        <li>El examen final del nivel</li>
+        <li><b>Acceso por un año</b> desde que compras</li>
       </ul>
       ${yo.precios.asesorias ? `<p class="ayuda">¿Quieres practicar en vivo? Ya con tu nivel puedes sumar la <b>suscripción a las asesorías</b> por ${pesos(yo.precios.asesorias)} al mes${a ? `: cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}` : ""}.</p>` : ""}
       <div class="fila-btns">
-        <button class="btn btn-rojo" data-pagar="nivel" data-nivel="${n.nivel}">Comprar el ${esc(n.nombre)}</button>
-        ${gratis ? `<a class="btn btn-azul" href="#/video/${gratis.videos[0].id}">Ver la clase gratis</a>` : ""}
+        <button class="btn btn-rojo" data-pagar="nivel" data-nivel="${n.nivel}">${n.vencido ? "Renovar" : "Comprar"} el ${esc(n.nombre)}</button>
         ${yo.whatsapp ? `<a class="btn btn-claro" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, `Tengo una duda del nivel ${n.nombre}.`)}">Tengo una duda</a>` : ""}
       </div>
       ${combo ? `<div class="combo">
@@ -157,6 +157,7 @@ function pintarComprar(n) {
 function pintarNivel(n, pestana) {
   $("#nivel").innerHTML = `${bandaAsesoria(n)}
     <nav class="pestanas alumno" role="tablist">${PESTANAS.map(([k, t]) => `<a role="tab" href="#/n/${n.nivel}/${k}" aria-selected="${k === pestana}" class="tab">${t}</a>`).join("")}</nav>
+    ${n.vence ? `<p class="ayuda acceso-vence">Tu acceso al ${esc(n.nombre)} es hasta el <b>${fechaCorta(n.vence)}</b>.</p>` : ""}
     <div id="pestana"></div>`;
   $("#pestana").innerHTML = { clase: pestanaClase, actividades: pestanaActividades, manual: pestanaManual }[pestana](n);
   const libro = $("#libro-digital");

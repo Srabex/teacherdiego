@@ -99,7 +99,7 @@ async function fichaAlumno(id) {
       const c = compras[n];
       const vig = c?.asesorias_hasta && c.asesorias_hasta >= new Date().toISOString().slice(0, 10);
       return `<div class="fila" style="cursor:default"><div><div class="nom">${t}</div>
-        <div class="sub">${c ? `Desde ${fechaCorta(c.desde)} · ${!c.asesorias_hasta ? "sin suscripción a asesorías" : `asesorías ${vig ? "hasta" : "terminaron el"} ${fechaCorta(c.asesorias_hasta)}`}` : a.cortesia ? "Cortesía" : "No lo tiene"}</div></div>
+        <div class="sub">${c ? `Desde ${fechaCorta(c.desde)} (acceso hasta ${fechaCorta(new Date(Date.parse(`${c.desde}T12:00:00Z`) + 365 * 864e5).toISOString().slice(0, 10))}) · ${!c.asesorias_hasta ? "sin suscripción a asesorías" : `asesorías ${vig ? "hasta" : "terminaron el"} ${fechaCorta(c.asesorias_hasta)}`}` : a.cortesia ? "Cortesía" : "No lo tiene"}</div></div>
         <div>${c ? `<button class="btn btn-claro btn-chico" data-acc="fecha" data-nivel="${n}" data-fecha="${c.asesorias_hasta || ""}">Asesorías hasta…</button>` : ""}</div>
         <div>${c ? `<button class="btn btn-claro btn-chico" data-acc="quitar" data-nivel="${n}">Quitar</button>` : ""}</div></div>`;
     }).join("")}</div>
@@ -156,7 +156,7 @@ const concepto = (c) => { const [t, n] = String(c || "").split(":"); return t ==
 
 function formPago(id, nombre, tiene) {
   dlg(`Registrar pago · ${nombre}`, `<form id="f-pago">
-    <div class="dos"><div><label>¿Qué pagó?</label><select name="concepto"><option value="nivel">Un nivel (para siempre, sin asesorías)</option><option value="asesorias">1 mes de suscripción a asesorías</option><option value="combo">Intermedio + Básico a mitad de precio</option></select></div>
+    <div class="dos"><div><label>¿Qué pagó?</label><select name="concepto"><option value="nivel">Un nivel (1 año, sin asesorías)</option><option value="asesorias">1 mes de suscripción a asesorías</option><option value="combo">Intermedio + Básico a mitad de precio</option></select></div>
       <div><label>Nivel</label>${selNivel(NIVELES.find(([k]) => !tiene.includes(k))?.[0] || "basico")}</div></div>
     <div class="dos"><div><label>Monto</label><input name="monto" type="number" inputmode="numeric" value="400"></div>
       <div><label>¿Cómo pagó?</label><select name="metodo"><option>efectivo</option><option>transferencia</option><option>cortesía</option></select></div></div>
@@ -431,25 +431,48 @@ document.addEventListener("submit", async (e) => {
 });
 
 // ---------- Prospectos (examen de ubicación) ----------
+const NIVEL_UB = { basico: "→ Básico", basico_intermedio: "→ Básico-Intermedio", intermedio: "→ Intermedio" };
+const NIVEL_UB_CSV = { basico: "Básico", basico_intermedio: "Básico y luego Intermedio", intermedio: "Intermedio" };
 let prospectos = [];
 async function cargarProspectos() {
   prospectos = (await api("/api/admin/prospectos")).prospectos;
   $("#prospectos").innerHTML = prospectos.length ? prospectos.map((p) => {
     const pct = Math.round((100 * p.aciertos) / p.total);
     const msg = encodeURIComponent(`Hola ${String(p.nombre).split(" ")[0]}, soy Teacher Diego. Vi tu examen de ubicación (${pct}%). ¿Te ayudo a elegir tu nivel?`);
-    return `<div class="fila" style="cursor:default">
+    return `<div class="fila" data-examen="${p.id}" title="Ver sus respuestas">
       <div><div class="nom">${esc(p.nombre)}</div><div class="sub">${esc(p.correo)}${p.whatsapp ? ` · ${esc(p.whatsapp)}` : ""} · ${fechaCorta(p.fecha)}</div></div>
-      <div><b>${pct}%</b> <span class="sub">${p.nivel === "intermedio" ? "→ Intermedio" : "→ Básico"}</span></div>
+      <div><b>${pct}%</b> <span class="sub">${NIVEL_UB[p.nivel] || "→ Básico"}</span> <span class="sub" style="text-decoration:underline">ver respuestas</span></div>
       <div>${p.compras ? `<span class="pill normal">Ya compró</span>` : p.alumno_id ? `<span class="pill gracia">Registrado</span>` : ""}
         ${p.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/52${p.whatsapp}?text=${msg}">WhatsApp</a>` : `<a class="btn btn-claro btn-chico" href="mailto:${esc(p.correo)}">Correo</a>`}</div>
     </div>`;
   }).join("") : `<div class="vacio">Todavía nadie hace el examen. Comparte teacherdiego.com/ubicacion en tus redes.</div>`;
 }
+// Detalle del examen: cada pregunta, lo que contestó y la correcta (solo Diego la ve).
+$("#prospectos").addEventListener("click", async (ev) => {
+  if (ev.target.closest("a")) return;
+  const f = ev.target.closest("[data-examen]");
+  if (!f) return;
+  const r = await api(`/api/admin/prospectos/${f.dataset.examen}`);
+  const e = r.examen, pct = Math.round((100 * e.aciertos) / e.total);
+  if (!r.preguntas) return dlg(`Examen de ${e.nombre}`, `<p><b>${pct}%</b> (${e.aciertos} de ${e.total}). Este examen se hizo antes de que se guardaran las respuestas (10 dic 2026), así que solo está la calificación.</p>`);
+  const mal = r.preguntas.filter((p) => !p.bien);
+  dlg(`Examen de ${e.nombre}`, `
+    <p><b>${pct}%</b> · ${e.aciertos} de ${e.total} correctas · ${NIVEL_UB_CSV[e.nivel] || "Básico"} · ${fechaCorta(e.fecha)}</p>
+    <h3 style="margin:14px 0 6px">En qué falló (${mal.length})</h3>
+    ${mal.length ? mal.map((p) => `<div style="border-left:3px solid var(--rojo);padding:6px 0 6px 12px;margin:8px 0">
+      <div><b>${esc(p.q)}</b> <span class="sub">· ${esc(p.tema)}</span></div>
+      <div style="color:var(--rojo)">✗ Contestó: ${p.tuya === null ? "sin contestar" : esc(p.ops[p.tuya])}</div>
+      <div style="color:var(--verde)">✓ Correcta: ${esc(p.ops[p.ok])}</div></div>`).join("") : "<p>¡Ninguna! Todo bien.</p>"}
+    <details style="margin-top:14px"><summary>Ver las ${r.preguntas.length} preguntas</summary>
+      ${r.preguntas.map((p, i) => `<div style="padding:4px 0">${i + 1}. ${p.bien ? "✓" : "✗"} ${esc(p.q)} → <b>${p.tuya === null ? "sin contestar" : esc(p.ops[p.tuya])}</b></div>`).join("")}
+    </details>`, true);
+});
+
 $("#bajar-csv").addEventListener("click", () => {
   const col = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const filas = [["Fecha", "Nombre", "Correo", "WhatsApp", "Aciertos", "Total", "Porcentaje", "Recomendado", "Registrado", "Compró", "Origen"],
     ...prospectos.map((p) => [p.fecha.slice(0, 10), p.nombre, p.correo, p.whatsapp, p.aciertos, p.total, Math.round((100 * p.aciertos) / p.total),
-      p.nivel === "intermedio" ? "Intermedio + Básico" : "Básico", p.alumno_id ? "Sí" : "No", p.compras ? "Sí" : "No", p.origen])];
+      NIVEL_UB_CSV[p.nivel] || "Básico", p.alumno_id ? "Sí" : "No", p.compras ? "Sí" : "No", p.origen])];
   const blob = new Blob(["\ufeff" + filas.map((f) => f.map(col).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = `prospectos-teacher-diego-${new Date().toISOString().slice(0, 10)}.csv`; a.click();

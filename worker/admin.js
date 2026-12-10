@@ -5,6 +5,7 @@ import { NIVELES, TIPOS, esNivel, nivelesDe, proximaAsesoria } from "./db.js";
 import { esAdmin } from "./auth.js";
 import { revisarAlumno, registrarCompra, CONCEPTOS } from "./mp.js";
 import { videoDeLiga } from "./contenido.js";
+import { PREGUNTAS, AREAS, TEMA_DE_AREA } from "./ubicacion.js";
 import { crearSubida, estadoVideo, borrarVideo, streamListo } from "./stream.js";
 import { parsear } from "../public/s/formato.js";
 
@@ -136,6 +137,17 @@ export async function rutasAdmin(request, env, url, r) {
        WHERE u.correo IS NOT NULL ORDER BY u.id DESC LIMIT 1000`,
     ).all();
     return json({ prospectos: results });
+  }
+  // Detalle de un examen (10 dic 2026, Diego): todas sus respuestas, cuál era la correcta y en qué falló.
+  if ((mm = /^\/api\/admin\/prospectos\/(\d+)$/.exec(pathname)) && m === "GET") {
+    const u = await env.DB.prepare("SELECT * FROM ubicacion WHERE id = ?").bind(Number(mm[1])).first();
+    if (!u) throw new Publico("No encontré ese examen.", 404);
+    let resp = null;
+    try { resp = u.respuestas ? JSON.parse(u.respuestas) : null; } catch { resp = null; }
+    return json({
+      examen: { id: u.id, fecha: u.fecha, nombre: u.nombre, correo: u.correo, whatsapp: u.whatsapp, aciertos: u.aciertos, total: u.total, nivel: u.nivel },
+      preguntas: resp ? PREGUNTAS.map((p) => ({ q: p.q, area: AREAS[p.area], tema: TEMA_DE_AREA[p.area], ops: p.ops, ok: p.ok, tuya: resp[p.id] ?? null, bien: resp[p.id] === p.ok })) : null,
+    });
   }
 
   // ---------- Asesorías en vivo ----------

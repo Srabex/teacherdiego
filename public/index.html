@@ -89,31 +89,20 @@
 
   <section class="seccion" id="clase-gratis">
     <div class="contenedor">
-      <div class="cabeza">
-        <span class="kicker">Pruébalo gratis</span>
-        <h2>Mira la primera clase y descubre tu nivel</h2>
-        <p>Sin registrarte. Si te late el método, te inscribes.</p>
-      </div>
-      <div class="gratis-grid">
-        <article class="gratis-video">
-          <div class="marco" id="video-gratis">
-            <div class="pronto">
-              <span class="en-vivo">Clase en vivo</span>
-              <b>Easy English: el inglés es fácil</b>
-              <p>Las clases del manual se están grabando en vivo, gratis, a las 8 pm (hora del centro). ¿Quieres estar en la clase?</p>
-              <a class="btn btn-wa btn-chico" data-wa data-msg="Quiero la liga para la clase en vivo." href="#">Pide tu liga por WhatsApp</a>
-            </div>
-          </div>
-          <h3>Clase 1 · Easy English: el inglés es fácil</h3>
-          <p>Cómo funciona el método Teacher Diego y por qué el inglés es más fácil de lo que crees.</p>
-        </article>
-        <article class="gratis-ub">
-          <span class="ico-ub" aria-hidden="true">✓</span>
-          <h3>¿En qué nivel estás?</h3>
-          <p>Haz el examen de ubicación: <b>32 preguntas</b>, unos 10 minutos y tu resultado al instante, tema por tema.</p>
+      <div class="examen-gancho">
+        <div>
+          <span class="kicker">Examen de ubicación gratis</span>
+          <h2>¿En qué nivel de inglés estás?</h2>
+          <p>Haz el examen: <b>32 preguntas</b>, unos 10 minutos y tu resultado al instante, tema por tema. Te decimos en qué te equivocaste y por dónde te conviene empezar.</p>
           <ul><li>Personas y verbos</li><li>Simple, continuo y perfecto</li><li>Preguntas, WH y contracciones</li><li>El verbo VIP y The Boss</li></ul>
-          <a class="btn btn-rojo" href="/ubicacion">Hacer el examen gratis</a>
-        </article>
+          <a class="btn btn-rojo" href="/ubicacion">Hacer mi examen de ubicación</a>
+        </div>
+        <div class="examen-mini" aria-hidden="true">
+          <span class="ico-ub">✓</span>
+          <b>Tu resultado</b>
+          <span class="linea"><i style="width:92%"></i></span><span class="linea"><i style="width:70%"></i></span><span class="linea"><i style="width:84%"></i></span><span class="linea"><i style="width:55%"></i></span>
+          <small>Básico · Básico-Intermedio · Intermedio</small>
+        </div>
       </div>
     </div>
   </section>
@@ -139,7 +128,7 @@
       <div class="cabeza centro">
         <span class="kicker">Niveles</span>
         <h2>Empieza en tu nivel, paga solo ese</h2>
-        <p>Un solo pago por nivel: las clases grabadas, las actividades, los exámenes y tu libro digital son tuyos para siempre.</p>
+        <p>Un solo pago por nivel: las clases grabadas, las actividades, los exámenes y tu libro digital, disponibles por un año.</p>
       </div>
       <div class="niveles">
         <article class="nivel destacado">
@@ -149,11 +138,12 @@
           <p class="para">Si empiezas de cero o se te olvidó todo.</p>
           <div class="precio">$400 <small>MXN · pago único</small></div>
           <ul>
-            <li>12 temas, cada uno con su clase grabada, tuya para siempre</li>
+            <li>13 temas, cada uno con su clase grabada</li>
             <li>3 actividades digitales por tema que se califican solas</li>
             <li>Un examen por tema</li>
             <li>Examen de diagnóstico y examen final</li>
             <li>Tu manual como libro digital (y para imprimir)</li>
+            <li>Acceso por 1 año</li>
           </ul>
           <a class="btn btn-rojo" data-nivel="basico" data-msg="Quiero el nivel Básico." href="/entrar?registro=1&amp;nivel=basico">Quiero el Básico</a>
         </article>
@@ -163,11 +153,12 @@
           <p class="para">Si ya te defiendes pero te trabas al hablar.</p>
           <div class="precio">$400 <small>MXN · pago único</small></div>
           <ul>
-            <li>12 temas, cada uno con su clase grabada, tuya para siempre</li>
+            <li>12 temas, cada uno con su clase grabada</li>
             <li>3 actividades digitales por tema que se califican solas</li>
             <li>Un examen por tema</li>
             <li>Examen de diagnóstico y examen final</li>
             <li>Tu manual como libro digital (y para imprimir)</li>
+            <li>Acceso por 1 año</li>
           </ul>
           <a class="btn btn-borde" data-nivel="intermedio" data-msg="Quiero el nivel Intermedio." href="/entrar?registro=1&amp;nivel=intermedio">Quiero el Intermedio</a>
         </article>
@@ -177,11 +168,12 @@
           <p class="para">Para pulir tu inglés y comprobarlo.</p>
           <div class="precio">$400 <small>MXN · pago único</small></div>
           <ul>
-            <li>Una clase grabada por cada tema, tuya para siempre</li>
+            <li>Una clase grabada por cada tema</li>
             <li>3 actividades digitales por tema que se califican solas</li>
             <li>Un examen por tema</li>
             <li>Examen de diagnóstico y examen final</li>
             <li>Tu manual como libro digital (y para imprimir)</li>
+            <li>Acceso por 1 año</li>
           </ul>
           <a class="btn btn-borde" data-nivel="avanzado" data-msg="Quiero el nivel Avanzado." href="/entrar?registro=1&amp;nivel=avanzado">Quiero el Avanzado</a>
         </article>
@@ -235,7 +227,7 @@
       <div class="preguntas">
         <details><summary>¿Necesito saber algo de inglés?</summary><p>No. El nivel Básico empieza desde cero. Si ya sabes algo y no estás seguro de tu nivel, escríbenos y te ayudamos a elegir.</p></details>
         <details><summary>¿Cómo pago?</summary><p>Un solo pago por nivel con Mercado Pago: tarjeta de crédito o débito y otros medios que te ofrece Mercado Pago. No hay cobros automáticos.</p></details>
-        <details><summary>¿Los temas caducan?</summary><p>No. Los temas, las actividades, el manual y las clases grabadas de tu nivel son tuyos para siempre.</p></details>
+        <details><summary>¿Cuánto tiempo tengo acceso?</summary><p>Un año desde que compras tu nivel: las clases grabadas, las actividades, los exámenes y tu libro digital. Las veces que quieras durante ese año.</p></details>
         <details><summary>¿Vivo fuera de México, puedo inscribirme?</summary><p>Sí, todo es en línea. Escríbenos por WhatsApp y te decimos cómo pagar desde tu país.</p></details>
         <details><summary>¿Puedo descargar el material?</summary><p>Todo se trabaja dentro de la plataforma: así siempre tienes la versión más nueva y tus respuestas quedan guardadas.</p></details>
         <details><summary>¿Puedo entrar desde varios dispositivos?</summary><p>Sí, uno a la vez: tu cuenta es personal. Si entras en otro, se cierra la sesión anterior.</p></details>

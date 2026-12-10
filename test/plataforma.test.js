@@ -266,33 +266,47 @@ test("contenido del Básico: se carga una sola vez (intro gratis + 12 temas, 3 a
   assert.equal(final.lecciones.length, 1);
   assert.equal(final.lecciones[0].tipo, "examen");
   assert.ok(!temas.some((t) => t.titulo === "Tema 1 · Ejemplo"));
-  assert.equal(temas[0].titulo, "Easy English: El inglés es fácil");
-  assert.equal(temas[0].gratis, 1);
-  assert.equal(temas[1].titulo, "Tema 1 · Estructura del inglés");
-  assert.equal(temas[11].titulo, "Tema 11 · Verbo VIP (Be)");
-  assert.equal(temas[12].titulo, "Tema 12 · The Boss: perfecto continuo");
+  // 10 dic 2026: sin clase gratis; Easy English es el Tema 1 y Estructura del inglés el Tema 2.
+  assert.equal(temas[0].titulo, "Tema 1 · Easy English: el inglés es fácil");
+  assert.ok(temas.every((t) => !t.gratis));
+  assert.equal(temas[1].titulo, "Tema 2 · Estructura del inglés");
+  assert.equal(temas[11].titulo, "Tema 12 · Verbo VIP (Be)");
+  assert.equal(temas[12].titulo, "Tema 13 · The Boss: perfecto continuo");
   for (const t of temas.slice(1, 13)) {
     assert.equal(t.lecciones.filter((l) => l.tipo === "actividad").length, 3, t.titulo);
     assert.equal(t.lecciones.filter((l) => l.tipo === "examen").length, 1, t.titulo);
   }
 });
 
-test("clase gratis: la ve cualquiera (sin cuenta y sin comprar); los demás videos no", async () => {
+test("sin clase gratis (10 dic 2026): nadie ve un video sin tener el nivel", async () => {
   delete env.SIN_CONTENIDO_BASICO;
-  assert.equal((await llamar("/api/clase-gratis")).j.video, null);
   const admin = await entrar("diego@demo.mx");
   const temas = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos;
   await llamar("/api/admin/videos", { metodo: "POST", cookie: admin, datos: { modulo_id: temas[0].id, titulo: "Easy English", liga: "https://vimeo.com/123456789" } });
-  await llamar("/api/admin/videos", { metodo: "POST", cookie: admin, datos: { modulo_id: temas[1].id, titulo: "Estructura", liga: "https://vimeo.com/987654321" } });
-  const g = await llamar("/api/clase-gratis");
-  assert.ok(g.j.video.src.includes("123456789"));
+  assert.equal((await llamar("/api/clase-gratis")).j.video, null);
   const c = await entrar("pedro@demo.mx", { nombre: "Pedro", whatsapp: "6140000000" });
   const cat = await llamar("/api/catalogo", { cookie: c });
-  const [intro, t1] = cat.j.niveles[0].temas;
-  assert.equal(intro.gratis, true);
-  assert.equal((await llamar(`/api/video/${intro.videos[0].id}`, { cookie: c })).status, 200);
+  const t1 = cat.j.niveles[0].temas[0];
+  assert.equal(t1.gratis, false);
   assert.equal((await llamar(`/api/video/${t1.videos[0].id}`, { cookie: c })).status, 403);
-  assert.equal(cat.j.niveles[0].manual_pdf, true);
+});
+
+test("acceso por un año (10 dic 2026): al vencer ya no ve el nivel y puede volver a comprarlo", async () => {
+  const c = await entrar("ana@demo.mx", { nombre: "Ana", whatsapp: "6141112233" });
+  const hace = (d) => new Date(Date.now() - 6 * 3600e3 - d * 864e5).toISOString().slice(0, 10);
+  env.DB._db.prepare("INSERT INTO compras (alumno_id, nivel, desde, asesorias_hasta) VALUES (1, 'basico', ?, NULL)").run(hace(364));
+  let yo = await llamar("/api/yo", { cookie: c });
+  assert.equal(yo.j.niveles.basico.comprado, true);
+  env.DB._db.prepare("UPDATE compras SET desde = ? WHERE alumno_id = 1").run(hace(366));
+  yo = await llamar("/api/yo", { cookie: c });
+  assert.equal(yo.j.niveles.basico.comprado, false);
+  assert.equal(yo.j.niveles.basico.vencido, true);
+  const admin = await entrar("diego@demo.mx");
+  const r = await llamar("/api/admin/alumnos/1/pago", { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 400 } });
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  yo = await llamar("/api/yo", { cookie: c });
+  assert.equal(yo.j.niveles.basico.comprado, true);
+  assert.equal(yo.j.niveles.basico.desde, hace(0));
 });
 
 test("manual PDF: solo quien tiene el nivel; lleva su nombre al pie", async () => {
@@ -332,23 +346,27 @@ test("examen de ubicación: pide nombre y correo, guarda el prospecto y manda el
   assert.equal(correos.length, 1);
   assert.deepEqual(correos[0].to, ["ana@demo.mx"]);
   assert.ok(correos[0].subject.startsWith("Ana, tu resultado: 100%"));
-  assert.ok(correos[0].html.includes("nivel=combo"));
+  assert.ok(correos[0].html.includes("nivel=intermedio"));
 
   const mitad = Object.fromEntries(PREGUNTAS.map((p, i) => [p.id, i % 2 ? p.ok : (p.ok + 1) % p.ops.length]));
-  const bajo = await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: mitad, nombre: "Luis", correo: "luis@demo.mx" } });
+  // WhatsApp obligatorio (10 dic 2026).
+  assert.equal((await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: mitad, nombre: "Luis", correo: "luis@demo.mx" } })).j.codigo, "whatsapp");
+  const bajo = await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: mitad, nombre: "Luis", correo: "luis@demo.mx", whatsapp: "6141234567" } });
   assert.equal(bajo.j.nivel, "basico");
   assert.ok(correos[1].html.includes("nivel=basico"));
   // En qué se equivocó: la pregunta, lo que contestó y el tema del Básico, NUNCA la respuesta correcta.
   assert.deepEqual(alto.j.errores, []);
   assert.equal(bajo.j.errores.length, Math.ceil(PREGUNTAS.length / 2));
   const e0 = bajo.j.errores[0], p0 = PREGUNTAS[0];
-  assert.equal(e0.q, p0.q); assert.equal(e0.tuya, p0.ops[(p0.ok + 1) % p0.ops.length]); assert.equal(e0.tema, "Tema 2 · Personas");
+  assert.equal(e0.q, p0.q); assert.equal(e0.tuya, p0.ops[(p0.ok + 1) % p0.ops.length]); assert.equal(e0.tema, "Tema 3 · Personas");
   assert.ok(bajo.j.errores.every((e) => Object.keys(e).sort().join() === "q,tema,tuya"));
   assert.ok(!correos[1].html.includes(`>${p0.ops[p0.ok]}<`) && correos[1].html.includes("En qué te equivocaste"));
   const filas = env.DB._db.prepare("SELECT * FROM ubicacion ORDER BY id").all();
   assert.equal(filas.length, 2);
   assert.equal(filas[0].correo, "ana@demo.mx"); assert.equal(filas[0].whatsapp, "3337081210"); assert.equal(filas[0].enviado, 1);
-  assert.equal(filas[1].whatsapp, null);
+  assert.equal(filas[1].whatsapp, "6141234567");
+  // Se guardan sus respuestas y Diego las ve en el panel (con la correcta).
+  assert.ok(JSON.parse(filas[1].respuestas)[PREGUNTAS[0].id] !== undefined);
 
   // Prospectos en el panel (marca si ya es alumno).
   delete env.RESEND_API_KEY; // en pruebas el código de entrada sale en la respuesta solo sin Resend
@@ -359,8 +377,22 @@ test("examen de ubicación: pide nombre y correo, guarda el prospecto y manda el
   assert.ok(pr.j.prospectos.find((p) => p.correo === "luis@demo.mx").alumno_id);
 
   // Tope por correo al día.
-  for (let i = 0; i < 4; i++) await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: mitad, nombre: "Luis", correo: "luis@demo.mx" } });
-  assert.equal((await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: mitad, nombre: "Luis", correo: "luis@demo.mx" } })).j.codigo, "muchos");
+  const luis = { respuestas: mitad, nombre: "Luis", correo: "luis@demo.mx", whatsapp: "6141234567" };
+  for (let i = 0; i < 4; i++) await llamar("/api/ubicacion", { metodo: "POST", datos: luis });
+  assert.equal((await llamar("/api/ubicacion", { metodo: "POST", datos: luis })).j.codigo, "muchos");
+
+  // Detalle para Diego: cada pregunta con lo que contestó y la correcta.
+  const id = pr.j.prospectos.find((p) => p.correo === "luis@demo.mx").id;
+  const det = await llamar(`/api/admin/prospectos/${id}`, { cookie: admin });
+  assert.equal(det.j.preguntas.length, PREGUNTAS.length);
+  assert.equal(det.j.preguntas.filter((p) => !p.bien).length, bajo.j.errores.length);
+  assert.equal(det.j.preguntas[0].ok, PREGUNTAS[0].ok);
+
+  // 3 resultados: 60–84% = Básico-Intermedio.
+  const n = PREGUNTAS.length, bien = Math.ceil(n * 0.7);
+  const medio = Object.fromEntries(PREGUNTAS.map((p, i) => [p.id, i < bien ? p.ok : (p.ok + 1) % p.ops.length]));
+  const rm = await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: medio, nombre: "Mar", correo: "mar@demo.mx", whatsapp: "6149876543" } });
+  assert.equal(rm.j.nivel, "basico_intermedio");
   assert.ok(PREGUNTAS.every((p) => p.ok >= 0 && p.ok < p.ops.length));
 });
 
@@ -408,9 +440,9 @@ test("clases con liga de YouTube (no listado): se guardan y se ven con el reprod
   assert.equal(r.status, 200, JSON.stringify(r.j));
   const m = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos.find((x) => x.id === temas[0].id);
   assert.equal(m.videos[0].vimeo_id, "yt:dQw4w9WgXcQ");
-  const g = await llamar("/api/clase-gratis");
-  assert.ok(g.j.video.src.startsWith("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?"), g.j.video.src);
   const c = await entrar("pedro@demo.mx", { nombre: "Pedro", whatsapp: "6140000000" });
+  const pedro = env.DB._db.prepare("SELECT id FROM alumnos WHERE correo = 'pedro@demo.mx'").get();
+  env.DB._db.prepare("INSERT INTO compras (alumno_id, nivel, desde, asesorias_hasta) VALUES (?, 'basico', ?, NULL)").run(pedro.id, hoyLocal());
   const v = await llamar(`/api/video/${m.videos[0].id}`, { cookie: c });
   assert.equal(v.status, 200);
   assert.ok(v.j.src.includes("youtube-nocookie.com/embed/dQw4w9WgXcQ"));
