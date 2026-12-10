@@ -25,6 +25,13 @@ export const AREAS = {
   be: "Verbo VIP (be)",
 };
 
+// Dónde se aprende cada área en el Básico (para decirle al prospecto en qué tema lo ve). 10 dic 2026.
+export const TEMA_DE_AREA = {
+  personas: "Tema 2 · Personas", verbos: "Tema 3 · Verbos", simple: "Tema 4 · Simple", continuo: "Tema 5 · Continuo",
+  perfecto: "Tema 6 · Perfecto", negativo: "Tema 7 · Negativos", pregunta: "Tema 8 · Preguntas sí/no", wh: "Tema 9 · WH",
+  contracciones: "Tema 10 · Contracciones", be: "Tema 11 · Verbo VIP (Be)", boss: "Tema 12 · The Boss",
+};
+
 // [área, pregunta, opciones, índice correcto]
 const P = [
   ["personas", "___ am a student.", ["Me", "My", "I", "Mine"], 2],
@@ -67,10 +74,15 @@ export const UMBRAL_INTERMEDIO = 0.85; // 85% o más: puede ir al Intermedio (co
 export function calificarUbicacion(respuestas) {
   const areas = {};
   let aciertos = 0;
+  // Errores: la pregunta y lo que contestó, SIN la respuesta correcta (decisión de Sebas y Diego, 10 dic 2026:
+  // que sepa en qué falló y en qué tema lo aprende, sin regalar las respuestas del examen).
+  const errores = [];
   for (const p of PREGUNTAS) {
     const a = (areas[p.area] ||= { area: p.area, nombre: AREAS[p.area], aciertos: 0, total: 0 });
     a.total++;
-    if (Number(respuestas?.[p.id]) === p.ok) { a.aciertos++; aciertos++; }
+    const r = respuestas?.[p.id];
+    if (Number(r) === p.ok && r !== null && r !== "" && r !== undefined) { a.aciertos++; aciertos++; }
+    else errores.push({ q: p.q, tuya: p.ops[Number(r)] ?? null, tema: TEMA_DE_AREA[p.area] });
   }
   const total = PREGUNTAS.length;
   const pct = aciertos / total;
@@ -80,6 +92,7 @@ export function calificarUbicacion(respuestas) {
     aciertos, total, porcentaje: Math.round(pct * 100), nivel,
     areas: lista,
     repasar: lista.filter((a) => a.aciertos / a.total < 0.7).map((a) => a.nombre),
+    errores,
   };
 }
 
@@ -147,9 +160,15 @@ function correoResultado(env, nombre, r, origen) {
       <table style="width:100%;border-collapse:collapse">${filas}</table>
       ${r.repasar.length > 4 ? `<p style="font-size:13px;color:#5E6677;margin:14px 0 0">Te conviene reforzar casi todos los temas: justo lo que ves en el Básico, paso a paso.</p>`
         : r.repasar.length ? `<p style="font-size:13px;color:#5E6677;margin:14px 0 0">Te conviene reforzar: <b>${r.repasar.map(esc).join(", ")}</b>.</p>` : ""}
+      ${r.errores.length ? `<div style="font-weight:bold;color:#13233F;margin:20px 0 6px">En qué te equivocaste</div>
+      ${r.errores.slice(0, 12).map((e) => `<div style="border-left:3px solid #C8102E;padding:6px 0 6px 12px;margin:8px 0">
+        <div style="font-size:14px;color:#14254A">${esc(e.q)}</div>
+        <div style="font-size:13px;color:#C8102E">Tu respuesta: ${e.tuya ? esc(e.tuya) : "sin contestar"}</div>
+        <div style="font-size:12px;color:#5E6677">Lo aprendes en el <b>${esc(e.tema)}</b> del Básico</div></div>`).join("")}
+      ${r.errores.length > 12 ? `<p style="font-size:13px;color:#5E6677;margin:6px 0 0">…y ${r.errores.length - 12} más. Todo esto lo ves en el Básico.</p>` : ""}` : ""}
       <div style="background:#F6F2EA;border-radius:12px;padding:16px 18px;margin-top:20px">
         <div style="font-weight:bold;color:#13233F;font-size:16px">${alto ? "Recomendación de Teacher Diego: Intermedio + el Básico a mitad de precio" : "Tu siguiente paso: el nivel Básico"}</div>
-        <p style="font-size:14px;color:#5E6677;margin:6px 0 0">${alto ? "Aunque ya sepas, en el Básico está la estructura de todo el método. Llévate los dos." : "12 temas con sus clases grabadas, 3 actividades y examen por tema, tu manual para descargar e imprimir y el examen final. Pago único, tuyo para siempre."}</p>
+        <p style="font-size:14px;color:#5E6677;margin:6px 0 0">${alto ? "Aunque ya sepas, en el Básico está la estructura de todo el método. Llévate los dos." : "12 temas con su clase grabada, 3 actividades y examen por tema, tu manual como libro digital y el examen final. Pago único, tuyo para siempre."}</p>
       </div>
       <p style="text-align:center;margin:22px 0 10px"><a href="${cta.liga}" style="background:#C8102E;color:#fff;text-decoration:none;font-weight:bold;padding:13px 24px;border-radius:999px;display:inline-block">${cta.txt}</a></p>
       ${wa ? `<p style="text-align:center;margin:0"><a href="${wa}" style="color:#1F8F4E;font-weight:bold;text-decoration:none">Escríbele a Teacher Diego por WhatsApp</a></p>` : ""}
@@ -160,7 +179,7 @@ function correoResultado(env, nombre, r, origen) {
 </div>`;
   const texto = `Hi ${nombre.split(" ")[0]}! Tu resultado del examen de ubicación de Teacher Diego: ${r.porcentaje}% (${r.aciertos} de ${r.total}).
 ${titulo}.
-${r.areas.map((a) => `- ${a.nombre}: ${a.aciertos}/${a.total}`).join("\n")}
+${r.areas.map((a) => `- ${a.nombre}: ${a.aciertos}/${a.total}`).join("\n")}${r.errores.length ? `\n\nEn qué te equivocaste:\n${r.errores.map((e) => `- ${e.q} Tu respuesta: ${e.tuya || "sin contestar"} (lo aprendes en el ${e.tema} del Básico)`).join("\n")}` : ""}
 ${cta.txt}: ${cta.liga}${wa ? `\nWhatsApp: ${wa}` : ""}`;
   return { para: null, asunto: `${nombre.split(" ")[0]}, tu resultado: ${r.porcentaje}% · Teacher Diego`, html, texto };
 }

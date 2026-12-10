@@ -47,3 +47,11 @@ body.ubicacion { background: linear-gradient(170deg, var(--perla) 0%, var(--perl
 .ub-datos-form .opcional { color: var(--gris); font-weight: 500; }
 .ub-datos-form .legal { font-size: .8rem; color: var(--gris); margin: 14px 0 0; text-align: center; }
 .enviado { background: #E8F5EE; color: #1E5B3A; border-radius: 12px; padding: 10px 14px; margin-top: 14px; font-size: .92rem; }
+
+/* En qué te equivocaste (10 dic 2026): sin la respuesta correcta, solo lo que contestó y el tema del Básico */
+.errores { background: #fff; border: 1px solid var(--linea); border-radius: 18px; padding: 18px 20px; margin-top: 14px; text-align: left; }
+.errores h2 { font-size: 1.15rem; margin: 0 0 4px; }
+.errores .error { border-left: 3px solid var(--rojo); padding: 8px 0 8px 14px; margin: 10px 0; }
+.errores .q { font-weight: 600; color: var(--marino); }
+.errores .tuya { color: var(--rojo); font-size: .92rem; margin-top: 2px; }
+.errores .tema { color: var(--gris); font-size: .85rem; margin-top: 2px; }

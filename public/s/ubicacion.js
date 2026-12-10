@@ -82,6 +82,12 @@ function pintar(r, datos) {
       ${r.repasar.length > 4 ? `<p class="ayuda" style="margin:12px 0 0">Te conviene reforzar casi todos los temas: justo lo que ves en el Básico, paso a paso.</p>`
         : r.repasar.length ? `<p class="ayuda" style="margin:12px 0 0">Te conviene reforzar: <b>${r.repasar.map(esc).join(", ")}</b>.</p>` : ""}
     </div>
+    ${r.errores?.length ? `<div class="errores"><h2>En qué te equivocaste</h2>
+      <p class="ayuda" style="margin:0 0 10px">Para que sepas qué repasar. Todo esto lo aprendes en el Básico.</p>
+      ${r.errores.map((e) => `<div class="error"><div class="q">${esc(e.q)}</div>
+        <div class="tuya">✗ Tu respuesta: <b>${e.tuya ? esc(e.tuya) : "sin contestar"}</b></div>
+        <div class="tema">📘 Lo aprendes en el <b>${esc(e.tema)}</b> del Básico</div></div>`).join("")}
+    </div>` : ""}
     ${alto ? `<div class="oferta">
       <span class="kicker">Recomendación de Teacher Diego</span>
       <h2>Intermedio + el Básico a mitad de precio</h2>
@@ -94,7 +100,7 @@ function pintar(r, datos) {
     </div>` : `<div class="oferta">
       <span class="kicker">Tu siguiente paso</span>
       <h2>Nivel Básico · el manual Teacher Diego</h2>
-      <p>12 temas con sus clases grabadas, 3 actividades y examen por tema, tu manual para descargar e imprimir y el examen final. Tuyo para siempre.</p>
+      <p>12 temas con su clase grabada, 3 actividades y examen por tema, tu manual como libro digital y el examen final. Tuyo para siempre.</p>
       <div class="precio">${pesos(P.nivel)} <small style="font:500 .9rem Poppins;color:var(--gris)">pago único</small></div>
       <div class="fila-btns">${boton("btn-rojo", "Empezar el Básico", ligaCompra("basico", "Hice el examen de ubicación y quiero empezar el Básico."))}
         <a class="btn btn-claro" href="/#clase-gratis">Ver la clase gratis</a></div>

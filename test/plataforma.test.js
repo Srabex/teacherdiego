@@ -338,6 +338,13 @@ test("examen de ubicación: pide nombre y correo, guarda el prospecto y manda el
   const bajo = await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: mitad, nombre: "Luis", correo: "luis@demo.mx" } });
   assert.equal(bajo.j.nivel, "basico");
   assert.ok(correos[1].html.includes("nivel=basico"));
+  // En qué se equivocó: la pregunta, lo que contestó y el tema del Básico, NUNCA la respuesta correcta.
+  assert.deepEqual(alto.j.errores, []);
+  assert.equal(bajo.j.errores.length, Math.ceil(PREGUNTAS.length / 2));
+  const e0 = bajo.j.errores[0], p0 = PREGUNTAS[0];
+  assert.equal(e0.q, p0.q); assert.equal(e0.tuya, p0.ops[(p0.ok + 1) % p0.ops.length]); assert.equal(e0.tema, "Tema 2 · Personas");
+  assert.ok(bajo.j.errores.every((e) => Object.keys(e).sort().join() === "q,tema,tuya"));
+  assert.ok(!correos[1].html.includes(`>${p0.ops[p0.ok]}<`) && correos[1].html.includes("En qué te equivocaste"));
   const filas = env.DB._db.prepare("SELECT * FROM ubicacion ORDER BY id").all();
   assert.equal(filas.length, 2);
   assert.equal(filas[0].correo, "ana@demo.mx"); assert.equal(filas[0].whatsapp, "3337081210"); assert.equal(filas[0].enviado, 1);
