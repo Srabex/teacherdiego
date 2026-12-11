@@ -3,7 +3,7 @@
 import { json, Publico, leerJson, iso, hoyLocal } from "./util.js";
 import { NIVELES, NOMBRE_NIVEL, proximaAsesoria } from "./db.js";
 import { publicoYo } from "./auth.js";
-import { precios } from "./mp.js";
+import { precios, datosTransferencia } from "./mp.js";
 import { reproductor } from "./stream.js";
 import { hayPdf, manualPdf } from "./manual-pdf.js";
 import { parsear, sinRespuestas, calificar, limpiarDatos } from "../public/s/formato.js";
@@ -15,7 +15,7 @@ export async function rutasAlumno(request, env, url, r) {
   const m = request.method;
 
   if (pathname === "/api/yo" && m === "GET") {
-    return json({ ...publicoYo(r), precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN });
+    return json({ ...publicoYo(r), precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: datosTransferencia(env) });
   }
 
   if (pathname === "/api/catalogo" && m === "GET") {

@@ -101,6 +101,9 @@ const MIGRACIONES = [
   { nombre: "mig_intro_sin_gratis_txt", sql: "UPDATE modulos SET descripcion = replace(descripcion, ' Gratis para todos.', '') WHERE descripcion LIKE '%Gratis para todos.%'" },
   { nombre: "mig_basico_renumera_atras", sql: "UPDATE modulos SET titulo = 'Tema ' || (CAST(substr(titulo, 6, instr(substr(titulo, 6), ' ') - 1) AS INTEGER) - 1) || substr(titulo, 5 + instr(substr(titulo, 6), ' ')) WHERE nivel = 'basico' AND titulo GLOB 'Tema [0-9]* · *' AND titulo NOT LIKE '%Ejemplo%' AND titulo NOT LIKE '%Easy English%' AND CAST(substr(titulo, 6, instr(substr(titulo, 6), ' ') - 1) AS INTEGER) >= 2" },
   { nombre: "mig_nivel_tema", sql: "UPDATE modulos SET nivel = 'basico' WHERE nivel IS NULL OR nivel NOT IN ('basico', 'intermedio', 'avanzado')" },
+  // Transferencias avisadas por el alumno (11 dic 2026): quedan "pendiente" hasta que Diego confirma (se registra la compra) o descarta.
+  { nombre: "mig_transferencias", sql: `CREATE TABLE IF NOT EXISTS transferencias (id INTEGER PRIMARY KEY AUTOINCREMENT, alumno_id INTEGER NOT NULL,
+    concepto TEXT NOT NULL, nivel TEXT NOT NULL, monto INTEGER NOT NULL, fecha TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'pendiente', resuelto TEXT)` },
 ];
 
 const LECCION_EJEMPLO = `# Actividad 1 · Ejemplo

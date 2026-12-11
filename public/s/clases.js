@@ -231,23 +231,73 @@ function pestanaManual(n) {
   </div>`;
 }
 
-// ---------- Pagar ----------
-document.addEventListener("click", async (ev) => {
-  const b = ev.target.closest("[data-pagar]");
-  if (!b) return;
-  const { pagar: concepto, nivel } = b.dataset;
-  const nombre = niveles.find((x) => x.nivel === nivel)?.nombre || "";
+// ---------- Pagar: Mercado Pago (tarjeta, OXXO) o transferencia a la cuenta de Diego + comprobante por WhatsApp ----------
+const queCompra = (concepto, nombre) => (concepto === "asesorias" ? `la suscripción de un mes a las asesorías del nivel ${nombre}`
+  : concepto === "combo" ? "el nivel Intermedio + el Básico a mitad de precio" : `el nivel ${nombre}`);
+
+async function irAMercadoPago(concepto, nivel, nombre, b) {
   b.disabled = true;
   try {
     const r = await api("/api/pago/crear", { metodo: "POST", datos: { concepto, nivel } });
     location.href = r.liga;
   } catch (e) {
-    if (["sin_mp", "sin_precio"].includes(e.codigo) && yo.whatsapp) {
-      location.href = ligaWA(yo.whatsapp, concepto === "asesorias" ? `Quiero suscribirme a las asesorías del nivel ${nombre}.`
-        : concepto === "combo" ? "Quiero el nivel Intermedio + el Básico a mitad de precio." : `Quiero comprar el nivel ${nombre}.`);
-    } else aviso(e.message);
+    if (["sin_mp", "sin_precio"].includes(e.codigo) && yo.whatsapp) location.href = ligaWA(yo.whatsapp, `Quiero comprar ${queCompra(concepto, nombre)}.`);
+    else aviso(e.message);
     b.disabled = false;
   }
+}
+
+function abrirPagar(concepto, nivel) {
+  const nombre = niveles.find((x) => x.nivel === nivel)?.nombre || "";
+  const monto = yo.precios?.[concepto] || 0;
+  const t = yo.transferencia;
+  // Sin transferencia configurada: directo a Mercado Pago (o WhatsApp si tampoco hay).
+  if (!t) return irAMercadoPago(concepto, nivel, nombre, { disabled: false });
+  const cont = $("#pagar-cont");
+  cont.innerHTML = `
+    <p class="pagar-que">Vas a pagar <b>${esc(queCompra(concepto, nombre))}</b>: <b class="pagar-monto">${pesos(monto)}</b></p>
+    ${yo.pago_en_linea ? `<div class="pagar-op">
+      <h3>Tarjeta, OXXO o Mercado Pago</h3>
+      <p class="ayuda">Pagas en línea y tu acceso se abre en cuanto se aprueba el pago.</p>
+      <button class="btn btn-rojo" data-mp>Pagar con Mercado Pago</button>
+    </div>` : ""}
+    <div class="pagar-op">
+      <h3>Transferencia bancaria</h3>
+      <p class="ayuda">Transfiere desde la app de tu banco y mándanos tu comprobante por WhatsApp. Teacher Diego confirma tu pago y se abre tu acceso.</p>
+      <dl class="datos-banco">
+        <dt>Beneficiario</dt><dd>${esc(t.beneficiario)}</dd>
+        <dt>CLABE</dt><dd><b class="clabe">${esc(t.clabe.replace(/(\d{4})(?=\d)/g, "$1 "))}</b> <button type="button" class="btn btn-claro btn-chico" data-copiar="${esc(t.clabe)}">Copiar</button></dd>
+        <dt>Banco</dt><dd>${esc(t.banco)}</dd>
+        <dt>Monto</dt><dd><b>${pesos(monto)}</b></dd>
+        <dt>Concepto</dt><dd><b>TD${yo.id}</b> <span class="ayuda">(así sabemos que es tuyo)</span></dd>
+      </dl>
+      <button class="btn btn-wa" data-ya-transferi>Ya transferí: mandar comprobante por WhatsApp</button>
+    </div>`;
+  cont.querySelector("[data-mp]")?.addEventListener("click", (ev) => irAMercadoPago(concepto, nivel, nombre, ev.currentTarget));
+  cont.querySelector("[data-copiar]").addEventListener("click", async (ev) => {
+    try { await navigator.clipboard.writeText(ev.currentTarget.dataset.copiar); aviso("CLABE copiada"); } catch { aviso("Mantén presionada la CLABE para copiarla"); }
+  });
+  cont.querySelector("[data-ya-transferi]").addEventListener("click", async (ev) => {
+    const b = ev.currentTarget;
+    b.disabled = true;
+    try {
+      const r = await api("/api/pago/transferencia", { metodo: "POST", datos: { concepto, nivel } });
+      const msg = `Ya transferí ${pesos(r.monto)} por ${queCompra(concepto, nombre)} (concepto ${r.referencia}). Mi cuenta es ${yo.correo}. Te mando mi comprobante:`;
+      cont.innerHTML = `<div class="pagar-listo">
+        <h3>¡Gracias, ${esc(yo.nombre)}!</h3>
+        <p>Manda tu comprobante por WhatsApp. En cuanto Teacher Diego confirme tu pago se abre tu acceso y te llega aquí mismo.</p>
+        <a class="btn btn-wa" href="${ligaWA(yo.whatsapp, msg)}" target="_blank" rel="noopener">Abrir WhatsApp y mandar comprobante</a>
+      </div>`;
+      window.open(ligaWA(yo.whatsapp, msg), "_blank", "noopener");
+    } catch (e) { aviso(e.message); b.disabled = false; }
+  });
+  $("#pagar").showModal();
+}
+
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-pagar]");
+  if (!b) return;
+  abrirPagar(b.dataset.pagar, b.dataset.nivel);
 });
 
 // ---------- Video ----------

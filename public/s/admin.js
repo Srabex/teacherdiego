@@ -117,7 +117,7 @@ async function fichaAlumno(id) {
       <label>Notas</label><textarea name="notas" rows="3">${esc(a.notas || "")}</textarea>
       <div class="fila-btns"><button class="btn btn-azul btn-chico">Guardar cambios</button></div>
     </form>
-    ${d.pagos.length ? `<h3 style="margin-top:22px">Pagos</h3><div class="lista">${d.pagos.map((p) => `<div class="fila" style="cursor:default"><div>${fechaCorta(p.fecha)}<div class="sub">${concepto(p.concepto)}</div></div><div>${pesos(p.monto)}</div><div class="sub">${String(p.mp_id).startsWith("manual") ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div>`).join("")}</div>` : ""}
+    ${d.pagos.length ? `<h3 style="margin-top:22px">Pagos</h3><div class="lista">${d.pagos.map((p) => `<div class="fila" style="cursor:default"><div>${fechaCorta(p.fecha)}<div class="sub">${concepto(p.concepto)}</div></div><div>${pesos(p.monto)}</div><div class="sub">${/^(manual|transf):/.test(String(p.mp_id)) ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div>`).join("")}</div>` : ""}
     ${d.actividades.length ? `<h3 style="margin-top:22px">Actividades</h3><div class="lista">${d.actividades.map((l) => `<div class="fila" style="cursor:default"><div>${esc(l.titulo)}<div class="sub">${NOMBRE[l.nivel] || ""} · ${esc(l.tema)} · ${l.intentos} intento(s)</div></div><div>${l.mejor != null ? `${l.mejor}%` : "—"}</div><div class="sub">${fechaCorta(l.ultimo)}</div></div>`).join("")}</div>` : ""}
   `);
   $("#f-alumno").addEventListener("submit", async (e) => {
@@ -482,18 +482,47 @@ $("#bajar-csv").addEventListener("click", () => {
 async function cargarPagos() {
   const r = await api("/api/admin/pagos");
   $("#pagos").innerHTML = `
-    ${!r.mp_listo ? `<div class="banda gracia"><p><b>Mercado Pago aún no está conectado.</b> Falta el Access Token de la cuenta de Diego (Secret <code>MP_ACCESS_TOKEN</code>). Mientras, los botones de compra mandan a WhatsApp y los pagos se registran a mano desde la ficha del alumno.</p></div>` : ""}
+    ${!r.mp_listo ? `<div class="banda gracia"><p><b>Mercado Pago aún no está conectado.</b> Falta el Access Token de la cuenta de Diego (Secret <code>MP_ACCESS_TOKEN</code>). Mientras, los alumnos pagan por transferencia (los confirmas aquí abajo) y los pagos en efectivo se registran desde la ficha del alumno.</p></div>` : ""}
     ${r.mp_listo && !r.firma_lista ? `<div class="banda gracia"><p>Falta la clave secreta de webhooks (<code>MP_WEBHOOK_SECRET</code>) para validar los avisos de Mercado Pago.</p></div>` : ""}
+    ${r.transferencias.length ? `<h3>Transferencias por confirmar</h3>
+    <p class="ayuda">Estos alumnos avisaron que te transfirieron. Revisa en tu app de Nu que te llegó el dinero (concepto TD + su número) y su comprobante en WhatsApp; con <b>Confirmar</b> se abre su acceso al instante.</p>
+    <div class="lista" style="margin-bottom:22px">${r.transferencias.map((t) => `<div class="fila transf-pend" style="cursor:default">
+      <div><div class="nom">${esc(t.nombre)} · ${pesos(t.monto)}</div><div class="sub">${fechaCorta(t.fecha)} · ${concepto(`${t.concepto}:${t.nivel}`)} · concepto TD${t.alumno_id} · ${esc(t.correo)}</div></div>
+      <div class="fila-btns">${t.whatsapp ? `<a class="btn btn-wa btn-chico" href="${wa(t.whatsapp)}?text=${encodeURIComponent(`Hola ${String(t.nombre).split(" ")[0]}, soy Teacher Diego. Vi tu aviso de transferencia por ${pesos(t.monto)}.`)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
+        <button class="btn btn-rojo btn-chico" data-transf="${t.id}" data-acc="confirmar">Confirmar</button>
+        <button class="btn btn-claro btn-chico" data-transf="${t.id}" data-acc="descartar">Descartar</button></div>
+    </div>`).join("")}</div>` : ""}
     <div class="cifras">
       <div class="cifra"><b>${pesos(r.mes.total)}</b><span>Cobrado este mes</span></div>
       <div class="cifra"><b>${r.mes.cobros}</b><span>Pagos este mes</span></div>
       <div class="cifra"><b>${r.ubicacion.examenes}</b><span>Exámenes de ubicación (30 días)${r.ubicacion.examenes ? ` · promedio ${r.ubicacion.promedio}% · ${r.ubicacion.intermedio} para Intermedio` : ""}</span></div>
     </div>
     <h3>Últimos pagos</h3>
-    <div class="lista">${r.pagos.length ? r.pagos.map((p) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(p.nombre || "—")}</div><div class="sub">${fechaCorta(p.fecha)} · ${concepto(p.concepto)} · ${String(p.mp_id).startsWith("manual") ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div><div>${pesos(p.monto)}</div><div></div></div>`).join("") : `<div class="vacio">Aún no hay pagos.</div>`}</div>
+    <div class="lista">${r.pagos.length ? r.pagos.map((p) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(p.nombre || "—")}</div><div class="sub">${fechaCorta(p.fecha)} · ${concepto(p.concepto)} · ${/^(manual|transf):/.test(String(p.mp_id)) ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div><div>${pesos(p.monto)}</div><div></div></div>`).join("") : `<div class="vacio">Aún no hay pagos.</div>`}</div>
     <h3 style="margin-top:26px">Avisos de Mercado Pago</h3>
     <p class="ayuda">Cada vez que alguien paga en Mercado Pago llega un aviso y su nivel se abre solo.</p>
     <div class="lista">${r.avisos.length ? r.avisos.map((a) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(a.tipo || "—")}</div><div class="sub">${esc(a.recibido.slice(0, 16).replace("T", " "))} UTC</div></div><div class="sub">${esc(a.resultado || "")}</div><div></div></div>`).join("") : `<div class="vacio">Sin avisos todavía.</div>`}</div>`;
+}
+
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-transf]");
+  if (!b) return;
+  if (b.dataset.acc === "descartar" && !confirm("¿Descartar este aviso? No se abre ningún acceso.")) return;
+  b.disabled = true;
+  try {
+    await api(`/api/admin/transferencias/${b.dataset.transf}/${b.dataset.acc}`, { metodo: "POST" });
+    aviso(b.dataset.acc === "confirmar" ? "Pago confirmado: ya tiene su acceso" : "Aviso descartado");
+    cargarPagos(); contarTransferencias();
+  } catch (e) { aviso(e.message); b.disabled = false; }
+});
+
+/** Número de transferencias por confirmar en la pestaña Pagos, para que Diego las vea desde cualquier pestaña. */
+async function contarTransferencias() {
+  const r = await api("/api/admin/pagos").catch(() => null);
+  const tab = $("[data-tab=pagos]");
+  if (!r || !tab) return;
+  tab.querySelector(".cuenta-tab")?.remove();
+  if (r.transferencias.length) tab.insertAdjacentHTML("beforeend", ` <span class="cuenta-tab">${r.transferencias.length}</span>`);
 }
 
 $("#salir").addEventListener("click", async () => { await api("/api/salir", { metodo: "POST" }).catch(() => {}); location.href = "/"; });
@@ -501,4 +530,5 @@ $("#salir").addEventListener("click", async () => { await api("/api/salir", { me
 api("/api/yo").then((yo) => {
   if (!yo.admin) { location.replace("/clases"); return; }
   cargarAlumnos();
+  contarTransferencias();
 }).catch((e) => { if (e.status === 401) location.replace("/entrar"); else aviso(e.message); });

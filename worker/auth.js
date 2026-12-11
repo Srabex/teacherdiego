@@ -44,6 +44,7 @@ export async function yo(env, a) {
 
 export const publicoYo = (r) => ({
   nombre: String(r.a.nombre || "").split(" ")[0],
+  id: r.a.id,
   nombre_completo: r.a.nombre,
   correo: r.a.correo,
   admin: r.admin,

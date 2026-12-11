@@ -189,3 +189,19 @@ a.item { text-decoration: none; }
 .libro-escribir { position: absolute; z-index: 4; min-width: 160px; padding: 0; margin: 0; border: 0; outline: 1.5px dashed var(--azul); outline-offset: 3px; border-radius: 2px; background: rgba(255,255,255,.9); font-family: "Poppins", sans-serif; font-weight: 600; line-height: 1; }
 .comprar-nivel .aviso { background: #FDECEC; color: var(--rojo); border-radius: 12px; padding: 10px 14px; font-weight: 600; }
 .acceso-vence { margin: 6px 0 0; font-size: .85rem; }
+
+/* Elegir cómo pagar (11 dic 2026): Mercado Pago o transferencia + comprobante por WhatsApp */
+.pagar-que { margin: 0 0 14px; }
+.pagar-monto { color: var(--rojo); font-size: 1.15em; }
+.pagar-op { border: 1px solid var(--perla2); border-radius: 14px; padding: 14px 16px; margin: 0 0 12px; }
+.pagar-op h3 { margin: 0 0 4px; font-size: 1.1rem; }
+.pagar-op .btn { width: 100%; justify-content: center; margin-top: 8px; }
+.datos-banco { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 10px 0 4px; font-size: .95rem; }
+.datos-banco dt { color: #6B7280; }
+.datos-banco dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.datos-banco .clabe { font-size: 1.05rem; letter-spacing: .03em; }
+.datos-banco .btn { width: auto; margin: 0; }
+.pagar-listo { text-align: center; }
+.pagar-listo .btn { margin-top: 6px; }
+.transf-pend { border-left: 4px solid var(--rojo); }
+.cuenta-tab { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--rojo); color: #fff; font-size: .75rem; font-weight: 700; }

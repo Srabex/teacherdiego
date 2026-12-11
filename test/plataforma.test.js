@@ -448,3 +448,41 @@ test("clases con liga de YouTube (no listado): se guardan y se ven con el reprod
   assert.ok(v.j.src.includes("youtube-nocookie.com/embed/dQw4w9WgXcQ"));
   assert.equal(v.j.vimeo_id, undefined, "no manda el id crudo");
 });
+
+test("transferencia (11 dic 2026): el alumno avisa, queda pendiente y Diego la confirma (abre el nivel) o la descarta", async () => {
+  // Sin datos de cuenta no se ofrece transferencia.
+  const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  assert.equal((await llamar("/api/yo", { cookie: c })).j.transferencia, null);
+  assert.equal((await llamar("/api/pago/transferencia", { metodo: "POST", cookie: c, datos: { concepto: "nivel", nivel: "basico" } })).j.codigo, "sin_transferencia");
+
+  Object.assign(env, { TRANSFERENCIA_BENEFICIARIO: "Diego Alejandro Ramírez Tejeda", TRANSFERENCIA_CLABE: "638180010167404591", TRANSFERENCIA_BANCO: "Nu México" });
+  const yo = (await llamar("/api/yo", { cookie: c })).j;
+  assert.deepEqual(yo.transferencia, { beneficiario: "Diego Alejandro Ramírez Tejeda", clabe: "638180010167404591", banco: "Nu México" });
+  const t = await llamar("/api/pago/transferencia", { metodo: "POST", cookie: c, datos: { concepto: "nivel", nivel: "basico" } });
+  assert.equal(t.status, 200, JSON.stringify(t.j));
+  assert.equal(t.j.monto, 400);
+  assert.equal(t.j.referencia, `TD${yo.id}`);
+  // Avisar dos veces lo mismo no duplica; las asesorías sin nivel no se pueden avisar.
+  assert.equal((await llamar("/api/pago/transferencia", { metodo: "POST", cookie: c, datos: { concepto: "nivel", nivel: "basico" } })).j.id, t.j.id);
+  assert.equal((await llamar("/api/pago/transferencia", { metodo: "POST", cookie: c, datos: { concepto: "asesorias", nivel: "basico" } })).j.codigo, "sin_nivel");
+  assert.equal((await llamar("/api/yo", { cookie: c })).j.niveles.basico.comprado, false);
+
+  const d = await entrar("diego@demo.mx", { nombre: "Diego", whatsapp: "3337081210" });
+  let p = (await llamar("/api/admin/pagos", { cookie: d })).j;
+  assert.equal(p.transferencias.length, 1);
+  assert.equal(p.transferencias[0].nombre, "Ana López");
+  // Un alumno no puede confirmar su propia transferencia.
+  assert.equal((await llamar(`/api/admin/transferencias/${t.j.id}/confirmar`, { metodo: "POST", cookie: c })).status, 403);
+  assert.equal((await llamar(`/api/admin/transferencias/${t.j.id}/confirmar`, { metodo: "POST", cookie: d })).status, 200);
+  assert.equal((await llamar(`/api/admin/transferencias/${t.j.id}/confirmar`, { metodo: "POST", cookie: d })).status, 404);
+  assert.equal((await llamar("/api/yo", { cookie: c })).j.niveles.basico.comprado, true);
+  p = (await llamar("/api/admin/pagos", { cookie: d })).j;
+  assert.equal(p.transferencias.length, 0);
+  assert.equal(p.pagos[0].monto, 400);
+  assert.equal(p.pagos[0].detalle, "transferencia");
+
+  // Descartar no abre nada.
+  const t2 = await llamar("/api/pago/transferencia", { metodo: "POST", cookie: c, datos: { concepto: "nivel", nivel: "intermedio" } });
+  assert.equal((await llamar(`/api/admin/transferencias/${t2.j.id}/descartar`, { metodo: "POST", cookie: d })).status, 200);
+  assert.equal((await llamar("/api/yo", { cookie: c })).j.niveles.intermedio.comprado, false);
+});

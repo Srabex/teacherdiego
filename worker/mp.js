@@ -81,7 +81,8 @@ async function sumarMesAsesorias(env, tiene, alumnoId, nivel) {
 }
 
 /** Crea la preferencia de Checkout Pro y regresa la liga de pago. */
-export async function crearPago(env, r, concepto, nivel, origen) {
+/** Revisa que el alumno pueda comprar eso y devuelve el nivel real (combo → intermedio) y el monto. */
+function validarCompra(env, r, concepto, nivel) {
   if (!esNivel(nivel)) throw new Publico("Elige un nivel.");
   if (!CONCEPTOS.includes(concepto)) throw new Publico("¿Qué quieres pagar?");
   if (concepto === "combo") {
@@ -94,6 +95,28 @@ export async function crearPago(env, r, concepto, nivel, origen) {
   if (concepto === "asesorias" && !n?.comprado) throw new Publico("Las asesorías son para alumnos del nivel: primero compra el nivel.", 409, "sin_nivel");
   const monto = precioDe(env, concepto);
   if (!monto) throw new Publico("Todavía no hay precio para esto. Escríbenos por WhatsApp.", 503, "sin_precio");
+  return { nivel, monto };
+}
+
+/** Datos de la cuenta de Diego para pagar por transferencia (null si no está configurada). */
+export const datosTransferencia = (env) => (env.TRANSFERENCIA_CLABE
+  ? { beneficiario: env.TRANSFERENCIA_BENEFICIARIO || "", clabe: env.TRANSFERENCIA_CLABE, banco: env.TRANSFERENCIA_BANCO || "" } : null);
+
+/** El alumno avisa que transfirió: queda pendiente hasta que Diego lo confirma en el panel. Un aviso por lo mismo. */
+export async function avisarTransferencia(env, r, concepto, nivel) {
+  if (!datosTransferencia(env)) throw new Publico("El pago por transferencia no está disponible. Escríbenos por WhatsApp.", 503, "sin_transferencia");
+  if (!CONCEPTOS.includes(concepto)) throw new Publico("¿Qué quieres pagar?");
+  const v = validarCompra(env, r, concepto, nivel);
+  const ya = await env.DB.prepare("SELECT id FROM transferencias WHERE alumno_id = ? AND concepto = ? AND nivel = ? AND estado = 'pendiente'")
+    .bind(r.a.id, concepto, v.nivel).first();
+  const id = ya?.id ?? (await env.DB.prepare("INSERT INTO transferencias (alumno_id, concepto, nivel, monto, fecha) VALUES (?, ?, ?, ?, ?) RETURNING id")
+    .bind(r.a.id, concepto, v.nivel, v.monto, iso()).first()).id;
+  return { ok: true, id, monto: v.monto, referencia: `TD${r.a.id}`, concepto: nombreConcepto(concepto, v.nivel) };
+}
+
+export async function crearPago(env, r, concepto, nivel, origen) {
+  ({ nivel } = validarCompra(env, r, concepto, nivel));
+  const monto = precioDe(env, concepto);
   const titulo = `Teacher Diego · ${nombreConcepto(concepto, nivel)}`;
   const pref = await mp(env, "/checkout/preferences", {
     method: "POST",
@@ -185,6 +208,10 @@ export async function rutasPago(request, env, url, r) {
   if (pathname === "/api/pago/crear" && m === "POST") {
     const b = await leerJson(request, 1000);
     return json(await crearPago(env, r, String(b.concepto || "nivel"), String(b.nivel || ""), url.origin));
+  }
+  if (pathname === "/api/pago/transferencia" && m === "POST") {
+    const b = await leerJson(request, 1000);
+    return json(await avisarTransferencia(env, r, String(b.concepto || "nivel"), String(b.nivel || "")));
   }
   if (pathname === "/api/pago/revisar" && m === "POST") {
     const b = await leerJson(request, 1000).catch(() => ({}));

@@ -106,3 +106,9 @@ Objetivo: que se registren y paguen solos (pago único por nivel en Mercado Pago
 - Subir las clases del Básico conforme Diego las graba (una diaria desde el 1 dic 2026). Luego Intermedio: Diego hará su manual con más temas.
 - Correo hi@teacherdiego.com: Cloudflare Email Routing → Gmail de Diego, "enviar como" con SMTP de Resend, firma con logo.
 - Ideas: grabaciones de las asesorías dentro de la plataforma, Diego comenta respuestas abiertas, correo de bienvenida al comprar, aviso antes de que terminen las asesorías, píxel de Meta, constancias de nivel, cupones.
+
+## Pago por transferencia (11 dic 2026)
+- Al tocar "Comprar", el alumno ve el diálogo **¿Cómo quieres pagar?**: Mercado Pago (solo si hay `MP_ACCESS_TOKEN`) y **Transferencia bancaria** con los datos de `TRANSFERENCIA_BENEFICIARIO` / `TRANSFERENCIA_CLABE` / `TRANSFERENCIA_BANCO` (vars en `wrangler.jsonc`; cuenta Nu de Diego). Concepto sugerido `TD<id del alumno>`.
+- "Ya transferí" → `POST /api/pago/transferencia` crea un registro `pendiente` en la tabla `transferencias` (uno por alumno+concepto+nivel) y abre WhatsApp con el mensaje armado para mandar el comprobante.
+- Diego ve **Transferencias por confirmar** arriba en panel → Pagos (número rojo en la pestaña). **Confirmar** → `registrarCompra` con `pagoId transf:<id>` (abre el nivel/suscripción); **Descartar** no abre nada. Rutas `POST /api/admin/transferencias/:id/(confirmar|descartar)`.
+- Sin `TRANSFERENCIA_CLABE` el diálogo no aparece y se usa el flujo anterior (Mercado Pago o WhatsApp).

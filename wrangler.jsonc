@@ -38,6 +38,11 @@
     // PRECIO_NIVEL: cada nivel (para siempre + 1 mes de asesorías). PRECIO_ASESORIAS: volver a suscribirse 1 mes a las asesorías semanales ($199, Diego 30 nov 2026).
     "PRECIO_NIVEL": "400",
     "PRECIO_ASESORIAS": "200",
+    // Pago por transferencia (11 dic 2026, Diego): datos de su cuenta para que el alumno transfiera y mande el comprobante por
+    // WhatsApp; Diego confirma en panel → Pagos. Vacío TRANSFERENCIA_CLABE = no se ofrece transferencia.
+    "TRANSFERENCIA_BENEFICIARIO": "Diego Alejandro Ramírez Tejeda",
+    "TRANSFERENCIA_CLABE": "638180010167404591",
+    "TRANSFERENCIA_BANCO": "Nu México",
     // Cuenta de Cloudflare de Sebas (videos en Cloudflare Stream).
     "CF_ACCOUNT_ID": "a09ffdd2bda672d4af69975e08ddaaca"
   },

@@ -282,17 +282,30 @@ export async function rutasAdmin(request, env, url, r) {
     return json({ leccion: { id: l.id, titulo: l.titulo, tipo: l.tipo }, bloques: parsear(l.texto), respuestas: results.map((x) => ({ ...x, datos: JSON.parse(x.datos) })) });
   }
 
+  // ---------- Transferencias avisadas: Diego ya vio el dinero en su cuenta → confirmar (abre el nivel) o descartar ----------
+  if ((mm = /^\/api\/admin\/transferencias\/(\d+)\/(confirmar|descartar)$/.exec(pathname)) && m === "POST") {
+    const t = await env.DB.prepare("SELECT * FROM transferencias WHERE id = ? AND estado = 'pendiente'").bind(mm[1]).first();
+    if (!t) throw new Publico("Esa transferencia ya se resolvió.", 404);
+    if (mm[2] === "confirmar") {
+      const res = await registrarCompra(env, { alumnoId: t.alumno_id, concepto: t.concepto, nivel: t.nivel, pagoId: `transf:${t.id}`, monto: t.monto, detalle: "transferencia" });
+      if (res === "sin nivel") throw new Publico("Para la suscripción a asesorías primero debe tener el nivel vigente.");
+    }
+    await env.DB.prepare("UPDATE transferencias SET estado = ?, resuelto = ? WHERE id = ?").bind(mm[2] === "confirmar" ? "confirmada" : "descartada", iso(), t.id).run();
+    return json({ ok: true });
+  }
+
   // ---------- Pagos ----------
   if (pathname === "/api/admin/pagos" && m === "GET") {
-    const [pagos, avisos, ub] = await Promise.all([
+    const [pagos, avisos, ub, transf] = await Promise.all([
       env.DB.prepare("SELECT p.*, a.nombre FROM pagos p LEFT JOIN alumnos a ON a.id = p.alumno_id ORDER BY p.fecha DESC LIMIT 100").all(),
       env.DB.prepare("SELECT * FROM mp_avisos ORDER BY id DESC LIMIT 30").all(),
       env.DB.prepare("SELECT COUNT(*) AS n, SUM(nivel = 'intermedio') AS altos, ROUND(AVG(100.0 * aciertos / total)) AS promedio FROM ubicacion WHERE fecha > ?").bind(iso(-30 * 864e5)).first(),
+      env.DB.prepare("SELECT t.*, a.nombre, a.correo, a.whatsapp FROM transferencias t JOIN alumnos a ON a.id = t.alumno_id WHERE t.estado = 'pendiente' ORDER BY t.fecha").all(),
     ]);
     const mes = hoy.slice(0, 7);
     const delMes = pagos.results.filter((p) => String(p.fecha).slice(0, 7) === mes);
     return json({
-      pagos: pagos.results, avisos: avisos.results,
+      pagos: pagos.results, avisos: avisos.results, transferencias: transf.results,
       mes: { cobros: delMes.length, total: delMes.reduce((s, p) => s + (Number(p.monto) || 0), 0) },
       mp_listo: !!env.MP_ACCESS_TOKEN, firma_lista: !!env.MP_WEBHOOK_SECRET,
       ubicacion: { examenes: ub?.n || 0, intermedio: ub?.altos || 0, promedio: ub?.promedio ?? null },
