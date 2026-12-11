@@ -461,10 +461,10 @@ $("#prospectos").addEventListener("click", async (ev) => {
     <h3 style="margin:14px 0 6px">En qué falló (${mal.length})</h3>
     ${mal.length ? mal.map((p) => `<div style="border-left:3px solid var(--rojo);padding:6px 0 6px 12px;margin:8px 0">
       <div><b>${esc(p.q)}</b> <span class="sub">· ${esc(p.tema)}</span></div>
-      <div style="color:var(--rojo)">✗ Contestó: ${p.tuya === null ? "sin contestar" : esc(p.ops[p.tuya])}</div>
+      <div style="color:var(--rojo)">✗ Contestó: ${p.tuya === null ? "sin contestar" : p.tuya === -1 ? "No sé" : esc(p.ops[p.tuya])}</div>
       <div style="color:var(--verde)">✓ Correcta: ${esc(p.ops[p.ok])}</div></div>`).join("") : "<p>¡Ninguna! Todo bien.</p>"}
     <details style="margin-top:14px"><summary>Ver las ${r.preguntas.length} preguntas</summary>
-      ${r.preguntas.map((p, i) => `<div style="padding:4px 0">${i + 1}. ${p.bien ? "✓" : "✗"} ${esc(p.q)} → <b>${p.tuya === null ? "sin contestar" : esc(p.ops[p.tuya])}</b></div>`).join("")}
+      ${r.preguntas.map((p, i) => `<div style="padding:4px 0">${i + 1}. ${p.bien ? "✓" : "✗"} ${esc(p.q)} → <b>${p.tuya === null ? "sin contestar" : p.tuya === -1 ? "No sé" : esc(p.ops[p.tuya])}</b></div>`).join("")}
     </details>`, true);
 });
 

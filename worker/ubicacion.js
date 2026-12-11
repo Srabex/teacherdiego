@@ -68,6 +68,8 @@ const P = [
   ["boss", "\"Habíamos estado esperando una hora.\"", ["We have been waiting for an hour.", "We had been waiting for an hour.", "We were waited for an hour.", "We had waiting for an hour."], 1],
 ];
 
+/** "No sé" (11 dic 2026, idea de una alumna): cuenta como error y no deja atinarle al azar. */
+export const NO_SE = -1;
 export const PREGUNTAS = P.map(([area, q, ops, ok], i) => ({ id: `u${i + 1}`, area, q, ops, ok }));
 export const UMBRAL_INTERMEDIO = 0.85; // 85% o más: Intermedio
 export const UMBRAL_MEDIO = 0.6; // de 60% a 84%: Básico-Intermedio; menos de 60%: Básico
@@ -83,7 +85,7 @@ export function calificarUbicacion(respuestas) {
     a.total++;
     const r = respuestas?.[p.id];
     if (Number(r) === p.ok && r !== null && r !== "" && r !== undefined) { a.aciertos++; aciertos++; }
-    else errores.push({ q: p.q, tuya: p.ops[Number(r)] ?? null, tema: TEMA_DE_AREA[p.area] });
+    else errores.push({ q: p.q, tuya: Number(r) === NO_SE && r !== null && r !== "" ? "No sé" : p.ops[Number(r)] ?? null, tema: TEMA_DE_AREA[p.area] });
   }
   const total = PREGUNTAS.length;
   const pct = aciertos / total;

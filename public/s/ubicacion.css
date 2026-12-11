@@ -55,3 +55,4 @@ body.ubicacion { background: linear-gradient(170deg, var(--perla) 0%, var(--perl
 .errores .q { font-weight: 600; color: var(--marino); }
 .errores .tuya { color: var(--rojo); font-size: .92rem; margin-top: 2px; }
 .errores .tema { color: var(--gris); font-size: .85rem; margin-top: 2px; }
+.pregunta label.no-se { border-style: dashed; color: var(--gris); font-weight: 400; font-style: italic; }

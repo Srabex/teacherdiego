@@ -486,3 +486,19 @@ test("transferencia (11 dic 2026): el alumno avisa, queda pendiente y Diego la c
   assert.equal((await llamar(`/api/admin/transferencias/${t2.j.id}/descartar`, { metodo: "POST", cookie: d })).status, 200);
   assert.equal((await llamar("/api/yo", { cookie: c })).j.niveles.intermedio.comprado, false);
 });
+
+test("examen de ubicación: «No sé» (11 dic 2026) cuenta como error, se guarda y se ve como «No sé»", async () => {
+  const { PREGUNTAS, NO_SE } = await import("../worker/ubicacion.js");
+  const resp = Object.fromEntries(PREGUNTAS.map((p, i) => [p.id, i === 0 ? NO_SE : p.ok]));
+  const r = await llamar("/api/ubicacion", { metodo: "POST", datos: { respuestas: resp, nombre: "Lucrecia", correo: "lu@demo.mx", whatsapp: "6141239876" } });
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  assert.equal(r.j.aciertos, PREGUNTAS.length - 1);
+  assert.equal(r.j.errores.length, 1);
+  assert.equal(r.j.errores[0].tuya, "No sé");
+  const d = await entrar("diego@demo.mx", { nombre: "Diego", whatsapp: "3337081210" });
+  const lista = (await llamar("/api/admin/prospectos", { cookie: d })).j;
+  const id = (lista.prospectos || lista).find((x) => x.correo === "lu@demo.mx").id;
+  const det = (await llamar(`/api/admin/prospectos/${id}`, { cookie: d })).j;
+  assert.equal(det.preguntas[0].tuya, NO_SE);
+  assert.equal(det.preguntas[0].bien, false);
+});
