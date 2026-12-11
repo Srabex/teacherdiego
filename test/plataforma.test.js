@@ -266,12 +266,12 @@ test("contenido del Básico: se carga una sola vez (intro gratis + 12 temas, 3 a
   assert.equal(final.lecciones.length, 1);
   assert.equal(final.lecciones[0].tipo, "examen");
   assert.ok(!temas.some((t) => t.titulo === "Tema 1 · Ejemplo"));
-  // 10 dic 2026: sin clase gratis; Easy English es el Tema 1 y Estructura del inglés el Tema 2.
-  assert.equal(temas[0].titulo, "Tema 1 · Easy English: el inglés es fácil");
+  // 10 dic 2026: sin clase gratis; Easy English es la introducción (no cuenta) y los temas van del 1 al 12.
+  assert.equal(temas[0].titulo, "Introducción · Easy English: el inglés es fácil");
   assert.ok(temas.every((t) => !t.gratis));
-  assert.equal(temas[1].titulo, "Tema 2 · Estructura del inglés");
-  assert.equal(temas[11].titulo, "Tema 12 · Verbo VIP (Be)");
-  assert.equal(temas[12].titulo, "Tema 13 · The Boss: perfecto continuo");
+  assert.equal(temas[1].titulo, "Tema 1 · Estructura del inglés");
+  assert.equal(temas[11].titulo, "Tema 11 · Verbo VIP (Be)");
+  assert.equal(temas[12].titulo, "Tema 12 · The Boss: perfecto continuo");
   for (const t of temas.slice(1, 13)) {
     assert.equal(t.lecciones.filter((l) => l.tipo === "actividad").length, 3, t.titulo);
     assert.equal(t.lecciones.filter((l) => l.tipo === "examen").length, 1, t.titulo);
@@ -358,7 +358,7 @@ test("examen de ubicación: pide nombre y correo, guarda el prospecto y manda el
   assert.deepEqual(alto.j.errores, []);
   assert.equal(bajo.j.errores.length, Math.ceil(PREGUNTAS.length / 2));
   const e0 = bajo.j.errores[0], p0 = PREGUNTAS[0];
-  assert.equal(e0.q, p0.q); assert.equal(e0.tuya, p0.ops[(p0.ok + 1) % p0.ops.length]); assert.equal(e0.tema, "Tema 3 · Personas");
+  assert.equal(e0.q, p0.q); assert.equal(e0.tuya, p0.ops[(p0.ok + 1) % p0.ops.length]); assert.equal(e0.tema, "Tema 2 · Personas");
   assert.ok(bajo.j.errores.every((e) => Object.keys(e).sort().join() === "q,tema,tuya"));
   assert.ok(!correos[1].html.includes(`>${p0.ops[p0.ok]}<`) && correos[1].html.includes("En qué te equivocaste"));
   const filas = env.DB._db.prepare("SELECT * FROM ubicacion ORDER BY id").all();

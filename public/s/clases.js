@@ -131,7 +131,7 @@ function pintarComprar(n) {
       <div class="precio">${pesos(yo.precios.nivel)} <small>MXN · pago único</small></div>
       ${n.vencido ? `<p class="aviso">Tu acceso a este nivel terminó el ${fechaCorta(n.vence)}. Vuelve a comprarlo y tienes otro año completo.</p>` : ""}
       <ul>
-        <li>${temas.length || 12} temas, cada uno con su clase grabada</li>
+        <li>${n.temas.filter((t) => !esIntro(t) && !esFinal(t)).length || 12} temas${n.temas.some(esIntro) ? " + clase de introducción" : ""}, cada uno con su clase grabada</li>
         <li>3 actividades digitales y un examen por tema; repítelos las veces que quieras y ve cómo mejoras</li>
         <li>Tu manual como libro digital (y para imprimir)</li>
         <li>El examen final del nivel</li>
@@ -190,7 +190,9 @@ const conTemas = (n, fn, filtro = () => true) => {
   return temas.length ? temas.map((t) => fn(t)).join("") : vacio("Este nivel se está preparando. Muy pronto verás aquí tus temas.");
 };
 // Los temas se numeran sin contar la intro gratis ("Easy English"), que lleva una estrella.
-const numTema = (n, t) => (t.gratis ? "★" : n.temas.filter((x) => !x.gratis).indexOf(t) + 1);
+// La introducción (Easy English) y el examen final no llevan número; los temas van del 1 al 12.
+const esIntro = (t) => /^Introducción/i.test(t.titulo);
+const numTema = (n, t) => (t.gratis || esIntro(t) ? "★" : n.temas.filter((x) => !x.gratis && !esIntro(x) && !esFinal(x)).indexOf(t) + 1);
 const cabTema = (n, t) => `<div class="modulo-cab"><div class="modulo-num">${esFinal(t) ? "★" : numTema(n, t)}</div><div><h2>${esc(t.titulo)}</h2>${t.descripcion ? `<p>${esc(t.descripcion)}</p>` : ""}</div></div>`;
 
 const esFinal = (t) => /^Examen final/i.test(t.titulo);

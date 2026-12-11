@@ -27,9 +27,9 @@ export const AREAS = {
 
 // Dónde se aprende cada área en el Básico (para decirle al prospecto en qué tema lo ve). 10 dic 2026.
 export const TEMA_DE_AREA = {
-  personas: "Tema 3 · Personas", verbos: "Tema 4 · Verbos", simple: "Tema 5 · Simple", continuo: "Tema 6 · Continuo",
-  perfecto: "Tema 7 · Perfecto", negativo: "Tema 8 · Negativos", pregunta: "Tema 9 · Preguntas sí/no", wh: "Tema 10 · WH",
-  contracciones: "Tema 11 · Contracciones", be: "Tema 12 · Verbo VIP (Be)", boss: "Tema 13 · The Boss",
+  personas: "Tema 2 · Personas", verbos: "Tema 3 · Verbos", simple: "Tema 4 · Simple", continuo: "Tema 5 · Continuo",
+  perfecto: "Tema 6 · Perfecto", negativo: "Tema 7 · Negativos", pregunta: "Tema 8 · Preguntas sí/no", wh: "Tema 9 · WH",
+  contracciones: "Tema 10 · Contracciones", be: "Tema 11 · Verbo VIP (Be)", boss: "Tema 12 · The Boss",
 };
 
 // [área, pregunta, opciones, índice correcto]
@@ -171,7 +171,7 @@ function correoResultado(env, nombre, r, origen) {
       ${r.errores.length > 12 ? `<p style="font-size:13px;color:#5E6677;margin:6px 0 0">…y ${r.errores.length - 12} más. Todo esto lo ves en el Básico.</p>` : ""}` : ""}
       <div style="background:#F6F2EA;border-radius:12px;padding:16px 18px;margin-top:20px">
         <div style="font-weight:bold;color:#13233F;font-size:16px">${alto ? "Recomendación de Teacher Diego: entra directo al Intermedio" : medio ? "Recomendación de Teacher Diego: Básico para reforzar y luego Intermedio" : "Tu siguiente paso: el nivel Básico"}</div>
-        <p style="font-size:14px;color:#5E6677;margin:6px 0 0">${alto ? `Ya dominas las bases. Si quieres repasarlas, llévate también el Básico a mitad de precio ($${precio + Math.round(precio / 2)} los dos).` : medio ? "Empieza por el Básico para que las bases queden firmes y luego sigue con el Intermedio. Llévate los dos con el Básico a mitad de precio." : "Te recomendamos empezar desde el inicio para aprender bien las bases: 13 temas con su clase grabada, 3 actividades y examen por tema, tu manual como libro digital y el examen final. Acceso por un año."}</p>
+        <p style="font-size:14px;color:#5E6677;margin:6px 0 0">${alto ? `Ya dominas las bases. Si quieres repasarlas, llévate también el Básico a mitad de precio ($${precio + Math.round(precio / 2)} los dos).` : medio ? "Empieza por el Básico para que las bases queden firmes y luego sigue con el Intermedio. Llévate los dos con el Básico a mitad de precio." : "Te recomendamos empezar desde el inicio para aprender bien las bases: 12 temas + clase de introducción, cada uno con su clase grabada, 3 actividades y examen por tema, tu manual como libro digital y el examen final. Acceso por un año."}</p>
       </div>
       <p style="text-align:center;margin:22px 0 10px"><a href="${cta.liga}" style="background:#C8102E;color:#fff;text-decoration:none;font-weight:bold;padding:13px 24px;border-radius:999px;display:inline-block">${cta.txt}</a></p>
       ${wa ? `<p style="text-align:center;margin:0"><a href="${wa}" style="color:#1F8F4E;font-weight:bold;text-decoration:none">Escríbele a Teacher Diego por WhatsApp</a></p>` : ""}

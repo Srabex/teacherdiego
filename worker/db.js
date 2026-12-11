@@ -95,6 +95,11 @@ const MIGRACIONES = [
   { nombre: "mig_basico_renumera", sql: "UPDATE modulos SET titulo = 'Tema ' || (CAST(substr(titulo, 6, instr(substr(titulo, 6), ' ') - 1) AS INTEGER) + 1) || substr(titulo, 5 + instr(substr(titulo, 6), ' ')) WHERE nivel = 'basico' AND gratis = 0 AND titulo GLOB 'Tema [0-9]* · *' AND titulo NOT LIKE '%Ejemplo%'" },
   { nombre: "mig_easy_tema1", sql: "UPDATE modulos SET titulo = 'Tema 1 · Easy English: el inglés es fácil' WHERE nivel = 'basico' AND gratis = 1 AND titulo LIKE 'Easy English%'" },
   { nombre: "mig_sin_gratis", sql: "UPDATE modulos SET gratis = 0" },
+  // 10 dic 2026 (tarde, video de Diego): son 12 temas por nivel y la introducción no cuenta. Easy English vuelve a ser
+  // "Introducción" y los demás regresan a su número (Estructura del inglés = Tema 1 … The Boss = Tema 12). No es gratis.
+  { nombre: "mig_intro_vuelve", sql: "UPDATE modulos SET titulo = 'Introducción · Easy English: el inglés es fácil' WHERE nivel = 'basico' AND titulo LIKE 'Tema 1 · Easy English%'" },
+  { nombre: "mig_intro_sin_gratis_txt", sql: "UPDATE modulos SET descripcion = replace(descripcion, ' Gratis para todos.', '') WHERE descripcion LIKE '%Gratis para todos.%'" },
+  { nombre: "mig_basico_renumera_atras", sql: "UPDATE modulos SET titulo = 'Tema ' || (CAST(substr(titulo, 6, instr(substr(titulo, 6), ' ') - 1) AS INTEGER) - 1) || substr(titulo, 5 + instr(substr(titulo, 6), ' ')) WHERE nivel = 'basico' AND titulo GLOB 'Tema [0-9]* · *' AND titulo NOT LIKE '%Ejemplo%' AND titulo NOT LIKE '%Easy English%' AND CAST(substr(titulo, 6, instr(substr(titulo, 6), ' ') - 1) AS INTEGER) >= 2" },
   { nombre: "mig_nivel_tema", sql: "UPDATE modulos SET nivel = 'basico' WHERE nivel IS NULL OR nivel NOT IN ('basico', 'intermedio', 'avanzado')" },
 ];
 
