@@ -114,5 +114,5 @@ Objetivo: que se registren y paguen solos (pago único por nivel en Mercado Pago
 - Sin `TRANSFERENCIA_CLABE` el diálogo no aparece y se usa el flujo anterior (Mercado Pago o WhatsApp).
 
 ## Examen de ubicación: opción «No sé» (11 dic 2026, idea de una alumna)
-- Cada pregunta trae al final «No sé» (valor `-1`, `NO_SE` en `worker/ubicacion.js`, estilo punteado `.no-se`). Cuenta como error, se guarda en `ubicacion.respuestas` y se muestra como «No sé» en el resultado, el correo y panel → Prospectos. La ayuda dice: elige la que más sentido te haga; si de plano no sabes, marca «No sé» para que tu resultado sea real.
+- Cada pregunta trae al final «Aún no lo sé» (al principio se llamó «No sé»; Sebas lo suavizó) (valor `-1`, `NO_SE` en `worker/ubicacion.js`, estilo punteado `.no-se`). Cuenta como error, se guarda en `ubicacion.respuestas` y se muestra como «Aún no lo sé» en el resultado, el correo y panel → Prospectos. La ayuda dice: elige la que más sentido te haga; elige la opción que más te suene; si hay algo que todavía no has visto, marca «Aún no lo sé»: es normal y así tu resultado refleja tu nivel real.
 

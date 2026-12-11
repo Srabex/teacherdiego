@@ -28,7 +28,7 @@ $("#datos").addEventListener("submit", async (e) => {
       <div class="pregunta"><fieldset>
         <legend><small>Pregunta ${i + 1} de ${preguntas.length}</small>${esc(p.q)}</legend>
         ${p.ops.map((o, j) => `<label><input type="radio" name="${p.id}" value="${j}"> ${esc(o)}</label>`).join("")}
-        <label class="no-se"><input type="radio" name="${p.id}" value="-1"> No sé</label>
+        <label class="no-se"><input type="radio" name="${p.id}" value="-1"> Aún no lo sé</label>
       </fieldset></div>`).join("");
     $("#datos").hidden = true; $("#examen").hidden = false;
     contar(); window.scrollTo(0, 0);

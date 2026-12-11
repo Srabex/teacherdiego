@@ -85,7 +85,7 @@ export function calificarUbicacion(respuestas) {
     a.total++;
     const r = respuestas?.[p.id];
     if (Number(r) === p.ok && r !== null && r !== "" && r !== undefined) { a.aciertos++; aciertos++; }
-    else errores.push({ q: p.q, tuya: Number(r) === NO_SE && r !== null && r !== "" ? "No sé" : p.ops[Number(r)] ?? null, tema: TEMA_DE_AREA[p.area] });
+    else errores.push({ q: p.q, tuya: Number(r) === NO_SE && r !== null && r !== "" ? "Aún no lo sé" : p.ops[Number(r)] ?? null, tema: TEMA_DE_AREA[p.area] });
   }
   const total = PREGUNTAS.length;
   const pct = aciertos / total;

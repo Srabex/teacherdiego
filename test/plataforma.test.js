@@ -494,7 +494,7 @@ test("examen de ubicación: «No sé» (11 dic 2026) cuenta como error, se guard
   assert.equal(r.status, 200, JSON.stringify(r.j));
   assert.equal(r.j.aciertos, PREGUNTAS.length - 1);
   assert.equal(r.j.errores.length, 1);
-  assert.equal(r.j.errores[0].tuya, "No sé");
+  assert.equal(r.j.errores[0].tuya, "Aún no lo sé");
   const d = await entrar("diego@demo.mx", { nombre: "Diego", whatsapp: "3337081210" });
   const lista = (await llamar("/api/admin/prospectos", { cookie: d })).j;
   const id = (lista.prospectos || lista).find((x) => x.correo === "lu@demo.mx").id;
