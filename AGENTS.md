@@ -28,7 +28,7 @@ Objetivo: que se registren y paguen solos (pago único por nivel en Mercado Pago
 ## Estado (28 nov 2026)
 - **Plataforma por niveles publicada en `main` el 28 nov 2026** (decisión de Sebas, para que Diego la vea con su correo). 12 pruebas pasan. Falta: Secrets de Mercado Pago y probar una compra real de $400 (mientras, comprar manda a WhatsApp).
 - Landing nueva publicada en `main` (28 nov 2026): niveles Básico/Intermedio/Avanzado a $400. Los botones de cada nivel (`data-nivel`) van a crear cuenta y pagar **si Mercado Pago está conectado**; si no, a WhatsApp (lo decide `sitio.js` con `/api/publico.pago_en_linea`).
-- Fotos de "Para quién es": poner `public/s/img/estudiantes.webp`, `trabajo.webp`, `viajes.webp`, `adultos.webp` (stock, 4:3, ~900 px). Si no existen se ve una textura de marca. Las fotos de Diego (`diego-*.webp`) ya no se usan.
+- Fotos de "Para quién es" (10 dic 2026): 4 fotos de stock de **Unsplash** (licencia gratis, uso comercial, sin atribución obligatoria) servidas desde images.unsplash.com; los IDs están en el mapa `FOTOS` de `public/s/sitio.js`. Para usar fotos propias: subir `public/s/img/<clave>.webp` (4:3, ~900 px) y quitar esa clave de `FOTOS`. Si una no carga se ve la textura de marca. Las fotos de Diego (`diego-*.webp`) ya no se usan.
 - Datos de Diego (28 nov 2026): WhatsApp **52 33 3708 1210** (`WHATSAPP`), correo **teacherdiegoramirez@gmail.com** (en `ADMIN_EMAILS`), asesorías de **8 a 9 pm**.
 - **Falta**: temas y manual del Básico (Claude genera 3 actividades + 1 examen por tema), clases grabadas (Zoom), liga de Zoom/Meet de cada asesoría (panel → Asesorías), precio de renovación de asesorías (`PRECIO_ASESORIAS`), Access Token de MP, contratar Stream, nombre completo y domicilio para el aviso de privacidad.
 
