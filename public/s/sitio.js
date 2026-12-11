@@ -17,10 +17,21 @@ api("/api/publico").then(({ whatsapp, pago_en_linea, clase_en_vivo }) => {
   }
 }).catch(() => {});
 
-// Fotos de "Para quién es": si existe /s/img/<data-foto>.webp se pone; si no, queda la textura de marca.
+// Fotos de "Para quién es" (10 dic 2026): fotos de stock de Unsplash (licencia gratuita de Unsplash, uso comercial,
+// sin atribución obligatoria), servidas desde su CDN. Si una no carga, queda la textura de marca.
+// Para cambiarlas por fotos propias: poner /s/img/<data-foto>.webp y quitarla de esta lista.
+const UNSPLASH = "https://images.unsplash.com/photo-";
+const FOTOS = {
+  estudiantes: "1758270705317-3ef6142d306f", // Vitaly Gariev · estudiantes alrededor de una laptop
+  trabajo: "1758876021772-2684360dfc97", // Vitaly Gariev · mujer trabajando en laptop en oficina
+  viajes: "1714235058817-af16a662fe1d", // Eminent Luggage · mujer caminando con maleta
+  adultos: "1758612898691-afe3e1d08a0a", // Vitaly Gariev · señor sonriendo frente a su laptop
+};
 for (const fig of $$("[data-foto]")) {
-  const src = `/s/img/${fig.dataset.foto}.webp`, img = new Image();
-  img.onload = () => { const f = fig.querySelector(".foto"); f.style.backgroundImage = `url(${src})`; f.classList.add("con-foto"); };
+  const id = FOTOS[fig.dataset.foto];
+  const src = id ? `${UNSPLASH}${id}?auto=format&fit=crop&crop=faces,entropy&w=900&h=675&q=70` : `/s/img/${fig.dataset.foto}.webp`;
+  const img = new Image();
+  img.onload = () => { const f = fig.querySelector(".foto"); f.style.backgroundImage = `url("${src}")`; f.classList.add("con-foto"); };
   img.src = src;
 }
 
