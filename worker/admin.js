@@ -331,10 +331,30 @@ export async function rutasAdmin(request, env, url, r) {
     const t = await env.DB.prepare("SELECT * FROM transferencias WHERE id = ? AND estado = 'pendiente'").bind(mm[1]).first();
     if (!t) throw new Publico("Esa transferencia ya se resolvió.", 404);
     if (mm[2] === "confirmar") {
-      const res = await registrarCompra(env, { alumnoId: t.alumno_id, concepto: t.concepto, nivel: t.nivel, pagoId: `transf:${t.id}`, monto: t.monto, detalle: "transferencia" });
+      // 12 dic 2026: Diego puede poner lo que de verdad le llegó (p. ej. $300 con descuento).
+      const b = await leerJson(request).catch(() => ({}));
+      const recibido = Number(b?.monto) > 0 ? Math.round(Number(b.monto)) : t.monto;
+      const res = await registrarCompra(env, { alumnoId: t.alumno_id, concepto: t.concepto, nivel: t.nivel, pagoId: `transf:${t.id}`, monto: recibido, detalle: "transferencia", nota: recibido !== t.monto ? `Pagó ${recibido} en lugar de ${t.monto}` : null });
       if (res === "sin nivel") throw new Publico("Para la suscripción a asesorías primero debe tener el nivel vigente.");
     }
     await env.DB.prepare("UPDATE transferencias SET estado = ?, resuelto = ? WHERE id = ?").bind(mm[2] === "confirmar" ? "confirmada" : "descartada", iso(), t.id).run();
+    return json({ ok: true });
+  }
+
+  // Corregir el monto de un pago registrado a mano o por transferencia (12 dic 2026, Diego): descuentos o un pago que en
+  // realidad fue cortesía ($0). Pide razón y la deja anotada. Los pagos de Mercado Pago no se corrigen (los dice MP).
+  if ((mm = /^\/api\/admin\/pagos\/(\d+)\/corregir$/.exec(pathname)) && m === "POST") {
+    const p = await env.DB.prepare("SELECT * FROM pagos WHERE id = ?").bind(mm[1]).first();
+    if (!p) throw new Publico("Ese pago no existe.", 404);
+    if (!/^(manual|transf):/.test(String(p.mp_id))) throw new Publico("Los pagos de Mercado Pago no se pueden corregir aquí.", 403, "es_mp");
+    const b = await leerJson(request);
+    const monto = Math.round(Number(b.monto));
+    if (!(monto >= 0) || monto > 100_000) throw new Publico("Escribe el monto correcto (0 si fue cortesía).");
+    const razon = limpiar(b.razon, 300);
+    if (razon.length < 5) throw new Publico("Escribe la razón del cambio (para que Asesor Sebas esté enterado).");
+    const nota = monto === 0 ? razon : `Corregido de $${p.monto} a $${monto}: ${razon}`;
+    await env.DB.prepare("UPDATE pagos SET monto = ?, detalle = ?, nota = ? WHERE id = ?")
+      .bind(monto, monto === 0 ? "cortesía" : (p.detalle === "cortesía" ? "efectivo" : p.detalle), nota, p.id).run();
     return json({ ok: true });
   }
 

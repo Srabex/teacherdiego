@@ -128,7 +128,7 @@ async function fichaAlumno(id) {
       <label>Notas</label><textarea name="notas" rows="3">${esc(a.notas || "")}</textarea>
       <div class="fila-btns"><button class="btn btn-azul btn-chico">Guardar cambios</button></div>
     </form>
-    ${d.pagos.length ? `<h3 style="margin-top:22px">Pagos</h3><div class="lista">${d.pagos.map((p) => `<div class="fila" style="cursor:default"><div>${fechaCorta(p.fecha)}<div class="sub">${concepto(p.concepto)}${p.nota ? ` · <i>“${esc(p.nota)}”</i>` : ""}</div></div><div>${p.monto ? pesos(p.monto) : "$0"}</div><div class="sub">${/^(manual|transf):/.test(String(p.mp_id)) ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div>`).join("")}</div>` : ""}
+    ${d.pagos.length ? `<h3 style="margin-top:22px">Pagos</h3><div class="lista">${d.pagos.map((p) => `<div class="fila" style="cursor:default"><div>${fechaCorta(p.fecha)}<div class="sub">${concepto(p.concepto)}${p.nota ? ` · <i>“${esc(p.nota)}”</i>` : ""}</div></div><div>${p.monto ? pesos(p.monto) : "$0"}</div><div class="sub">${/^(manual|transf):/.test(String(p.mp_id)) ? `${esc(p.detalle || "manual")} ${botonCorregir(p)}` : "Mercado Pago"}</div></div>`).join("")}</div>` : ""}
     ${d.actividades.length ? `<h3 style="margin-top:22px">Actividades</h3><div class="lista">${d.actividades.map((l) => `<div class="fila" style="cursor:default"><div>${esc(l.titulo)}<div class="sub">${NOMBRE[l.nivel] || ""} · ${esc(l.tema)} · ${l.intentos} intento(s)</div></div><div>${l.mejor != null ? `${l.mejor}%` : "—"}</div><div class="sub">${fechaCorta(l.ultimo)}</div></div>`).join("")}</div>` : ""}
   `);
   $("#f-alumno").addEventListener("submit", async (e) => {
@@ -165,7 +165,7 @@ async function fichaAlumno(id) {
         aviso("Fecha cambiada");
       }
       if (acc === "quitar") {
-        if (!confirm(`¿Quitarle el nivel ${NOMBRE[b.dataset.nivel]}? Deja de verlo (por ejemplo, si se le devolvió el dinero).`)) return;
+        if (!confirm(`¿Quitarle el nivel ${NOMBRE[b.dataset.nivel]}? Deja de verlo (por ejemplo, si se le devolvió el dinero). El alumno y su historial se quedan; lo encuentras en "Todos". Ojo: si solo quieres cambiar el pago, mejor usa "Corregir" en sus pagos.`)) return;
         await api(`/api/admin/alumnos/${id}/nivel/${b.dataset.nivel}`, { metodo: "DELETE" });
         aviso("Nivel quitado");
       }
@@ -175,6 +175,25 @@ async function fichaAlumno(id) {
     } catch (err) { aviso(err.message); }
   };
 }
+
+// Corregir un pago (12 dic 2026, Diego): descuento ($300 en vez de $400) o un pago que en realidad fue cortesía ($0).
+const botonCorregir = (p) => `<button class="btn btn-claro btn-chico" type="button" data-corregir-pago="${p.id}" data-monto="${Number(p.monto) || 0}" data-quien="${esc(p.nombre || "")}">Corregir</button>`;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-corregir-pago]");
+  if (!b) return;
+  e.stopPropagation();
+  dlg(`Corregir pago${b.dataset.quien ? ` · ${b.dataset.quien}` : ""}`, `<form id="f-corregir">
+    <p>Registrado: <b>${pesos(Number(b.dataset.monto))}</b>. Pon lo que <b>de verdad</b> te pagó. Si en realidad fue cortesía, pon <b>0</b>.</p>
+    <label>Monto correcto</label><input name="monto" type="number" inputmode="numeric" min="0" required value="${b.dataset.monto}">
+    <label>¿Por qué el cambio? (obligatorio, lo ve Asesor Sebas)</label><textarea name="razon" rows="2" maxlength="300" required minlength="5" placeholder="Ej.: le dejé el nivel en $300 por pagar de contado"></textarea>
+    <p class="ayuda">El acceso del alumno no cambia. La comisión de Asesor Sebas se recalcula sola.</p>
+    <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar corrección</button></div></form>`);
+  $("#f-corregir").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    try { await api(`/api/admin/pagos/${b.dataset.corregirPago}/corregir`, { metodo: "POST", datos: Object.fromEntries(new FormData(ev.target)) }); cerrar(); aviso("Pago corregido ✓"); cargarPagos(); cargarAlumnos(); }
+    catch (err) { aviso(err.message); }
+  });
+}, true);
 
 const concepto = (c) => { const [t, n] = String(c || "").split(":"); if (t === "cortesia") return "Cortesía total (3 niveles)"; return t === "asesorias" ? `Suscripción asesorías ${NOMBRE[n] || ""} (1 mes)` : t === "combo" ? "Intermedio + Básico" : t === "nivel" ? `Nivel ${NOMBRE[n] || ""}` : "Pago"; };
 
@@ -705,7 +724,7 @@ async function cargarPagos() {
     <div class="lista" style="margin-bottom:22px">${r.transferencias.map((t) => `<div class="fila transf-pend" style="cursor:default">
       <div><div class="nom">${esc(t.nombre)} · ${pesos(t.monto)}</div><div class="sub">${fechaCorta(t.fecha)} · ${concepto(`${t.concepto}:${t.nivel}`)} · concepto TD${t.alumno_id} · ${esc(t.correo)}</div></div>
       <div class="fila-btns">${t.whatsapp ? `<a class="btn btn-wa btn-chico" href="${wa(t.whatsapp)}?text=${encodeURIComponent(`Hola ${String(t.nombre).split(" ")[0]}, soy Teacher Diego. Vi tu aviso de transferencia por ${pesos(t.monto)}.`)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
-        <button class="btn btn-rojo btn-chico" data-transf="${t.id}" data-acc="confirmar">Confirmar</button>
+        <button class="btn btn-rojo btn-chico" data-transf="${t.id}" data-acc="confirmar" data-monto="${t.monto}">Confirmar</button>
         <button class="btn btn-claro btn-chico" data-transf="${t.id}" data-acc="descartar">Descartar</button></div>
     </div>`).join("")}</div>` : ""}
     <div class="cifras">
@@ -729,7 +748,7 @@ async function cargarPagos() {
     ${destinoDinero(r.cuenta)}
     ${seccionAsesor(r.cuenta.asesor)}
     <h3>Últimos pagos</h3>
-    <div class="lista">${r.pagos.length ? r.pagos.map((p) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(p.nombre || "—")}</div><div class="sub">${fechaCorta(p.fecha)} · ${concepto(p.concepto)} · ${/^(manual|transf):/.test(String(p.mp_id)) ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div><div>${pesos(p.monto)}</div><div></div></div>`).join("") : `<div class="vacio">Aún no hay pagos.</div>`}</div>
+    <div class="lista">${r.pagos.length ? r.pagos.map((p) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(p.nombre || "—")}</div><div class="sub">${fechaCorta(p.fecha)} · ${concepto(p.concepto)} · ${/^(manual|transf):/.test(String(p.mp_id)) ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div><div>${p.monto ? pesos(p.monto) : "$0"}</div><div>${/^(manual|transf):/.test(String(p.mp_id)) ? botonCorregir(p) : ""}</div></div>`).join("") : `<div class="vacio">Aún no hay pagos.</div>`}</div>
     <h3 style="margin-top:26px">Avisos de Mercado Pago</h3>
     <p class="ayuda">Cada vez que alguien paga en Mercado Pago llega un aviso y su nivel se abre solo.</p>
     <div class="lista">${r.avisos.length ? r.avisos.map((a) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(a.tipo || "—")}</div><div class="sub">${esc(a.recibido.slice(0, 16).replace("T", " "))} UTC</div></div><div class="sub">${esc(a.resultado || "")}</div><div></div></div>`).join("") : `<div class="vacio">Sin avisos todavía.</div>`}</div>`;
@@ -739,9 +758,16 @@ document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-transf]");
   if (!b) return;
   if (b.dataset.acc === "descartar" && !confirm("¿Descartar este aviso? No se abre ningún acceso.")) return;
+  let datos;
+  if (b.dataset.acc === "confirmar") {
+    // 12 dic 2026: lo que de verdad llegó (si le hiciste descuento, cámbialo aquí).
+    const m = prompt("¿Cuánto te llegó? (si le hiciste descuento, cámbialo)", b.dataset.monto || "");
+    if (m === null) return;
+    datos = { monto: Number(m) };
+  }
   b.disabled = true;
   try {
-    await api(`/api/admin/transferencias/${b.dataset.transf}/${b.dataset.acc}`, { metodo: "POST" });
+    await api(`/api/admin/transferencias/${b.dataset.transf}/${b.dataset.acc}`, { metodo: "POST", datos });
     aviso(b.dataset.acc === "confirmar" ? "Pago confirmado: ya tiene su acceso" : "Aviso descartado");
     cargarPagos(); contarTransferencias();
   } catch (e) { aviso(e.message); b.disabled = false; }

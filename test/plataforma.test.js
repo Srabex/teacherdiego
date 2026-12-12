@@ -755,3 +755,29 @@ test("pagos a Asesor Sebas (12 dic 2026): con comprobante obligatorio, palomita 
   const fd = new FormData(); fd.set("concepto", "comision"); fd.set("monto", "1");
   assert.equal((await worker.fetch(new Request("http://localhost/api/admin/pagos-asesor", { method: "POST", headers: { Cookie: c }, body: fd }), env)).status, 403);
 });
+
+test("corregir pagos (12 dic 2026): descuento o cortesía con razón; la comisión se recalcula; MP no se corrige", async () => {
+  Object.assign(env, { COMISION_DESDE: hoyLocal().slice(0, 7), COMISION_MINIMO: "0", TRANSFERENCIA_CLABE: "638180010167404591" });
+  const admin = await entrar("diego@demo.mx");
+  const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const ana = (await llamar("/api/yo", { cookie: c })).j;
+  // Transferencia con descuento: Diego confirma lo que de verdad llegó ($300).
+  const t = await llamar("/api/pago/transferencia", { metodo: "POST", cookie: c, datos: { concepto: "nivel", nivel: "basico" } });
+  assert.equal((await llamar(`/api/admin/transferencias/${t.j.id}/confirmar`, { metodo: "POST", cookie: admin, datos: { monto: 300 } })).status, 200);
+  let r = (await llamar("/api/admin/pagos", { cookie: admin })).j;
+  assert.equal(r.cuenta.total, 300);
+  assert.equal(r.cuenta.meses[0].comision, 30);
+  // Un pago en efectivo de $400 que en realidad fue cortesía: se corrige a $0 con razón.
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "intermedio", monto: 400, metodo: "efectivo" } });
+  const pago = env.DB._db.prepare("SELECT id FROM pagos WHERE monto = 400").get();
+  assert.equal((await llamar(`/api/admin/pagos/${pago.id}/corregir`, { metodo: "POST", cookie: admin, datos: { monto: 0 } })).status, 400, "sin razón no");
+  assert.equal((await llamar(`/api/admin/pagos/${pago.id}/corregir`, { metodo: "POST", cookie: admin, datos: { monto: 0, razon: "Alumna fundadora, no pagó" } })).status, 200);
+  r = (await llamar("/api/admin/pagos", { cookie: admin })).j;
+  assert.equal(r.cuenta.total, 300);
+  assert.ok(r.cuenta.lista_cortesias.some((x) => x.nota === "Alumna fundadora, no pagó"));
+  assert.equal((await llamar("/api/yo", { cookie: c })).j.niveles.intermedio.comprado, true, "el acceso no cambia");
+  // Pago de Mercado Pago: no se corrige.
+  env.DB._db.prepare("INSERT INTO pagos (alumno_id, mp_id, monto, estado, fecha, concepto) VALUES (?, 'pay:999', 400, 'aprobado', ?, 'nivel:avanzado')").run(ana.id, new Date().toISOString());
+  const mp = env.DB._db.prepare("SELECT id FROM pagos WHERE mp_id = 'pay:999'").get();
+  assert.equal((await llamar(`/api/admin/pagos/${mp.id}/corregir`, { metodo: "POST", cookie: admin, datos: { monto: 0, razon: "prueba prueba" } })).status, 403);
+});
