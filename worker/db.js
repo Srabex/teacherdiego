@@ -109,6 +109,9 @@ const MIGRACIONES = [
   { nombre: "mig_recordatorios", sql: "CREATE TABLE IF NOT EXISTS recordatorios (clave TEXT PRIMARY KEY, fecha TEXT NOT NULL)" },
   // Referidos (12 dic 2026): quién recomendó a quién y el mes gratis que se ganó (una vez por referido).
   { nombre: "mig_referido_por", sql: "ALTER TABLE alumnos ADD COLUMN referido_por INTEGER" },
+  // Pagos de Diego a Asesor Sebas (12 dic 2026): comisión del 10% y abonos a la plataforma, con comprobante obligatorio.
+  // No hay ruta para borrar ni editar (candado que pidió Diego); si hay un error lo corrige Sebas directo en la base.
+  { nombre: "mig_pagos_asesor", sql: "CREATE TABLE IF NOT EXISTS pagos_asesor (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, concepto TEXT NOT NULL, monto INTEGER NOT NULL, referencia TEXT, archivo BLOB NOT NULL, archivo_tipo TEXT NOT NULL, archivo_nombre TEXT, creado_por TEXT, creado TEXT NOT NULL)" },
   { nombre: "mig_referidos", sql: "CREATE TABLE IF NOT EXISTS referidos (referido_id INTEGER PRIMARY KEY, referidor_id INTEGER NOT NULL, fecha TEXT NOT NULL, aplicado INTEGER NOT NULL DEFAULT 0)" },
 ];
 

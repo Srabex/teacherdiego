@@ -573,6 +573,79 @@ document.addEventListener("click", (e) => {
   a.download = `Teacher Diego - estado de cuenta ${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
 });
+// ---------- Pagos a Asesor Sebas (12 dic 2026): la comisión del 10% y los abonos a la plataforma, con comprobante ----------
+// Candado: se registran con comprobante y ya no se pueden quitar desde el panel.
+const p0 = (v) => (v ? pesos(v) : "$0");
+// ¿A dónde se fue el dinero? (12 dic 2026, Diego): resumen automático, sin capturar gastos.
+// De lo que ha entrado: comisión pagada, comisión por pagar, abonos a la plataforma y lo que queda para Diego.
+function destinoDinero(c) {
+  const a = c.asesor;
+  if (!a || !c.total) return "";
+  const partes = [
+    ["Para ti (uso libre)", Math.max(0, c.total - a.comision.pagado - a.comision.pendiente - (a.plataforma.abonado - a.plataforma.previo)), "#2148A0"],
+    ["10% Asesor Sebas (pagado)", a.comision.pagado, "#17804A"],
+    ["10% Asesor Sebas (por pagar)", a.comision.pendiente, "#E8A93A"],
+    ["Abonos a la plataforma", a.plataforma.abonado - a.plataforma.previo, "#C8102E"],
+  ].filter(([, v]) => v > 0);
+  const suma = partes.reduce((t, [, v]) => t + v, 0) || 1;
+  return `<h3>¿A dónde se fue el dinero?</h3>
+    <p class="ayuda">De los ${p0(c.total)} que han entrado por la plataforma. Se calcula solo con los pagos que registras abajo.</p>
+    <div class="destino-barra">${partes.map(([t, v, col]) => `<span style="flex:${v};background:${col}" title="${t}: ${p0(v)}"></span>`).join("")}</div>
+    <div class="destino-lista">${partes.map(([t, v, col]) => `<div><i style="background:${col}"></i>${t}<b>${p0(v)}</b><small>${Math.round((100 * v) / suma)}%</small></div>`).join("")}</div>`;
+}
+
+function seccionAsesor(a) {
+  if (!a) return "";
+  return `<h3>Pagos a Asesor Sebas</h3>
+    <p class="ayuda">Aquí registras lo que le pagas a Asesor Sebas, siempre con tu comprobante. En cuanto lo subes, la comisión de ese mes queda con su palomita ✓. Por seguridad, un pago registrado ya no se puede quitar desde aquí.</p>
+    <div class="cifras">
+      <div class="cifra"><b>${p0(a.comision.pendiente)}</b><span>Comisión pendiente${a.comision.adelantado ? ` · ${p0(a.comision.adelantado)} pagado por adelantado` : ""}</span></div>
+      <div class="cifra"><b>${p0(a.comision.pagado)}</b><span>Comisión pagada</span></div>
+      <div class="cifra"><b>${p0(a.plataforma.restante)}</b><span>Falta de la plataforma (llevas ${p0(a.plataforma.abonado)} de ${p0(a.plataforma.total)})</span></div>
+    </div>
+    <div class="fila-btns" style="margin:10px 0 12px"><button class="btn btn-rojo btn-chico" id="pago-asesor" data-com="${a.comision.pendiente}" data-plat="${a.plataforma.restante}">Registrar pago a Asesor Sebas</button></div>
+    <div class="lista" style="margin-bottom:22px">${a.pagos.length ? a.pagos.map((p) => `<div class="fila" style="cursor:default">
+      <div><div class="nom">🔒 ${p.concepto === "comision" ? "Comisión 10%" : "Abono a la plataforma"} · ${p0(p.monto)}</div><div class="sub">${fechaCorta(p.fecha)}${p.referencia ? ` · ref. ${esc(p.referencia)}` : ""}</div></div>
+      <div><a class="btn btn-claro btn-chico" href="/api/admin/pagos-asesor/${p.id}/comprobante" target="_blank" rel="noopener">Ver comprobante</a></div><div></div></div>`).join("") : `<div class="vacio">Todavía no hay pagos registrados.</div>`}</div>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#pago-asesor");
+  if (!b) return;
+  const hoyMx = new Date(Date.now() - 6 * 36e5).toISOString().slice(0, 10);
+  dlg("Pago a Asesor Sebas", `<form id="f-asesor">
+    <div class="dos"><div><label>¿Qué pagas?</label><select name="concepto"><option value="comision">Comisión 10%</option><option value="plataforma">Abono a la plataforma ($5,000)</option></select></div>
+      <div><label>Monto</label><input name="monto" type="number" inputmode="numeric" min="1" required value="${Number(b.dataset.com) || ""}"></div></div>
+    <div class="dos"><div><label>Fecha del pago</label><input name="fecha" type="date" value="${hoyMx}"></div>
+      <div><label>Referencia o folio (opcional)</label><input name="referencia" maxlength="80"></div></div>
+    <label>Comprobante (foto o PDF)</label><input name="comprobante" type="file" accept="image/*,application/pdf" required>
+    <p class="ayuda">Sin comprobante no se registra. Una vez guardado queda con candado 🔒.</p>
+    <div class="fila-btns"><button class="btn btn-rojo btn-chico">Registrar pago</button></div></form>`);
+  const f = $("#f-asesor");
+  f.elements.concepto.addEventListener("change", () => { f.elements.monto.value = (f.elements.concepto.value === "comision" ? Number(b.dataset.com) : Number(b.dataset.plat)) || ""; });
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = f.querySelector("button"); btn.disabled = true; btn.textContent = "Subiendo…";
+    try {
+      const datos = new FormData(f);
+      const arch = datos.get("comprobante");
+      if (arch && /^image\//.test(arch.type)) datos.set("comprobante", await achicarImagen(arch), "comprobante.jpg");
+      const res = await fetch("/api/admin/pagos-asesor", { method: "POST", body: datos, credentials: "same-origin" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "No se pudo registrar.");
+      cerrar(); aviso("Pago registrado con su comprobante ✓"); cargarPagos();
+    } catch (err) { aviso(err.message); btn.disabled = false; btn.textContent = "Registrar pago"; }
+  });
+});
+/** Fotos del celular: se achican a 1600 px en JPEG para que pesen poco. */
+async function achicarImagen(archivo) {
+  const img = await createImageBitmap(archivo).catch(() => null);
+  if (!img) return archivo;
+  const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return await new Promise((ok) => c.toBlob((b) => ok(b || archivo), "image/jpeg", 0.8));
+}
+
 async function cargarPagos() {
   const r = await api("/api/admin/pagos");
   cuenta = r.cuenta;
@@ -593,17 +666,19 @@ async function cargarPagos() {
       <div class="cifra"><b>${r.ubicacion.examenes}</b><span>Exámenes de ubicación (30 días)${r.ubicacion.examenes ? ` · promedio ${r.ubicacion.promedio}% · ${r.ubicacion.intermedio} para Intermedio` : ""}</span></div>
     </div>
     <h3>Estado de cuenta</h3>
-    <p class="ayuda">Todo lo que ha entrado por la plataforma: Mercado Pago, transferencias confirmadas y pagos que registras a mano (efectivo). Las cortesías no suman. Tus gastos llévalos por fuera.</p>
+    <p class="ayuda">Todo lo que ha entrado por la plataforma: Mercado Pago, transferencias confirmadas y pagos que registras a mano (efectivo). Las cortesías no suman.</p>
     <div class="cifras">
       <div class="cifra"><b>${pesos(r.cuenta.total)}</b><span>Ha entrado en total</span></div>
       <div class="cifra"><b>${r.cuenta.alumnos}</b><span>Alumnos que han pagado</span></div>
       <div class="cifra"><b>${r.cuenta.cortesias}</b><span>Cortesías dadas</span></div>
     </div>
     ${r.cuenta.meses.length ? `<div class="tabla-cuenta"><table><thead><tr><th>Mes</th><th>Pagos</th><th>Mercado Pago</th><th>Transferencia</th><th>Efectivo</th><th>Total</th><th>Asesor Sebas</th></tr></thead><tbody>
-      ${r.cuenta.meses.map((m) => `<tr><td>${mesLargo(m.mes)}</td><td>${m.pagos}</td><td>${m.mercadopago ? pesos(m.mercadopago) : "$0"}</td><td>${m.transferencia ? pesos(m.transferencia) : "$0"}</td><td>${m.efectivo ? pesos(m.efectivo) : "$0"}</td><td><b>${pesos(m.total)}</b></td><td>${m.comision != null ? pesos(m.comision) : `<span class="sub">${m.comision_10 ? pesos(m.comision_10) : "$0"} · aún no aplica</span>`}</td></tr>`).join("")}
+      ${r.cuenta.meses.map((m) => `<tr><td>${mesLargo(m.mes)}</td><td>${m.pagos}</td><td>${m.mercadopago ? pesos(m.mercadopago) : "$0"}</td><td>${m.transferencia ? pesos(m.transferencia) : "$0"}</td><td>${m.efectivo ? pesos(m.efectivo) : "$0"}</td><td><b>${pesos(m.total)}</b></td><td>${m.comision != null ? `${pesos(m.comision)} ${m.comision_estado === "pagado" ? `<span class="pill-ok">✓ pagado</span>` : m.comision_estado === "parcial" ? `<span class="pill-parcial">abonado ${pesos(m.comision_pagada)}</span>` : m.comision ? `<span class="pill-pend">pendiente</span>` : ""}` : `<span class="sub">${m.comision_10 ? pesos(m.comision_10) : "$0"} · aún no aplica</span>`}</td></tr>`).join("")}
     </tbody></table></div>` : ""}
     <p class="ayuda" style="margin-top:6px">Asesor Sebas: ${r.cuenta.comision.porcentaje}% de lo que entra en el mes${r.cuenta.comision.minimo ? `, mínimo ${pesos(r.cuenta.comision.minimo)}` : ""}, ${r.cuenta.comision.desde ? `desde ${mesLargo(r.cuenta.comision.desde)}` : "en cuanto se liquiden los $5,000 de la plataforma"}. Las cortesías no cuentan.</p>
     <div class="fila-btns" style="margin:10px 0 22px"><button class="btn btn-azul btn-chico" id="bajar-cuenta">Descargar estado de cuenta (Excel)</button></div>
+    ${destinoDinero(r.cuenta)}
+    ${seccionAsesor(r.cuenta.asesor)}
     <h3>Últimos pagos</h3>
     <div class="lista">${r.pagos.length ? r.pagos.map((p) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(p.nombre || "—")}</div><div class="sub">${fechaCorta(p.fecha)} · ${concepto(p.concepto)} · ${/^(manual|transf):/.test(String(p.mp_id)) ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div><div>${pesos(p.monto)}</div><div></div></div>`).join("") : `<div class="vacio">Aún no hay pagos.</div>`}</div>
     <h3 style="margin-top:26px">Avisos de Mercado Pago</h3>

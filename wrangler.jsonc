@@ -52,6 +52,9 @@
     "COMISION_PORCENTAJE": "10",
     "COMISION_MINIMO": "0",
     "COMISION_DESDE": "2026-12",
+    // Plataforma: total acordado y lo que Diego ya había abonado antes de registrar pagos en el panel (2 × $200, 11 dic 2026).
+    "PLATAFORMA_TOTAL": "5000",
+    "PLATAFORMA_PAGADO_PREVIO": "400",
     // Cuenta de Cloudflare de Sebas (videos en Cloudflare Stream).
     "CF_ACCOUNT_ID": "a09ffdd2bda672d4af69975e08ddaaca"
   },

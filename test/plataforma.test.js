@@ -706,3 +706,40 @@ test("panel (12 dic 2026): cortesía de un solo nivel, mes de asesorías de cort
   env.COMISION_MINIMO = "400";
   assert.equal((await llamar("/api/admin/pagos", { cookie: admin })).j.cuenta.meses[0].comision, 400, "si algún día se pone mínimo");
 });
+
+test("pagos a Asesor Sebas (12 dic 2026): con comprobante obligatorio, palomita por mes y sin forma de borrarlos", async () => {
+  Object.assign(env, { COMISION_DESDE: hoyLocal().slice(0, 7), COMISION_MINIMO: "0", PLATAFORMA_TOTAL: "5000", PLATAFORMA_PAGADO_PREVIO: "400" });
+  const admin = await entrar("diego@demo.mx");
+  const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const ana = (await llamar("/api/yo", { cookie: c })).j;
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 400, metodo: "transferencia" } });
+  const subir = async (campos, conArchivo = true) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(campos)) fd.set(k, v);
+    if (conArchivo) fd.set("comprobante", new Blob([new Uint8Array([37, 80, 68, 70])], { type: "application/pdf" }), "comp.pdf");
+    const res = await worker.fetch(new Request("http://localhost/api/admin/pagos-asesor", { method: "POST", headers: { Cookie: admin }, body: fd }), env);
+    return { status: res.status, j: await res.json() };
+  };
+  let r = (await llamar("/api/admin/pagos", { cookie: admin })).j.cuenta;
+  assert.equal(r.meses[0].comision, 40);
+  assert.equal(r.meses[0].comision_estado, "pendiente");
+  assert.equal(r.asesor.comision.pendiente, 40);
+  assert.equal(r.asesor.plataforma.restante, 4600);
+  // Sin comprobante no se registra.
+  assert.equal((await subir({ concepto: "comision", monto: "40" }, false)).status, 400);
+  const ok = await subir({ concepto: "comision", monto: "40", referencia: "SPEI 123" });
+  assert.equal(ok.status, 200, JSON.stringify(ok.j));
+  await subir({ concepto: "plataforma", monto: "100" });
+  r = (await llamar("/api/admin/pagos", { cookie: admin })).j.cuenta;
+  assert.equal(r.meses[0].comision_estado, "pagado");
+  assert.equal(r.asesor.comision.pendiente, 0);
+  assert.equal(r.asesor.plataforma.restante, 4500);
+  assert.equal(r.asesor.pagos.length, 2);
+  // El comprobante se puede ver; no hay forma de borrar el pago.
+  const comp = await worker.fetch(new Request(`http://localhost/api/admin/pagos-asesor/${ok.j.id}/comprobante`, { headers: { Cookie: admin } }), env);
+  assert.equal(comp.headers.get("Content-Type"), "application/pdf");
+  assert.equal((await llamar(`/api/admin/pagos-asesor/${ok.j.id}`, { metodo: "DELETE", cookie: admin })).status, 404);
+  // Un alumno no puede registrar pagos a Asesor Sebas.
+  const fd = new FormData(); fd.set("concepto", "comision"); fd.set("monto", "1");
+  assert.equal((await worker.fetch(new Request("http://localhost/api/admin/pagos-asesor", { method: "POST", headers: { Cookie: c }, body: fd }), env)).status, 403);
+});

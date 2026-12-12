@@ -329,6 +329,33 @@ export async function rutasAdmin(request, env, url, r) {
   }
 
   // ---------- Pagos ----------
+  // Pago de Diego a Asesor Sebas con comprobante (foto o PDF). Solo se agrega: no hay ruta para quitarlo.
+  if (pathname === "/api/admin/pagos-asesor" && m === "POST") {
+    if (Number(request.headers.get("Content-Length") || 0) > 3_000_000) throw new Publico("El comprobante pesa demasiado (máx. 2 MB).");
+    let f;
+    try { f = await request.formData(); } catch { throw new Publico("Datos inválidos."); }
+    const concepto = f.get("concepto") === "plataforma" ? "plataforma" : f.get("concepto") === "comision" ? "comision" : null;
+    if (!concepto) throw new Publico("¿Es comisión o abono a la plataforma?");
+    const monto = Math.round(Number(f.get("monto")));
+    if (!(monto > 0) || monto > 1_000_000) throw new Publico("Escribe el monto que pagaste.");
+    const fecha = esFecha(f.get("fecha")) ? f.get("fecha") : hoy;
+    const archivo = f.get("comprobante");
+    if (!archivo || typeof archivo === "string" || !archivo.size) throw new Publico("Falta el comprobante: sin comprobante no se registra el pago.");
+    const tipo = String(archivo.type || "");
+    if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(tipo)) throw new Publico("El comprobante debe ser foto (JPG, PNG) o PDF.");
+    if (archivo.size > 2_000_000) throw new Publico("El comprobante pesa demasiado (máx. 2 MB).");
+    const bytes = new Uint8Array(await archivo.arrayBuffer());
+    const r2 = await env.DB.prepare("INSERT INTO pagos_asesor (fecha, concepto, monto, referencia, archivo, archivo_tipo, archivo_nombre, creado_por, creado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(fecha, concepto, monto, limpiar(f.get("referencia"), 80) || null, bytes, tipo, limpiar(archivo.name, 80) || null, r.a.correo, iso()).run();
+    return json({ ok: true, id: r2?.meta?.last_row_id ?? r2?.lastInsertRowid });
+  }
+  if ((mm = /^\/api\/admin\/pagos-asesor\/(\d+)\/comprobante$/.exec(pathname)) && m === "GET") {
+    const p = await env.DB.prepare("SELECT archivo, archivo_tipo, archivo_nombre FROM pagos_asesor WHERE id = ?").bind(mm[1]).first();
+    if (!p) throw new Publico("No encontrado.", 404);
+    const datos = p.archivo instanceof Uint8Array ? p.archivo : new Uint8Array(p.archivo);
+    return new Response(datos, { headers: { "Content-Type": p.archivo_tipo, "Content-Disposition": `inline; filename="comprobante-${mm[1]}${p.archivo_tipo === "application/pdf" ? ".pdf" : ".jpg"}"`, "Cache-Control": "private, no-store" } });
+  }
+
   if (pathname === "/api/admin/pagos" && m === "GET") {
     const [todos, pagos, avisos, ub, transf] = await Promise.all([
       env.DB.prepare("SELECT p.fecha, p.monto, p.mp_id, p.detalle, p.concepto, p.alumno_id, a.nombre FROM pagos p LEFT JOIN alumnos a ON a.id = p.alumno_id ORDER BY p.fecha").all(),
@@ -360,7 +387,25 @@ export async function rutasAdmin(request, env, url, r) {
       x.comision_10 = Math.round((x.total * porc) / 100);
       x.comision = desde && x.mes >= desde ? Math.max(minimo, x.comision_10) : null;
     }
-    const cuenta = { total, alumnos: pagaron.size, cortesias, comision: { porcentaje: porc, minimo, desde }, meses: [...meses.values()].reverse(),
+    // Pagos a Asesor Sebas: lo pagado de comisión se reparte del mes más viejo al más nuevo (palomita por mes).
+    const pa = (await env.DB.prepare("SELECT id, fecha, concepto, monto, referencia, archivo_tipo, archivo_nombre, creado_por, creado FROM pagos_asesor ORDER BY fecha, id").all()).results;
+    const pagadoCom = pa.filter((p) => p.concepto === "comision").reduce((t, p) => t + (Number(p.monto) || 0), 0);
+    const abonos = pa.filter((p) => p.concepto === "plataforma").reduce((t, p) => t + (Number(p.monto) || 0), 0);
+    let resto = pagadoCom, comTotal = 0;
+    for (const x of [...meses.values()].sort((a, b) => a.mes.localeCompare(b.mes))) {
+      if (x.comision == null) continue;
+      comTotal += x.comision;
+      const cubre = Math.min(resto, x.comision); resto -= cubre;
+      x.comision_pagada = cubre;
+      x.comision_estado = cubre >= x.comision ? "pagado" : cubre > 0 ? "parcial" : "pendiente";
+    }
+    const totalPlat = Number(env.PLATAFORMA_TOTAL || 5000), previo = Number(env.PLATAFORMA_PAGADO_PREVIO || 0);
+    const asesor = {
+      comision: { total: comTotal, pagado: pagadoCom, pendiente: Math.max(0, comTotal - pagadoCom), adelantado: Math.max(0, pagadoCom - comTotal) },
+      plataforma: { total: totalPlat, previo, abonado: previo + abonos, restante: Math.max(0, totalPlat - previo - abonos) },
+      pagos: pa.reverse(),
+    };
+    const cuenta = { asesor, total, alumnos: pagaron.size, cortesias, comision: { porcentaje: porc, minimo, desde }, meses: [...meses.values()].reverse(),
       movimientos: todos.results.map((p) => ({ fecha: p.fecha, nombre: p.nombre, concepto: p.concepto, monto: Number(p.monto) || 0, medio: medio(p) })).reverse() };
     return json({
       cuenta,
