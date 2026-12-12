@@ -275,12 +275,19 @@ textarea { min-height: 120px; resize: vertical; }
 @media (max-width: 760px) { .examen-gancho { grid-template-columns: 1fr; } }
 .examen-mini .ico-ub { width: 46px; height: 46px; border-radius: 14px; background: var(--rojo); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 1.3rem; }
 
-/* Cada nivel con su color (10 dic 2026, Diego): Básico marino, Intermedio azul, Avanzado rojo oscuro */
+/* Cada nivel con el color de su manual de la portada (11 dic 2026, Sebas): de claro a oscuro = de principiante a avanzado.
+   Básico perla con lomo azul, Intermedio azul con lomo marino, Avanzado marino con lomo rojo. El rojo queda solo para acentos. */
+.nivel.nivel-basico, .nivel.nivel-intermedio, .nivel.nivel-avanzado { border-left-width: 12px; }
+.nivel.nivel-basico { background: #fff; border-color: var(--linea); border-left-color: var(--azul); color: var(--marino); box-shadow: 0 18px 40px rgba(19, 35, 63, .16); }
+.nivel.nivel-basico h3, .nivel.nivel-basico .precio { color: var(--marino); }
+.nivel.nivel-basico .para, .nivel.nivel-basico .precio small { color: var(--gris); }
+.nivel.nivel-basico .num, .nivel.nivel-basico li::before { color: var(--rojo); }
+.nivel.nivel-basico li { border-bottom-color: rgba(19, 35, 63, .14); }
 .nivel.nivel-intermedio, .nivel.nivel-avanzado { color: #fff; }
-.nivel.nivel-intermedio { background: var(--azul); border-color: var(--azul); }
-.nivel.nivel-avanzado { background: #8E0C22; border-color: #8E0C22; }
+.nivel.nivel-intermedio { background: var(--azul); border-color: var(--azul); border-left-color: #16337A; }
+.nivel.nivel-avanzado { background: var(--marino); border-color: var(--marino); border-left-color: var(--rojo); }
 .nivel.nivel-intermedio h3, .nivel.nivel-intermedio .precio, .nivel.nivel-avanzado h3, .nivel.nivel-avanzado .precio { color: #fff; }
 .nivel.nivel-intermedio .para, .nivel.nivel-intermedio .precio small, .nivel.nivel-avanzado .para, .nivel.nivel-avanzado .precio small { color: rgba(255, 255, 255, .78); }
 .nivel.nivel-intermedio .num, .nivel.nivel-intermedio li::before { color: #FFD3DA; }
-.nivel.nivel-avanzado .num, .nivel.nivel-avanzado li::before { color: #FFC9D1; }
+.nivel.nivel-avanzado .num, .nivel.nivel-avanzado li::before { color: #FF8FA0; }
 .nivel.nivel-intermedio li, .nivel.nivel-avanzado li { border-bottom-color: rgba(255, 255, 255, .2); }
