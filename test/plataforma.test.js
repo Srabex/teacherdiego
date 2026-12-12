@@ -699,4 +699,8 @@ test("panel (12 dic 2026): cortesía de un solo nivel, mes de asesorías de cort
   assert.equal(r.cuenta.cortesias, 2);
   assert.equal(r.cuenta.meses[0].efectivo, 300);
   assert.equal(r.cuenta.movimientos.length, 3);
+  assert.equal(r.cuenta.meses[0].comision_10, 30);
+  assert.equal(r.cuenta.meses[0].comision, null, "sin COMISION_DESDE todavía no aplica");
+  env.COMISION_DESDE = hoyLocal().slice(0, 7);
+  assert.equal((await llamar("/api/admin/pagos", { cookie: admin })).j.cuenta.meses[0].comision, 400, "mínimo $400");
 });

@@ -47,6 +47,11 @@
     "TRANSFERENCIA_BENEFICIARIO": "Diego Alejandro Ramírez Tejeda",
     "TRANSFERENCIA_CLABE": "638180010167404591",
     "TRANSFERENCIA_BANCO": "Nu México",
+    // Comisión Asesor Sebas (acuerdo 12 dic 2026): 10% de lo que entra al mes, mínimo $400, desde que se liquiden los $5,000.
+    // Poner COMISION_DESDE = "AAAA-MM" (primer mes que aplica) cuando se liquide; vacío = solo se muestra el 10% de referencia.
+    "COMISION_PORCENTAJE": "10",
+    "COMISION_MINIMO": "400",
+    "COMISION_DESDE": "",
     // Cuenta de Cloudflare de Sebas (videos en Cloudflare Stream).
     "CF_ACCOUNT_ID": "a09ffdd2bda672d4af69975e08ddaaca"
   },
