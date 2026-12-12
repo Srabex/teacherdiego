@@ -521,3 +521,15 @@ test("recordatorios (11 dic 2026): nivel a 30 y 3 días, asesorías a 3 días, u
   assert.equal(await mandarRecordatorios(env, ms), 2);
   assert.equal(await mandarRecordatorios(env, ms), 0); // no repite
 });
+
+test("teacherdiego.com/asesoria (11 dic 2026): lleva al Zoom solo con suscripción vigente", async () => {
+  const ir = async (cookie) => (await worker.fetch(new Request("http://localhost/asesoria", { headers: cookie ? { Cookie: cookie } : {} }), env)).headers.get("location");
+  const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  await env.DB.prepare("UPDATE asesorias SET liga = 'https://us05web.zoom.us/j/123'").run();
+  assert.match(await ir(null), /\/entrar\?volver=asesoria$/);
+  const a = await env.DB.prepare("SELECT id FROM alumnos WHERE correo = 'ana@demo.mx'").first();
+  await env.DB.prepare("DELETE FROM compras WHERE alumno_id = ?").bind(a.id).run();
+  assert.match(await ir(c), /\/clases$/);
+  await env.DB.prepare("INSERT INTO compras (alumno_id, nivel, desde, asesorias_hasta) VALUES (?, 'basico', '2026-12-01', '2099-01-01')").bind(a.id).run();
+  assert.equal(await ir(c), "https://us05web.zoom.us/j/123");
+});

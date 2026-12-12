@@ -104,7 +104,7 @@ $("#paso-codigo").addEventListener("submit", async (e) => {
   e.preventDefault();
   await enviar(e.target, async () => {
     const yo = await api("/api/entrar", { metodo: "POST", datos: { correo, codigo: $("#codigo").value } });
-    location.href = yo.admin ? "/admin" : "/clases";
+    location.href = q.get("volver") === "asesoria" ? "/asesoria" : yo.admin ? "/admin" : "/clases";
   });
 });
 
@@ -114,7 +114,7 @@ try {
   const reg = JSON.parse(sessionStorage.getItem("td_reg") || "null");
   if (reg) { $("#r-nombre").value = reg.nombre || ""; $("#r-correo").value = reg.correo || ""; $("#r-wa").value = reg.whatsapp || ""; $("#correo").value = reg.correo || ""; }
 } catch {}
-api("/api/yo").then((yo) => { location.replace(yo.admin ? "/admin" : "/clases"); }).catch(() => ver(q.get("registro") ? "registro" : "correo"));
+api("/api/yo").then((yo) => { location.replace(q.get("volver") === "asesoria" ? "/asesoria" : yo.admin ? "/admin" : "/clases"); }).catch(() => ver(q.get("registro") ? "registro" : "correo"));
 </script>
 </body>
 </html>

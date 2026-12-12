@@ -30,6 +30,20 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
 
+    // Liga corta de la asesoría (11 dic 2026, Diego): teacherdiego.com/asesoria → su Zoom, SOLO para quien tiene la suscripción
+    // vigente (o admin). Así la liga es bonita y no se puede pasar a quien no paga. Sin sesión → entrar; sin suscripción → a suscribirse.
+    if (/^\/(asesoria|asesorias)\/?$/.test(url.pathname)) {
+      await asegurarTablas(env);
+      const r = await sesionActual(env, request);
+      const ir = (u) => new Response(null, { status: 302, headers: { Location: u, "Cache-Control": "no-store" } });
+      if (!r) return ir(`${url.origin}/entrar?volver=asesoria`);
+      const conAses = Object.entries(r.niveles).filter(([, n]) => n.asesorias).map(([k]) => k);
+      if (!conAses.length) return ir(`${url.origin}/clases`);
+      const { results } = await env.DB.prepare("SELECT nivel, liga FROM asesorias WHERE liga IS NOT NULL AND liga <> ''").all();
+      const a = results.find((x) => conAses.includes(x.nivel)) || (r.admin ? results[0] : null);
+      return ir(a?.liga || `${url.origin}/clases`);
+    }
+
     // Liga corta de la clase en vivo (para imágenes y redes): teacherdiego.com/clase → liga de Zoom de Diego (var CLASE_EN_VIVO).
     if (/^\/(clase|envivo|zoom)\/?$/.test(url.pathname)) {
       if (env.CLASE_EN_VIVO) return new Response(null, { status: 302, headers: { Location: env.CLASE_EN_VIVO, "Cache-Control": "no-store" } });
