@@ -8,6 +8,7 @@ import { rutasAdmin } from "./admin.js";
 import { rutasPago, avisoMP, precios } from "./mp.js";
 import { rutasUbicacion } from "./ubicacion.js";
 import { reproductor } from "./stream.js";
+import { mandarRecordatorios } from "./recordatorios.js";
 
 const SEGURIDAD = {
   "X-Content-Type-Options": "nosniff",
@@ -16,6 +17,10 @@ const SEGURIDAD = {
 };
 
 export default {
+  // Recordatorios de vencimiento (nivel y asesorías) una vez al día.
+  async scheduled(evento, env, ctx) {
+    ctx.waitUntil((async () => { await asegurarTablas(env); await mandarRecordatorios(env); })());
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
 
@@ -44,7 +49,7 @@ export default {
       if (url.pathname === "/api/mp/aviso" && request.method === "POST") return await avisoMP(request, env, url);
       // Datos públicos de la landing (precios y WhatsApp salen de wrangler.jsonc, un solo lugar).
       if (url.pathname === "/api/publico" && request.method === "GET") {
-        return json({ precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, clase_en_vivo: !!env.CLASE_EN_VIVO }, 200, { "Cache-Control": "public, max-age=300" });
+        return json({ precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: !!env.TRANSFERENCIA_CLABE, clase_en_vivo: !!env.CLASE_EN_VIVO }, 200, { "Cache-Control": "public, max-age=300" });
       }
 
       // Examen de ubicación y clase gratis: sin cuenta.

@@ -122,3 +122,8 @@ Objetivo: que se registren y paguen solos (pago único por nivel en Mercado Pago
 - Diego deja **una sola asesoría general los miércoles de 8 a 9 pm** para los tres niveles: lo configura él en panel → Asesorías poniendo el mismo día, hora y liga de Zoom en Básico, Intermedio y Avanzado (no requiere código). El texto ya no dice "con alumnos de tu nivel".
 - Pedido sin decidir por Sebas: primer mes de asesorías gratis al comprar un nivel (no está construido).
 
+## Embudo y recordatorios (11 dic 2026, ruta que definió Sebas)
+- **Ruta:** pauta/redes → examen de ubicación → resultado con su nivel → "Comprar" → `/entrar?registro=1&nivel=…` con **sus datos ya rellenados** (el examen los guarda en `sessionStorage.td_reg`) → código → `/clases` abre solo **"¿Cómo quieres pagar?"** (Mercado Pago o transferencia) si no tiene ese nivel. `/api/publico` ahora dice `transferencia: true` para que portada y examen manden a comprar aunque no hubiera Mercado Pago.
+- **Recordatorios por correo** (`worker/recordatorios.js`, cron diario `0 15 * * *` = 9 am centro, handler `scheduled` en `index.js`): nivel a 30 y a 3 días de vencer (renovar o subir al siguiente nivel) y suscripción de asesorías a 3 días (seguir otro mes). Una vez por clave en la tabla `recordatorios`; no a cortesías ni bajas. Ligas a `/entrar?nivel=…` (abre el pago).
+- **Escalera:** a quien tiene asesorías vigentes le sale abajo "¿Quieres avanzar más rápido? Toma clases particulares…" (WhatsApp). A quien no, la caja de suscribirse con el relojito.
+

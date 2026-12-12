@@ -104,6 +104,8 @@ const MIGRACIONES = [
   // Transferencias avisadas por el alumno (11 dic 2026): quedan "pendiente" hasta que Diego confirma (se registra la compra) o descarta.
   { nombre: "mig_transferencias", sql: `CREATE TABLE IF NOT EXISTS transferencias (id INTEGER PRIMARY KEY AUTOINCREMENT, alumno_id INTEGER NOT NULL,
     concepto TEXT NOT NULL, nivel TEXT NOT NULL, monto INTEGER NOT NULL, fecha TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'pendiente', resuelto TEXT)` },
+  // Recordatorios por correo ya mandados (11 dic 2026): uno por clave (tipo:alumno:nivel:fecha de vencimiento).
+  { nombre: "mig_recordatorios", sql: "CREATE TABLE IF NOT EXISTS recordatorios (clave TEXT PRIMARY KEY, fecha TEXT NOT NULL)" },
 ];
 
 const LECCION_EJEMPLO = `# Actividad 1 · Ejemplo

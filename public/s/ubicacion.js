@@ -21,6 +21,8 @@ $("#datos").addEventListener("submit", async (e) => {
   if (String(f.whatsapp).replace(/\D/g, "").length < 10) return err("Tu WhatsApp debe tener 10 dígitos.");
   $("#error-datos").hidden = true;
   datos = f;
+  // Para que al comprar no vuelva a escribir sus datos (11 dic 2026): /entrar los rellena.
+  try { sessionStorage.setItem("td_reg", JSON.stringify({ nombre: f.nombre, correo: f.correo, whatsapp: f.whatsapp })); } catch {}
   const btn = e.submitter; btn.disabled = true;
   try {
     preguntas = (await api("/api/ubicacion")).preguntas;
@@ -72,7 +74,7 @@ async function enviar(btn) {
 
 /** Liga para comprar: con Mercado Pago conectado va a crear cuenta y pagar; si no, a WhatsApp. */
 function ligaCompra(que, msg) {
-  if (!publico.pago_en_linea && publico.whatsapp) return { href: ligaWA(publico.whatsapp, msg), externo: true };
+  if (!publico.pago_en_linea && !publico.transferencia && publico.whatsapp) return { href: ligaWA(publico.whatsapp, msg), externo: true };
   return { href: `/entrar?registro=1&nivel=${que}`, externo: false };
 }
 const boton = (clase, texto, l) => `<a class="btn ${clase}" href="${l.href}" ${l.externo ? 'target="_blank" rel="noopener"' : ""}>${texto}</a>`;

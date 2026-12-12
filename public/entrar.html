@@ -109,6 +109,11 @@ $("#paso-codigo").addEventListener("submit", async (e) => {
 });
 
 // Si ya hay sesión, directo a su lugar.
+// Viene del examen de ubicación: sus datos ya están, solo confirma (11 dic 2026).
+try {
+  const reg = JSON.parse(sessionStorage.getItem("td_reg") || "null");
+  if (reg) { $("#r-nombre").value = reg.nombre || ""; $("#r-correo").value = reg.correo || ""; $("#r-wa").value = reg.whatsapp || ""; $("#correo").value = reg.correo || ""; }
+} catch {}
 api("/api/yo").then((yo) => { location.replace(yo.admin ? "/admin" : "/clases"); }).catch(() => ver(q.get("registro") ? "registro" : "correo"));
 </script>
 </body>

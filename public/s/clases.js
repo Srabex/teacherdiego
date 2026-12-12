@@ -44,6 +44,9 @@ async function iniciar() {
   if (abrir && niveles.some((n) => n.nivel === abrir) && !location.hash) location.hash = `#/n/${abrir}/clase`;
   if (q.has("comprar")) history.replaceState(null, "", `/clases${location.hash}`);
   ruta();
+  // Del examen o la portada al pago sin pasos de más (11 dic 2026): si eligió un nivel que no tiene, se abre "¿Cómo quieres pagar?".
+  const elegido = niveles.find((n) => n.nivel === abrir);
+  if (elegido && (!elegido.comprado || elegido.vencido) && !yo.admin) abrirPagar(quiere === "combo" ? "combo" : "nivel", abrir);
 }
 
 async function cargar() { niveles = (await api("/api/catalogo")).niveles; }
@@ -192,7 +195,7 @@ function bandaAsesoria(n) {
     return `<div class="asesoria">
       <div><span class="en-vivo">Asesoría en vivo</span><h3>Próxima: ${fechaDia(a.proxima)}</h3><p>${cuando}${hasta}${a.nota ? ` · ${esc(a.nota)}` : ""}</p>${relojAsesoria(a)}</div>
       ${a.liga ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${esc(a.liga)}">Entrar a la asesoría</a>` : `<p>La liga aparece aquí antes de la clase.</p>`}
-    </div>`;
+    </div>${yo.whatsapp ? `<p class="ayuda escalon">¿Quieres avanzar más rápido? Toma <b>clases particulares</b> con Teacher Diego, a tu ritmo. <a target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Me interesan las clases particulares.")}">Pregúntale aquí</a></p>` : ""}`;
   }
   const renovar = yo.precios.asesorias
     ? `<button class="btn btn-rojo btn-chico" data-pagar="asesorias" data-nivel="${n.nivel}">${n.asesorias_hasta ? "Suscribirme otro mes" : "Suscribirme"} · ${pesos(yo.precios.asesorias)}</button>`

@@ -217,3 +217,4 @@ a.item { text-decoration: none; }
 .asesoria.vencida .reloj span { background: var(--perla); }
 .asesoria.vencida .reloj b { color: var(--marino); }
 .asesoria.vencida .reloj small { color: var(--gris); }
+.escalon { margin: -8px 0 18px; }

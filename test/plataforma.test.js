@@ -502,3 +502,22 @@ test("examen de ubicación: «No sé» (11 dic 2026) cuenta como error, se guard
   assert.equal(det.preguntas[0].tuya, NO_SE);
   assert.equal(det.preguntas[0].bien, false);
 });
+
+test("recordatorios (11 dic 2026): nivel a 30 y 3 días, asesorías a 3 días, una sola vez", async () => {
+  const { avisosDeHoy, mandarRecordatorios } = await import("../worker/recordatorios.js");
+  const hoy = "2026-12-11";
+  const av = avisosDeHoy([
+    { alumno_id: 1, nivel: "basico", desde: "2026-01-10", asesorias_hasta: "2026-12-14" }, // vence 2027-01-10 → 30 días; asesorías en 3
+    { alumno_id: 2, nivel: "intermedio", desde: "2025-12-14", asesorias_hasta: null },      // vence 2026-12-14 → 3 días
+    { alumno_id: 3, nivel: "basico", desde: "2026-06-01", asesorias_hasta: null },           // nada
+  ], hoy);
+  assert.deepEqual(av.map((a) => a.tipo).sort(), ["asesorias3", "nivel3", "nivel30"]);
+
+  const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  await llamar("/api/yo", { cookie: c });
+  const a = await env.DB.prepare("SELECT id FROM alumnos WHERE correo = 'ana@demo.mx'").first();
+  await env.DB.prepare("INSERT OR REPLACE INTO compras (alumno_id, nivel, desde, asesorias_hasta) VALUES (?, 'basico', '2026-01-10', '2026-12-14')").bind(a.id).run();
+  const ms = Date.parse("2026-12-11T16:00:00Z");
+  assert.equal(await mandarRecordatorios(env, ms), 2);
+  assert.equal(await mandarRecordatorios(env, ms), 0); // no repite
+});
