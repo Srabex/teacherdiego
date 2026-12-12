@@ -2,6 +2,7 @@
 // Columnas nuevas: agregar un ALTER en MIGRACIONES con su nombre; se corre una vez y queda marcado en `meta`.
 import { hoyLocal, sumarDias } from "./util.js";
 import { BASICO, examenFinalBasico } from "./contenido-basico.js";
+import { INTERMEDIO, examenFinalIntermedio } from "./contenido-intermedio.js";
 
 const TABLAS = [
   `CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT)`,
@@ -151,6 +152,7 @@ export async function asegurarTablas(env) {
   }
   await cargarBasico(env);
   await cargarExamenFinal(env);
+  await cargarIntermedio(env);
   lista = true;
 }
 
@@ -201,6 +203,31 @@ async function cargarExamenFinal(env) {
     .bind(id, "Examen final · Básico", examenFinalBasico(), new Date().toISOString()).run();
 }
 export const EXAMEN_FINAL = "Examen final · Básico";
+
+/**
+ * Carga UNA vez el nivel Intermedio (worker/contenido-intermedio.js, manual 4a edición, 12 dic 2026):
+ * 12 temas con 3 actividades + examen y el examen final. Si ya había temas del Intermedio en la base
+ * (Diego los creó a mano), no toca nada. Después Diego lo edita desde el panel.
+ */
+async function cargarIntermedio(env) {
+  if (env.SIN_CONTENIDO_BASICO) return;
+  const ap = await env.DB.prepare("INSERT OR IGNORE INTO meta (clave, valor) VALUES ('intermedio_v1', ?)").bind(new Date().toISOString()).run();
+  if (!(ap?.meta?.changes ?? ap?.changes)) return;
+  const hay = await env.DB.prepare("SELECT COUNT(*) AS n FROM modulos WHERE nivel = 'intermedio'").first();
+  if (hay?.n) return;
+  const ahora = new Date().toISOString();
+  const temas = [...INTERMEDIO.map((t, i) => ({ ...t, orden: i + 1 })),
+    { titulo: "Examen final · Intermedio", descripcion: "Repaso de los temas del Intermedio.", orden: 100,
+      lecciones: [{ titulo: "Examen final · Intermedio", tipo: "examen", texto: examenFinalIntermedio() }] }];
+  for (const t of temas) {
+    const r = await env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden, gratis) VALUES (?, ?, 'intermedio', 'normal', ?, 0)")
+      .bind(t.titulo, t.descripcion, t.orden).run();
+    const id = r?.meta?.last_row_id ?? r?.lastInsertRowid;
+    await env.DB.batch(t.lecciones.map((l, j) =>
+      env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, plan_min, orden, actualizado) VALUES (?, ?, ?, ?, 'normal', ?, ?)")
+        .bind(id, l.titulo, l.texto, l.tipo, l.tipo === "examen" ? 9 : j + 1, ahora)));
+  }
+}
 
 /** Contenido de ejemplo para que la plataforma no arranque vacía (Diego lo borra o edita desde el panel). */
 async function sembrar(env) {

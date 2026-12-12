@@ -91,6 +91,10 @@ function validarCompra(env, r, concepto, nivel) {
     if (r.niveles.basico?.comprado) throw new Publico("Ya tienes el Básico: compra solo el Intermedio.", 409, "ya_tiene");
   }
   const n = r.niveles[nivel];
+  // 12 dic 2026 (Diego): el Avanzado todavía no se vende en línea. Se ve, pero primero van Básico e Intermedio;
+  // quien ya tiene los dos le escribe a Diego y él lo registra en el panel. Renovarlo (si ya lo tuvo) sí se puede.
+  if (concepto === "nivel" && nivel === "avanzado" && !n?.comprado && !n?.vencido)
+    throw new Publico("Para el Avanzado primero necesitas el Básico y el Intermedio. Si ya los tienes, escríbele a Teacher Diego por WhatsApp.", 409, "avanzado_cerrado");
   if (concepto === "nivel" && n?.comprado) throw new Publico("Ya tienes este nivel vigente. Si quieres asesorías en vivo, suscríbete.", 409, "ya_tiene");
   if (concepto === "asesorias" && !n?.comprado) throw new Publico("Las asesorías son para alumnos del nivel: primero compra el nivel.", 409, "sin_nivel");
   const monto = precioDe(env, concepto);

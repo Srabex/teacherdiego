@@ -1,8 +1,9 @@
 // Manual PDF original de Diego con el nombre y correo del alumno al pie de cada hoja.
 // El PDF ya trae un hueco de espacios de largo fijo (herramientas/preparar-manual.py); aquí solo se escriben esos bytes.
 import * as basico from "./manuales/basico.js";
+import * as intermedio from "./manuales/intermedio.js";
 
-const MANUALES = { basico };
+const MANUALES = { basico, intermedio };
 const cache = {};
 
 export const hayPdf = (nivel) => !!MANUALES[nivel];

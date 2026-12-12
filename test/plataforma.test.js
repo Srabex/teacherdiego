@@ -533,3 +533,38 @@ test("teacherdiego.com/asesoria (11 dic 2026): lleva al Zoom solo con suscripci�
   await env.DB.prepare("INSERT INTO compras (alumno_id, nivel, desde, asesorias_hasta) VALUES (?, 'basico', '2026-12-01', '2099-01-01')").bind(a.id).run();
   assert.equal(await ir(c), "https://us05web.zoom.us/j/123");
 });
+
+test("contenido del Intermedio (12 dic 2026): 12 temas con 3 actividades y examen + examen final, una sola vez", async () => {
+  delete env.SIN_CONTENIDO_BASICO;
+  const admin = await entrar("diego@demo.mx");
+  await llamar("/api/admin/alumnos", { cookie: admin });
+  _reiniciar();
+  const cont = await llamar("/api/admin/contenido", { cookie: admin });
+  const temas = cont.j.modulos.filter((m) => m.nivel === "intermedio");
+  assert.equal(temas.length, 13);
+  assert.equal(temas[0].titulo, "Tema 1 · a, an, the");
+  assert.equal(temas[11].titulo, "Tema 12 · Prepositions");
+  assert.equal(temas[12].titulo, "Examen final · Intermedio");
+  for (const t of temas.slice(0, 12)) {
+    assert.equal(t.lecciones.filter((l) => l.tipo === "actividad").length, 3, t.titulo);
+    assert.equal(t.lecciones.filter((l) => l.tipo === "examen").length, 1, t.titulo);
+  }
+  // Revisión del texto: cada lección tiene ejercicios y toda opción múltiple tiene su correcta.
+  const { INTERMEDIO, examenFinalIntermedio } = await import("../worker/contenido-intermedio.js");
+  assert.equal(parsear(examenFinalIntermedio()).filter((b) => b.t === "opcion" || b.t === "huecos").length, 36);
+  for (const t of INTERMEDIO) for (const l of t.lecciones) {
+    const b = parsear(l.texto);
+    assert.ok(b.some((x) => ["opcion", "huecos", "abierta"].includes(x.t)), l.titulo);
+    for (const x of b.filter((x) => x.t === "opcion")) assert.ok(x.ok >= 0 && x.ops.length >= 2, `${l.titulo}: ${x.q}`);
+    for (const x of b.filter((x) => x.t === "huecos")) assert.ok(x.partes.some((p) => p.r), `${l.titulo}`);
+  }
+});
+
+test("Avanzado (12 dic 2026): se ve pero no se vende en línea; Diego lo puede registrar", async () => {
+  Object.assign(env, { TRANSFERENCIA_CLABE: "638180010167404591" });
+  const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  assert.equal((await llamar("/api/pago/transferencia", { metodo: "POST", cookie: c, datos: { concepto: "nivel", nivel: "avanzado" } })).j.codigo, "avanzado_cerrado");
+  assert.equal((await llamar("/api/pago/transferencia", { metodo: "POST", cookie: c, datos: { concepto: "nivel", nivel: "basico" } })).status, 200);
+  const cat = await llamar("/api/catalogo", { cookie: c });
+  assert.ok(cat.j.niveles.some((n) => n.nivel === "avanzado"));
+});

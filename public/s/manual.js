@@ -1,4 +1,4 @@
-// Manual del nivel para leer y descargar en PDF (Imprimir → Guardar como PDF), con el nombre y correo del alumno
+// Manual del nivel para leer en pantalla (desde el 12 dic 2026 ya no se imprime ni se descarga), con el nombre y correo del alumno
 // en la portada, en una marca de agua y al pie de cada hoja.
 import { $, api, esc, fechaCorta, marcaDeAgua, LOGO, LOGO_OSCURO } from "./comun.js";
 import { pintarHoja } from "./hoja.js";
@@ -31,8 +31,7 @@ try {
   const css = document.createElement("style");
   css.textContent = `@page { @bottom-center { content: "${pie}"; font: 8pt Poppins, sans-serif; color: #5E6677; } } @page :first { @bottom-center { content: none; } }`;
   document.head.append(css);
-  if (m.partes.length) { $("#descargar").hidden = false; $("#instruccion").hidden = false; }
-  $("#descargar").addEventListener("click", () => window.print());
+  // 12 dic 2026 (Diego): ya no se descarga ni se imprime; el manual impreso lo vende él.
 } catch (e) {
   if (e.status === 401) location.replace("/entrar");
   else $("#manual").innerHTML = `<div class="contenedor"><div class="tarjeta" style="margin-top:24px"><p>${esc(e.message)}</p><a class="btn btn-azul btn-chico" href="/clases">Volver</a></div></div>`;

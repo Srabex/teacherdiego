@@ -62,6 +62,26 @@ p { margin: 0 0 1em; }
 .encabezado nav { display: flex; gap: 22px; align-items: center; }
 .encabezado nav a:not(.btn) { color: var(--marino); text-decoration: none; font-weight: 500; font-size: .95rem; }
 @media (max-width: 760px) { .encabezado nav a:not(.btn) { display: none; } }
+/* 12 dic 2026 (Diego): 3 botones arriba: Examen gratis (azul, el más grande), Quiero empezar (rojo), Entrar (blanco). */
+.encabezado nav .btn-examen { padding: 11px 22px; font-size: .98rem; box-shadow: 0 8px 20px rgba(33, 72, 160, .25); }
+@media (max-width: 760px) {
+  .encabezado nav { gap: 6px; }
+  .encabezado nav .btn { padding: 7px 10px; font-size: .78rem; white-space: nowrap; min-height: 34px; }
+  .encabezado nav .btn-examen { padding: 8px 12px; font-size: .82rem; }
+}
+@media (max-width: 520px) { .encabezado .logo span { display: none; } .encabezado .contenedor { gap: 8px; } }
+.solo-angosto { display: none; }
+@media (max-width: 440px) { .solo-ancho { display: none; } .solo-angosto { display: inline; } }
+@media (max-width: 350px) { .encabezado nav .btn { padding: 6px 7px; font-size: .72rem; } }
+/* Llamadas a la acción al final de cada sección: discretas pero en todas partes. */
+.cta-linea { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 30px; }
+.cta-linea.izq { justify-content: flex-start; margin-top: 22px; }
+.cta-nota { text-align: center; margin: 22px auto 0; color: var(--gris, #5b6476); font-size: .95rem; }
+.cta-nota a { color: var(--azul); font-weight: 600; }
+.btn-tiktok { background: #111; color: #fff; display: inline-flex; align-items: center; gap: 8px; }
+.btn-tiktok svg { width: 16px; height: 16px; }
+.btn-tiktok:hover { background: #000; }
+.aviso-avanzado { font-size: .9rem; margin: 4px 0 12px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .1); border: 1px dashed rgba(255, 255, 255, .45); }
 
 /* Portada */
 .portada { padding: 56px 0 72px; position: relative; overflow: hidden; }
@@ -238,7 +258,7 @@ textarea { min-height: 120px; resize: vertical; }
 .protegido input, .protegido textarea { -webkit-user-select: text; user-select: text; }
 .marca-agua { position: absolute; inset: 0; pointer-events: none; z-index: 5; background-repeat: repeat; opacity: .13; }
 .marca-video { position: absolute; z-index: 6; pointer-events: none; color: rgba(255, 255, 255, .55); font: 600 13px "Poppins"; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); transition: top 1.5s, left 1.5s; white-space: nowrap; }
-@media print { body:not(.manual-pagina) * { display: none !important; } body:not(.manual-pagina)::after { content: "Contenido protegido · Teacher Diego"; display: block; font: 20px sans-serif; padding: 40px; } }
+@media print { body * { display: none !important; } body::after { content: "Contenido protegido · Teacher Diego"; display: block; font: 20px sans-serif; padding: 40px; } }
 
 /* Clase gratis + examen de ubicación (30 nov 2026) */
 .gratis-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 22px; align-items: stretch; }

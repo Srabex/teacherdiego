@@ -46,7 +46,7 @@ async function iniciar() {
   ruta();
   // Del examen o la portada al pago sin pasos de más (11 dic 2026): si eligió un nivel que no tiene, se abre "¿Cómo quieres pagar?".
   const elegido = niveles.find((n) => n.nivel === abrir);
-  if (elegido && (!elegido.comprado || elegido.vencido) && !yo.admin) abrirPagar(quiere === "combo" ? "combo" : "nivel", abrir);
+  if (elegido && (!elegido.comprado || elegido.vencido) && !yo.admin && (elegido.nivel !== "avanzado" || elegido.vencido)) abrirPagar(quiere === "combo" ? "combo" : "nivel", abrir);
 }
 
 async function cargar() { niveles = (await api("/api/catalogo")).niveles; }
@@ -97,7 +97,7 @@ async function ruta() {
 
 function pintarTabs(actual) {
   $("#niveles-tabs").innerHTML = niveles.map((n) => `<a href="#/n/${n.nivel}/clase" aria-current="${n === actual}">
-    ${esc(n.nombre)} ${n.comprado ? "" : `<span class="comprar">Comprar</span>`}</a>`).join("");
+    ${esc(n.nombre)} ${n.comprado ? "" : `<span class="comprar">${n.nivel === "avanzado" && !n.vencido ? "Pronto" : "Comprar"}</span>`}</a>`).join("");
 }
 
 // ---------- Sin niveles: elegir el primero ----------
@@ -127,6 +127,9 @@ function pintarComprar(n) {
   const temas = n.temas.filter((t) => !t.gratis && !esFinal(t)).map((t) => t.titulo);
   const basico = niveles.find((x) => x.nivel === "basico");
   const combo = n.nivel === "intermedio" && !basico?.comprado && yo.precios.combo;
+  const intermedio = niveles.find((x) => x.nivel === "intermedio");
+  const cerrado = n.nivel === "avanzado" && !n.vencido; // 12 dic 2026: el Avanzado no se vende en línea todavía
+  const tieneAmbos = basico?.comprado && intermedio?.comprado;
   $("#nivel").innerHTML = `
     <div class="comprar-nivel">
       <span class="kicker">Nivel ${esc(n.nombre)}</span>
@@ -136,13 +139,18 @@ function pintarComprar(n) {
       <ul>
         <li>${n.temas.filter((t) => !esIntro(t) && !esFinal(t)).length || 12} temas${n.temas.some(esIntro) ? " + clase de introducción" : ""}, cada uno con su clase grabada</li>
         <li>3 actividades digitales y un examen por tema; repítelos las veces que quieras y ve cómo mejoras</li>
-        <li>Tu manual como libro digital (y para imprimir)</li>
+        <li>Tu manual como libro digital</li>
         <li>El examen final del nivel</li>
         <li><b>Acceso por un año</b> desde que compras</li>
       </ul>
       ${yo.precios.asesorias ? `<p class="ayuda">¿Quieres practicar en vivo? Ya con tu nivel puedes sumar la <b>suscripción a las asesorías</b> por ${pesos(yo.precios.asesorias)} al mes${a ? `: cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}` : ""}.</p>` : ""}
+      ${cerrado ? `<p class="nota-avanzado">Para el Avanzado primero necesitas el <b>Básico</b> y el <b>Intermedio</b>.${tieneAmbos ? " Ya los tienes: escríbele a Teacher Diego y él te lo abre." : ""}</p>` : ""}
       <div class="fila-btns">
-        <button class="btn btn-rojo" data-pagar="nivel" data-nivel="${n.nivel}">${n.vencido ? "Renovar" : "Comprar"} el ${esc(n.nombre)}</button>
+        ${cerrado
+          ? (tieneAmbos
+            ? (yo.whatsapp ? `<a class="btn btn-rojo" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Ya tengo el Básico y el Intermedio y quiero el Avanzado.")}">Pedir el Avanzado a Teacher Diego</a>` : "")
+            : `<a class="btn btn-rojo" href="#/n/${basico?.comprado ? "intermedio" : "basico"}">Ver el ${basico?.comprado ? "Intermedio" : "Básico"}</a>`)
+          : `<button class="btn btn-rojo" data-pagar="nivel" data-nivel="${n.nivel}">${n.vencido ? "Renovar" : "Comprar"} el ${esc(n.nombre)}</button>`}
         ${yo.whatsapp ? `<a class="btn btn-claro" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, `Tengo una duda del nivel ${n.nombre}.`)}">Tengo una duda</a>` : ""}
       </div>
       ${combo ? `<div class="combo">
@@ -151,7 +159,7 @@ function pintarComprar(n) {
         <button class="btn btn-marino" data-pagar="combo" data-nivel="intermedio">Quiero los dos · ${pesos(yo.precios.combo)}</button>
       </div>` : ""}
       ${!temas.length ? `<p class="ayuda" style="margin-top:12px"><b>Los temas de este nivel se están grabando.</b> Te van apareciendo aquí conforme se suben, sin pagar de nuevo.</p>` : ""}
-      <p class="ayuda" style="margin-top:12px">Pagas con tarjeta, OXXO o tu cuenta de Mercado Pago. Se abre en cuanto se confirma el pago.</p>
+      ${cerrado ? "" : `<p class="ayuda" style="margin-top:12px">Pagas con Mercado Pago (tarjeta, OXXO) o por transferencia. Se abre en cuanto se confirma el pago.</p>`}
       ${temas.length ? `<div class="temas-previa"><b>Lo que vas a ver</b><ol>${temas.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>` : ""}
     </div>`;
 }
@@ -240,15 +248,14 @@ function pestanaManual(n) {
     return `<div class="libro-cab">
         <div><h2>Libro digital · ${esc(n.nombre)}</h2>
         <p class="ayuda">Tu manual de Teacher Diego: léelo aquí mismo, página por página, y ráyalo para practicar o explicar en clase.</p></div>
-        <a class="btn btn-borde btn-chico" href="/api/manual/${n.nivel}.pdf" download>Descargar para imprimir</a>
       </div>
       <div id="libro-digital"></div>`;
   }
   return `<div class="manual-tab">
     <h2 style="font-size:1.4rem">Manual del nivel ${esc(n.nombre)}</h2>
-    <p class="ayuda">La explicación de cada tema, lista para leer o descargar en PDF. Lleva tu nombre: es para tu uso personal.</p>
+    <p class="ayuda">La explicación de cada tema, lista para leer aquí. Lleva tu nombre: es para tu uso personal.</p>
     ${con.length ? `<ol>${con.map((t) => `<li>${esc(t.titulo)}</li>`).join("")}</ol>
-      <div class="fila-btns"><a class="btn btn-rojo" href="/manual?nivel=${n.nivel}" target="_blank" rel="noopener">Abrir y descargar el manual</a></div>`
+      <div class="fila-btns"><a class="btn btn-rojo" href="/manual?nivel=${n.nivel}" target="_blank" rel="noopener">Abrir el manual</a></div>`
       : `<p>El manual de este nivel se sube muy pronto.</p>`}
   </div>`;
 }

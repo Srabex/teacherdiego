@@ -3,7 +3,12 @@ import { $, $$, api, ligaWA } from "./comun.js";
 
 $("#anio").textContent = new Date().getFullYear();
 
-api("/api/publico").then(({ whatsapp, pago_en_linea, transferencia, clase_en_vivo }) => {
+api("/api/publico").then(({ whatsapp, pago_en_linea, transferencia, clase_en_vivo, tiktok }) => {
+  // Botones de TikTok: solo salen si hay liga (var TIKTOK en wrangler.jsonc).
+  if (/^https:\/\/(www\.)?tiktok\.com\//.test(tiktok || "")) {
+    for (const a of $$("[data-red=tiktok]")) { a.href = tiktok; a.hidden = false; }
+    for (const s of $$("[data-red-pie]")) s.hidden = false;
+  }
   // Con liga de clase en vivo, el botón de la sección "clase gratis" lleva directo a la clase.
   const enVivo = document.querySelector("#video-gratis [data-wa]");
   if (clase_en_vivo && enVivo) { enVivo.removeAttribute("data-wa"); enVivo.href = "/clase"; enVivo.target = "_blank"; enVivo.rel = "noopener"; enVivo.textContent = "Entrar a la clase en vivo"; }

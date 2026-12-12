@@ -63,7 +63,7 @@ export default {
       if (url.pathname === "/api/mp/aviso" && request.method === "POST") return await avisoMP(request, env, url);
       // Datos públicos de la landing (precios y WhatsApp salen de wrangler.jsonc, un solo lugar).
       if (url.pathname === "/api/publico" && request.method === "GET") {
-        return json({ precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: !!env.TRANSFERENCIA_CLABE, clase_en_vivo: !!env.CLASE_EN_VIVO }, 200, { "Cache-Control": "public, max-age=300" });
+        return json({ precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: !!env.TRANSFERENCIA_CLABE, clase_en_vivo: !!env.CLASE_EN_VIVO, tiktok: env.TIKTOK || "" }, 200, { "Cache-Control": "public, max-age=300" });
       }
 
       // Examen de ubicación y clase gratis: sin cuenta.
