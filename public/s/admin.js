@@ -5,6 +5,7 @@ import { parsear, sinRespuestas } from "./formato.js";
 import { pintarHoja } from "./hoja.js";
 import { mensajeSeguimiento, plantillasDe } from "./seguimiento.js";
 import { bajarTarjeta } from "./tarjeta-ubicacion.js";
+import { bajarTarjetaCortesia } from "./tarjeta-cortesia.js";
 
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Panel</small></span>`;
 
@@ -87,17 +88,32 @@ $("#nuevo-alumno").addEventListener("click", () => {
   });
 });
 
+/** Niveles que tiene por cortesía: todos con cortesía total; si no, los que se le dieron con pago de $0 / método cortesía. */
+function nivelesCortesia(a, compras, pagos) {
+  if (a.cortesia) return NIVELES.map(([n]) => n);
+  const set = new Set();
+  for (const p of pagos || []) {
+    if (p.detalle !== "cortesía" && Number(p.monto) !== 0) continue;
+    const [t, n] = String(p.concepto || "").split(":");
+    if (t === "nivel" && n) set.add(n);
+    if (t === "combo") { set.add("basico"); set.add("intermedio"); }
+  }
+  return NIVELES.map(([n]) => n).filter((n) => set.has(n) && compras.some((c) => c.nivel === n));
+}
+
 /** Mensaje de WhatsApp de la ficha (12 dic 2026, idea de Sebas): si ya tiene acceso (cortesía o nivel), se lo avisa
  *  con cómo entrar; si no, solo el saludo. Diego lo revisa antes de mandarlo. */
-function mensajeAcceso(a, compras) {
+function mensajeAcceso(a, compras, pagos = []) {
   const nombre = String(a.nombre || "").trim().split(/\s+/)[0] || "";
   const hola = `¡Hola${nombre ? ` ${nombre}` : ""}!`;
   const entrar = `Entra a teacherdiego.com/entrar con tu correo ${a.correo} y te llega un código para entrar (revisa también spam o promociones).`;
   if (a.cortesia) return `${hola} 🎉 Felicidades: te acabas de ganar una cortesía de parte de Teacher Diego. Ya tienes acceso completo a la plataforma: Básico, Intermedio y Avanzado.\n\n${entrar}\n\n¡Bienvenido(a), nos vemos adentro!`;
   if (compras.length) {
+    const cort = nivelesCortesia(a, compras, pagos);
     const nombres = NIVELES.filter(([n]) => compras.some((c) => c.nivel === n)).map(([, t]) => t);
     const ultimo = nombres.at(-1), y = /^[iI]/.test(ultimo) ? "e" : "y";
     const lista = nombres.length > 1 ? `a los niveles ${nombres.slice(0, -1).join(", ")} ${y} ${ultimo}` : `al nivel ${ultimo}`;
+    if (cort.length === compras.length) return `${hola} 🎉 Felicidades: te acabas de ganar una cortesía de parte de Teacher Diego. Ya tienes acceso ${lista}: clases grabadas, actividades, exámenes y tu manual digital.\n\n${entrar}\n\n¡Te esperamos pronto!`;
     return `${hola} 🎉 Ya tienes acceso ${lista} de Teacher Diego: clases grabadas, actividades, exámenes y tu manual digital.\n\n${entrar}\n\n¡Bienvenido(a), nos vemos adentro!`;
   }
   return `${hola} Soy Teacher Diego.`;
@@ -131,7 +147,8 @@ async function fichaAlumno(id) {
              <button class="btn btn-claro btn-chico" data-acc="nivel-cortesia" data-nivel="${n}">Dar de cortesía</button>`}</div></div>`;
     }).join("")}</div>
     <div class="fila-btns">
-      ${a.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="${wa(a.whatsapp)}?text=${encodeURIComponent(mensajeAcceso(a, d.compras))}">WhatsApp${a.cortesia || d.compras.length ? " · avisarle su acceso" : ""}</a>` : `<span class="ayuda">Para mandarle WhatsApp, agrega su número abajo.</span>`}
+      ${a.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="${wa(a.whatsapp)}?text=${encodeURIComponent(mensajeAcceso(a, d.compras, d.pagos))}">WhatsApp${a.cortesia || d.compras.length ? " · avisarle su acceso" : ""}</a>` : `<span class="ayuda">Para mandarle WhatsApp, agrega su número abajo.</span>`}
+      ${a.cortesia || d.compras.length ? `<button class="btn btn-azul btn-chico" data-acc="imagen-acceso">🖼 Imagen de ${a.cortesia || (d.compras.length && nivelesCortesia(a, d.compras, d.pagos).length === d.compras.length) ? "cortesía" : "bienvenida"}</button>` : ""}
       <button class="btn btn-rojo btn-chico" data-acc="pago">Registrar pago (efectivo/transferencia)</button>
       <button class="btn btn-claro btn-chico" data-acc="revisar">Revisar en Mercado Pago</button>
       ${d.sesiones.length ? `<button class="btn btn-claro btn-chico" data-acc="sesion">Cerrar su sesión</button>` : ""}
@@ -162,6 +179,14 @@ async function fichaAlumno(id) {
     const acc = b.dataset.acc;
     try {
       if (acc === "pago") return formPago(id, a.nombre, Object.keys(compras));
+      if (acc === "imagen-acceso") {
+        // 12 dic 2026 (Sebas): imagen de felicidades para mandarla por WhatsApp junto con el mensaje.
+        const cort = nivelesCortesia(a, d.compras, d.pagos);
+        const niveles = a.cortesia ? NIVELES.map(([n]) => n) : NIVELES.map(([n]) => n).filter((n) => compras[n]);
+        b.disabled = true;
+        try { await bajarTarjetaCortesia({ nombre: a.nombre, correo: a.correo, niveles, cortesia: cort.length > 0 && cort.length === niveles.length }); } finally { b.disabled = false; }
+        return;
+      }
       // 12 dic 2026 (Diego): cortesías por nivel o por mes de asesorías, y activar/desactivar asesorías a mano.
       if (acc === "nivel-pago") return formPago(id, a.nombre, Object.keys(compras), "nivel", b.dataset.nivel);
       if (acc === "ases-pago") return formPago(id, a.nombre, Object.keys(compras), "asesorias", b.dataset.nivel);
