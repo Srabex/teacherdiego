@@ -47,9 +47,17 @@ export async function abrirLibro(cont, { url, marca, titulo }) {
   try {
     const pdfjs = await import("/s/pdfjs/pdf.min.mjs");
     pdfjs.GlobalWorkerOptions.workerSrc = "/s/pdfjs/pdf.worker.min.mjs";
-    pdf = await pdfjs.getDocument({ url, disableRange: true, disableStream: true, isEvalSupported: false }).promise;
+    // Hasta 3 intentos: si el servidor tarda o falla una vez, se vuelve a pedir solo.
+    let error;
+    for (let i = 0; i < 3 && !pdf; i++) {
+      try { pdf = await pdfjs.getDocument({ url, disableRange: true, disableStream: true, isEvalSupported: false }).promise; }
+      catch (e) { error = e; await new Promise((ok) => setTimeout(ok, 800 * (i + 1))); }
+    }
+    if (!pdf) throw error;
   } catch (e) {
-    $(".libro-cargando").textContent = "No se pudo abrir el libro. Revisa tu conexión y vuelve a intentar.";
+    console.error("libro", e);
+    const det = String(e?.message || e || "").slice(0, 120);
+    $(".libro-cargando").innerHTML = `No se pudo abrir el libro. Revisa tu conexión y vuelve a intentar.<br><button class="btn btn-claro btn-chico" type="button" onclick="location.reload()" style="margin-top:10px">Volver a intentar</button><br><small style="opacity:.6">${det.replace(/[<>&]/g, "")}</small>`;
     return;
   }
   $(".libro-cargando").remove();

@@ -3,6 +3,8 @@
   "name": "teacherdiego",
   "main": "worker/index.js",
   "compatibility_date": "2025-10-01",
+  // nodejs_compat: Buffer para decodificar rápido los manuales PDF (worker/manual-pdf.js).
+  "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

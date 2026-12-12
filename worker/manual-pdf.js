@@ -1,5 +1,6 @@
 // Manual PDF original de Diego con el nombre y correo del alumno al pie de cada hoja.
 // El PDF ya trae un hueco de espacios de largo fijo (herramientas/preparar-manual.py); aquí solo se escriben esos bytes.
+import { Buffer } from "node:buffer";
 import * as basico from "./manuales/basico.js";
 import * as intermedio from "./manuales/intermedio.js";
 
@@ -24,7 +25,9 @@ function bytesPdf(texto) {
 export function manualPdf(nivel, nombre, correo) {
   const m = MANUALES[nivel];
   if (!m) return null;
-  if (!cache[nivel]) cache[nivel] = Uint8Array.from(atob(m.PDF), (c) => c.charCodeAt(0));
+  // 12 dic 2026: Buffer (nativo, <1 ms) en vez de atob + Uint8Array.from (~50 ms): con el límite de CPU de Workers
+  // la primera petición de cada instancia fallaba y el libro digital decía "No se pudo abrir el libro".
+  if (!cache[nivel]) cache[nivel] = new Uint8Array(Buffer.from(m.PDF, "base64"));
   const pdf = cache[nivel].slice();
   let texto = `Uso personal de ${nombre} (${correo}) · Prohibido compartir · teacherdiego.com`;
   let b = bytesPdf(texto);
