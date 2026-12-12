@@ -16,6 +16,8 @@ const nivel = (v) => (esNivel(v) ? v : "basico");
 const tipo = (v) => (TIPOS.includes(v) ? v : "actividad");
 const hora = (v, def) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || "")) ? String(v) : def);
 
+const CONCEPTOS_SALIDA = ["comision", "plataforma", "pauta", "varios", "personal"];
+
 export async function rutasAdmin(request, env, url, r) {
   if (!r.admin) throw new Publico("Esta sección es solo para el administrador.", 403, "no_admin");
   const { pathname } = url;
@@ -334,24 +336,34 @@ export async function rutasAdmin(request, env, url, r) {
     if (Number(request.headers.get("Content-Length") || 0) > 3_000_000) throw new Publico("El comprobante pesa demasiado (máx. 2 MB).");
     let f;
     try { f = await request.formData(); } catch { throw new Publico("Datos inválidos."); }
-    const concepto = f.get("concepto") === "plataforma" ? "plataforma" : f.get("concepto") === "comision" ? "comision" : null;
-    if (!concepto) throw new Publico("¿Es comisión o abono a la plataforma?");
+    const concepto = CONCEPTOS_SALIDA.includes(f.get("concepto")) ? f.get("concepto") : null;
+    if (!concepto) throw new Publico("¿A dónde se fue el dinero?");
+    const deSebas = concepto === "comision" || concepto === "plataforma";
     const monto = Math.round(Number(f.get("monto")));
     if (!(monto > 0) || monto > 1_000_000) throw new Publico("Escribe el monto que pagaste.");
     const fecha = esFecha(f.get("fecha")) ? f.get("fecha") : hoy;
     const archivo = f.get("comprobante");
-    if (!archivo || typeof archivo === "string" || !archivo.size) throw new Publico("Falta el comprobante: sin comprobante no se registra el pago.");
-    const tipo = String(archivo.type || "");
-    if (!/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(tipo)) throw new Publico("El comprobante debe ser foto (JPG, PNG) o PDF.");
-    if (archivo.size > 2_000_000) throw new Publico("El comprobante pesa demasiado (máx. 2 MB).");
-    const bytes = new Uint8Array(await archivo.arrayBuffer());
+    const hay = archivo && typeof archivo !== "string" && archivo.size;
+    if (!hay && deSebas) throw new Publico("Falta el comprobante: los pagos a Asesor Sebas solo se registran con comprobante.");
+    const tipo = hay ? String(archivo.type || "") : null;
+    if (hay && !/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(tipo)) throw new Publico("El comprobante debe ser foto (JPG, PNG) o PDF.");
+    if (hay && archivo.size > 2_000_000) throw new Publico("El comprobante pesa demasiado (máx. 2 MB).");
+    const bytes = hay ? new Uint8Array(await archivo.arrayBuffer()) : null;
     const r2 = await env.DB.prepare("INSERT INTO pagos_asesor (fecha, concepto, monto, referencia, archivo, archivo_tipo, archivo_nombre, creado_por, creado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(fecha, concepto, monto, limpiar(f.get("referencia"), 80) || null, bytes, tipo, limpiar(archivo.name, 80) || null, r.a.correo, iso()).run();
+      .bind(fecha, concepto, monto, limpiar(f.get("referencia"), 80) || null, bytes, tipo, hay ? limpiar(archivo.name, 80) || null : null, r.a.correo, iso()).run();
     return json({ ok: true, id: r2?.meta?.last_row_id ?? r2?.lastInsertRowid });
+  }
+  // Solo se pueden borrar las salidas que NO son pagos a Asesor Sebas (esas tienen candado).
+  if ((mm = /^\/api\/admin\/pagos-asesor\/(\d+)$/.exec(pathname)) && m === "DELETE") {
+    const p = await env.DB.prepare("SELECT concepto FROM pagos_asesor WHERE id = ?").bind(mm[1]).first();
+    if (!p) throw new Publico("No encontrado.", 404);
+    if (p.concepto === "comision" || p.concepto === "plataforma") throw new Publico("Los pagos a Asesor Sebas tienen candado: no se pueden quitar.", 403, "candado");
+    await env.DB.prepare("DELETE FROM pagos_asesor WHERE id = ?").bind(mm[1]).run();
+    return json({ ok: true });
   }
   if ((mm = /^\/api\/admin\/pagos-asesor\/(\d+)\/comprobante$/.exec(pathname)) && m === "GET") {
     const p = await env.DB.prepare("SELECT archivo, archivo_tipo, archivo_nombre FROM pagos_asesor WHERE id = ?").bind(mm[1]).first();
-    if (!p) throw new Publico("No encontrado.", 404);
+    if (!p || !p.archivo) throw new Publico("Este registro no tiene comprobante.", 404);
     const datos = p.archivo instanceof Uint8Array ? p.archivo : new Uint8Array(p.archivo);
     return new Response(datos, { headers: { "Content-Type": p.archivo_tipo, "Content-Disposition": `inline; filename="comprobante-${mm[1]}${p.archivo_tipo === "application/pdf" ? ".pdf" : ".jpg"}"`, "Cache-Control": "private, no-store" } });
   }
@@ -391,6 +403,7 @@ export async function rutasAdmin(request, env, url, r) {
     const pa = (await env.DB.prepare("SELECT id, fecha, concepto, monto, referencia, archivo_tipo, archivo_nombre, creado_por, creado FROM pagos_asesor ORDER BY fecha, id").all()).results;
     const pagadoCom = pa.filter((p) => p.concepto === "comision").reduce((t, p) => t + (Number(p.monto) || 0), 0);
     const abonos = pa.filter((p) => p.concepto === "plataforma").reduce((t, p) => t + (Number(p.monto) || 0), 0);
+    const otros = Object.fromEntries(["pauta", "varios", "personal"].map((k) => [k, pa.filter((p) => p.concepto === k).reduce((t, p) => t + (Number(p.monto) || 0), 0)]));
     let resto = pagadoCom, comTotal = 0;
     for (const x of [...meses.values()].sort((a, b) => a.mes.localeCompare(b.mes))) {
       if (x.comision == null) continue;
@@ -403,6 +416,7 @@ export async function rutasAdmin(request, env, url, r) {
     const asesor = {
       comision: { total: comTotal, pagado: pagadoCom, pendiente: Math.max(0, comTotal - pagadoCom), adelantado: Math.max(0, pagadoCom - comTotal) },
       plataforma: { total: totalPlat, previo, abonado: previo + abonos, restante: Math.max(0, totalPlat - previo - abonos) },
+      otros,
       pagos: pa.reverse(),
     };
     const cuenta = { asesor, total, alumnos: pagaron.size, cortesias, comision: { porcentaje: porc, minimo, desde }, meses: [...meses.values()].reverse(),

@@ -738,7 +738,12 @@ test("pagos a Asesor Sebas (12 dic 2026): con comprobante obligatorio, palomita 
   // El comprobante se puede ver; no hay forma de borrar el pago.
   const comp = await worker.fetch(new Request(`http://localhost/api/admin/pagos-asesor/${ok.j.id}/comprobante`, { headers: { Cookie: admin } }), env);
   assert.equal(comp.headers.get("Content-Type"), "application/pdf");
-  assert.equal((await llamar(`/api/admin/pagos-asesor/${ok.j.id}`, { metodo: "DELETE", cookie: admin })).status, 404);
+  assert.equal((await llamar(`/api/admin/pagos-asesor/${ok.j.id}`, { metodo: "DELETE", cookie: admin })).status, 403, "candado");
+  // Otros destinos (pauta, varios, personal): sin comprobante obligatorio y sí se pueden borrar.
+  const pauta = await subir({ concepto: "pauta", monto: "150", referencia: "Anuncio TikTok" }, false);
+  assert.equal(pauta.status, 200, JSON.stringify(pauta.j));
+  assert.equal((await llamar("/api/admin/pagos", { cookie: admin })).j.cuenta.asesor.otros.pauta, 150);
+  assert.equal((await llamar(`/api/admin/pagos-asesor/${pauta.j.id}`, { metodo: "DELETE", cookie: admin })).status, 200);
   // Un alumno no puede registrar pagos a Asesor Sebas.
   const fd = new FormData(); fd.set("concepto", "comision"); fd.set("monto", "1");
   assert.equal((await worker.fetch(new Request("http://localhost/api/admin/pagos-asesor", { method: "POST", headers: { Cookie: c }, body: fd }), env)).status, 403);
