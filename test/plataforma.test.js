@@ -568,3 +568,16 @@ test("Avanzado (12 dic 2026): se ve pero no se vende en línea; Diego lo puede r
   const cat = await llamar("/api/catalogo", { cookie: c });
   assert.ok(cat.j.niveles.some((n) => n.nivel === "avanzado"));
 });
+
+test("seguimiento a prospectos (12 dic 2026): mensaje ya escrito según su resultado", async () => {
+  const { mensajeSeguimiento, rangoSeguimiento } = await import("../public/s/seguimiento.js");
+  assert.deepEqual([0, 39, 40, 79, 80, 100].map(rangoSeguimiento), ["basico", "basico", "combo", "combo", "intermedio", "intermedio"]);
+  const precios = { nivel: 400, combo: 600 };
+  const bajo = mensajeSeguimiento({ nombre: "Ana López", pct: 25, precios });
+  assert.match(bajo, /^Hola Ana, soy Teacher Diego/);
+  assert.match(bajo, /te fallaron/); assert.match(bajo, /nivel=basico/); assert.match(bajo, /\$400/);
+  const medio = mensajeSeguimiento({ nombre: "Luis", pct: 55, precios });
+  assert.match(medio, /vas muy bien/i); assert.match(medio, /reforzar los dos/); assert.match(medio, /\$600/); assert.match(medio, /nivel=combo/);
+  const alto = mensajeSeguimiento({ nombre: "Carla", pct: 90, precios });
+  assert.match(alto, /Prácticamente ya terminaste el Básico/); assert.match(alto, /nivel=intermedio/);
+});

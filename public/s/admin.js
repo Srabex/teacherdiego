@@ -3,6 +3,7 @@
 import { $, $$, api, esc, aviso, pesos, fechaCorta, LOGO } from "./comun.js";
 import { parsear, sinRespuestas } from "./formato.js";
 import { pintarHoja } from "./hoja.js";
+import { mensajeSeguimiento } from "./seguimiento.js";
 
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Panel</small></span>`;
 
@@ -435,15 +436,18 @@ const NIVEL_UB = { basico: "→ Básico", basico_intermedio: "→ Básico-Interm
 const NIVEL_UB_CSV = { basico: "Básico", basico_intermedio: "Básico y luego Intermedio", intermedio: "Intermedio" };
 let prospectos = [];
 async function cargarProspectos() {
-  prospectos = (await api("/api/admin/prospectos")).prospectos;
+  const [r, pub] = await Promise.all([api("/api/admin/prospectos"), api("/api/publico").catch(() => ({}))]);
+  prospectos = r.prospectos;
   $("#prospectos").innerHTML = prospectos.length ? prospectos.map((p) => {
     const pct = Math.round((100 * p.aciertos) / p.total);
-    const msg = encodeURIComponent(`Hola ${String(p.nombre).split(" ")[0]}, soy Teacher Diego. Vi tu examen de ubicación (${pct}%). ¿Te ayudo a elegir tu nivel?`);
+    // 12 dic 2026 (Diego): mensaje ya escrito según su resultado (0–39 Básico · 40–79 Básico + Intermedio · 80–100 Intermedio).
+    const texto = mensajeSeguimiento({ nombre: p.nombre, pct, precios: pub.precios });
+    const msg = encodeURIComponent(texto);
     return `<div class="fila" data-examen="${p.id}" title="Ver sus respuestas">
       <div><div class="nom">${esc(p.nombre)}</div><div class="sub">${esc(p.correo)}${p.whatsapp ? ` · ${esc(p.whatsapp)}` : ""} · ${fechaCorta(p.fecha)}</div></div>
       <div><b>${pct}%</b> <span class="sub">${NIVEL_UB[p.nivel] || "→ Básico"}</span> <span class="sub" style="text-decoration:underline">ver respuestas</span></div>
       <div>${p.compras ? `<span class="pill normal">Ya compró</span>` : p.alumno_id ? `<span class="pill gracia">Registrado</span>` : ""}
-        ${p.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/52${p.whatsapp}?text=${msg}">WhatsApp</a>` : `<a class="btn btn-claro btn-chico" href="mailto:${esc(p.correo)}">Correo</a>`}</div>
+        ${p.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/52${p.whatsapp}?text=${msg}">WhatsApp</a>` : `<a class="btn btn-claro btn-chico" href="mailto:${esc(p.correo)}?subject=${encodeURIComponent("Tu examen de ubicación · Teacher Diego")}&body=${msg}">Correo</a>`}</div>
     </div>`;
   }).join("") : `<div class="vacio">Todavía nadie hace el examen. Comparte teacherdiego.com/ubicacion en tus redes.</div>`;
 }
