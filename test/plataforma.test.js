@@ -679,8 +679,9 @@ test("panel (12 dic 2026): cortesía de un solo nivel, mes de asesorías de cort
   const admin = await entrar("diego@demo.mx");
   const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
   const ana = (await llamar("/api/yo", { cookie: c })).j;
-  // Cortesía solo del Básico: ve el Básico, no el Intermedio.
-  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 0, metodo: "cortesía" } });
+  // Cortesía solo del Básico: sin razón no se puede; con razón ve el Básico, no el Intermedio.
+  assert.equal((await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 0, metodo: "cortesía" } })).status, 400);
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 0, metodo: "cortesía", razon: "Alumna fundadora, pagó hace mucho" } });
   let yo = (await llamar("/api/yo", { cookie: c })).j;
   assert.equal(yo.niveles.basico.comprado, true);
   assert.equal(yo.niveles.intermedio.comprado, false);
@@ -688,7 +689,7 @@ test("panel (12 dic 2026): cortesía de un solo nivel, mes de asesorías de cort
   const ayer = sumarDias(hoyLocal(), -1);
   await llamar(`/api/admin/alumnos/${ana.id}/nivel/basico`, { metodo: "PUT", cookie: admin, datos: { asesorias_hasta: ayer } });
   assert.equal((await llamar("/api/yo", { cookie: c })).j.niveles.basico.asesorias, false);
-  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "asesorias", nivel: "basico", monto: 0, metodo: "cortesía" } });
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "asesorias", nivel: "basico", monto: 0, metodo: "cortesía", razon: "Ayudó con un testimonio" } });
   yo = (await llamar("/api/yo", { cookie: c })).j;
   assert.equal(yo.niveles.basico.asesorias, true);
   // Un pago real de 300 en efectivo del Intermedio.
@@ -699,6 +700,12 @@ test("panel (12 dic 2026): cortesía de un solo nivel, mes de asesorías de cort
   assert.equal(r.cuenta.cortesias, 2);
   assert.equal(r.cuenta.meses[0].efectivo, 300);
   assert.equal(r.cuenta.movimientos.length, 3);
+  assert.equal(r.cuenta.lista_cortesias.length, 2);
+  assert.ok(r.cuenta.lista_cortesias.some((x) => x.nota === "Alumna fundadora, pagó hace mucho"));
+  // Cortesía total (3 niveles) también pide razón y queda en la lista.
+  assert.equal((await llamar(`/api/admin/alumnos/${ana.id}`, { metodo: "PUT", cookie: admin, datos: { nombre: "Ana López", cortesia: true } })).status, 400);
+  assert.equal((await llamar(`/api/admin/alumnos/${ana.id}`, { metodo: "PUT", cookie: admin, datos: { nombre: "Ana López", cortesia: true, razon_cortesia: "Es mi sobrina" } })).status, 200);
+  assert.equal((await llamar("/api/admin/pagos", { cookie: admin })).j.cuenta.lista_cortesias[0].nota, "Es mi sobrina");
   assert.equal(r.cuenta.meses[0].comision_10, 30);
   assert.equal(r.cuenta.meses[0].comision, null, "sin COMISION_DESDE todavía no aplica");
   env.COMISION_DESDE = hoyLocal().slice(0, 7);

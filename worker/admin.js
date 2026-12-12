@@ -62,8 +62,10 @@ export async function rutasAdmin(request, env, url, r) {
     if (nombre.length < 2 || !correo) throw new Publico("Nombre y correo son obligatorios.");
     const existe = await env.DB.prepare("SELECT id FROM alumnos WHERE correo = ? COLLATE NOCASE").bind(correo).first();
     if (existe) throw new Publico("Ya hay un alumno con ese correo.", 409, "duplicado");
-    await env.DB.prepare("INSERT INTO alumnos (nombre, correo, whatsapp, plan, cortesia, notas, creado) VALUES (?, ?, ?, 'normal', ?, ?, ?)")
+    if (b.cortesia && limpiar(b.razon_cortesia, 300).length < 5) throw new Publico("Escribe la razón de la cortesía.");
+    const nuevo = await env.DB.prepare("INSERT INTO alumnos (nombre, correo, whatsapp, plan, cortesia, notas, creado) VALUES (?, ?, ?, 'normal', ?, ?, ?)")
       .bind(nombre, correo, whatsapp(b.whatsapp), bit(b.cortesia), limpiar(b.notas, 1000) || null, iso()).run();
+    if (b.cortesia) await anotarCortesiaTotal(env, nuevo?.meta?.last_row_id ?? nuevo?.lastInsertRowid, b.razon_cortesia);
     return json({ ok: true });
   }
 
@@ -71,6 +73,8 @@ export async function rutasAdmin(request, env, url, r) {
     const b = await leerJson(request);
     const nombre = limpiar(b.nombre, 80);
     if (nombre.length < 2) throw new Publico("Escribe el nombre.");
+    const antes = await alumno(env, mm[1]);
+    if (b.cortesia && !antes.cortesia) await anotarCortesiaTotal(env, antes.id, b.razon_cortesia);
     await env.DB.prepare("UPDATE alumnos SET nombre = ?, whatsapp = ?, cortesia = ?, notas = ?, baja = ? WHERE id = ?")
       .bind(nombre, whatsapp(b.whatsapp), bit(b.cortesia), limpiar(b.notas, 1000) || null, bit(b.baja), mm[1]).run();
     if (b.baja) await env.DB.prepare("DELETE FROM sesiones WHERE alumno_id = ?").bind(mm[1]).run();
@@ -87,9 +91,13 @@ export async function rutasAdmin(request, env, url, r) {
     const a = await alumno(env, mm[1]);
     const b = await leerJson(request);
     if (!esNivel(b.nivel) || !CONCEPTOS.includes(b.concepto)) throw new Publico("Elige el nivel y qué pagó.");
+    const metodo = limpiar(b.metodo, 40) || "efectivo";
+    const esCortesia = /cortes/i.test(metodo) || !(Number(b.monto) > 0);
+    const razon = limpiar(b.razon, 300);
+    if (esCortesia && razon.length < 5) throw new Publico("Escribe la razón de la cortesía (para que Asesor Sebas sepa por qué no hubo cobro).");
     const res = await registrarCompra(env, {
       alumnoId: a.id, concepto: b.concepto, nivel: b.nivel, pagoId: `manual:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`,
-      monto: Number(b.monto) || 0, detalle: limpiar(b.metodo, 40) || "efectivo",
+      monto: esCortesia ? 0 : Number(b.monto), detalle: esCortesia ? "cortesía" : metodo, nota: esCortesia ? razon : null,
     });
     if (res === "sin nivel") throw new Publico("Para renovar asesorías primero debe tener el nivel.");
     return json({ ok: true });
@@ -370,7 +378,7 @@ export async function rutasAdmin(request, env, url, r) {
 
   if (pathname === "/api/admin/pagos" && m === "GET") {
     const [todos, pagos, avisos, ub, transf] = await Promise.all([
-      env.DB.prepare("SELECT p.fecha, p.monto, p.mp_id, p.detalle, p.concepto, p.alumno_id, a.nombre FROM pagos p LEFT JOIN alumnos a ON a.id = p.alumno_id ORDER BY p.fecha").all(),
+      env.DB.prepare("SELECT p.fecha, p.monto, p.mp_id, p.detalle, p.concepto, p.nota, p.alumno_id, a.nombre FROM pagos p LEFT JOIN alumnos a ON a.id = p.alumno_id ORDER BY p.fecha").all(),
       env.DB.prepare("SELECT p.*, a.nombre FROM pagos p LEFT JOIN alumnos a ON a.id = p.alumno_id ORDER BY p.fecha DESC LIMIT 100").all(),
       env.DB.prepare("SELECT * FROM mp_avisos ORDER BY id DESC LIMIT 30").all(),
       env.DB.prepare("SELECT COUNT(*) AS n, SUM(nivel = 'intermedio') AS altos, ROUND(AVG(100.0 * aciertos / total)) AS promedio FROM ubicacion WHERE fecha > ?").bind(iso(-30 * 864e5)).first(),
@@ -400,6 +408,7 @@ export async function rutasAdmin(request, env, url, r) {
       x.comision = desde && x.mes >= desde ? Math.max(minimo, x.comision_10) : null;
     }
     // Pagos a Asesor Sebas: lo pagado de comisión se reparte del mes más viejo al más nuevo (palomita por mes).
+    const listaCortesias = todos.results.filter((p) => medio(p) === "cortesía" || !(Number(p.monto) > 0)).map((p) => ({ fecha: p.fecha, nombre: p.nombre, concepto: p.concepto, nota: p.nota || "" })).reverse();
     const pa = (await env.DB.prepare("SELECT id, fecha, concepto, monto, referencia, archivo_tipo, archivo_nombre, creado_por, creado FROM pagos_asesor ORDER BY fecha, id").all()).results;
     const pagadoCom = pa.filter((p) => p.concepto === "comision").reduce((t, p) => t + (Number(p.monto) || 0), 0);
     const abonos = pa.filter((p) => p.concepto === "plataforma").reduce((t, p) => t + (Number(p.monto) || 0), 0);
@@ -419,8 +428,8 @@ export async function rutasAdmin(request, env, url, r) {
       otros,
       pagos: pa.reverse(),
     };
-    const cuenta = { asesor, total, alumnos: pagaron.size, cortesias, comision: { porcentaje: porc, minimo, desde }, meses: [...meses.values()].reverse(),
-      movimientos: todos.results.map((p) => ({ fecha: p.fecha, nombre: p.nombre, concepto: p.concepto, monto: Number(p.monto) || 0, medio: medio(p) })).reverse() };
+    const cuenta = { lista_cortesias: listaCortesias, asesor, total, alumnos: pagaron.size, cortesias, comision: { porcentaje: porc, minimo, desde }, meses: [...meses.values()].reverse(),
+      movimientos: todos.results.map((p) => ({ fecha: p.fecha, nombre: p.nombre, concepto: p.concepto, monto: Number(p.monto) || 0, medio: medio(p), nota: p.nota || "" })).reverse() };
     return json({
       cuenta,
       pagos: pagos.results, avisos: avisos.results, transferencias: transf.results,
@@ -431,6 +440,14 @@ export async function rutasAdmin(request, env, url, r) {
   }
 
   throw new Publico("No encontrado.", 404);
+}
+
+/** Cortesía total (los 3 niveles): exige razón y queda anotada como movimiento de $0 para que Sebas la vea. */
+async function anotarCortesiaTotal(env, alumnoId, razon) {
+  const r = limpiar(razon, 300);
+  if (r.length < 5) throw new Publico("Escribe la razón de la cortesía (para que Asesor Sebas sepa por qué no hubo cobro).");
+  await env.DB.prepare("INSERT INTO pagos (alumno_id, mp_id, monto, estado, fecha, detalle, concepto, nota) VALUES (?, ?, 0, 'aprobado', ?, 'cortesía', 'cortesia:todo', ?)")
+    .bind(alumnoId, `manual:${Date.now()}:${crypto.randomUUID().slice(0, 8)}`, iso(), r).run();
 }
 
 async function alumno(env, id) {

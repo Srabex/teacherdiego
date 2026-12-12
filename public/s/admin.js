@@ -74,7 +74,8 @@ $("#nuevo-alumno").addEventListener("click", () => {
     <label>Nombre</label><input name="nombre" required>
     <label>Correo (con este entra)</label><input name="correo" type="email" required>
     <label>WhatsApp</label><input name="whatsapp" inputmode="tel">
-    <label class="check"><input type="checkbox" name="cortesia"> Cortesía (ve los 3 niveles sin pagar)</label>
+    <label class="check"><input type="checkbox" name="cortesia" data-pide-razon> Cortesía total (ve los 3 niveles sin pagar)</label>
+    <div data-razon hidden><label>¿Por qué le das cortesía? (obligatorio, lo ve Asesor Sebas)</label><textarea name="razon_cortesia" rows="2" maxlength="300"></textarea></div>
     <p class="ayuda">Si va a pagar por Mercado Pago, mejor que se registre él mismo en la página. Aquí das de alta a quien paga en efectivo; luego, en su ficha, "Registrar pago".</p>
     <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar</button></div></form>`);
   $("#f-nuevo").addEventListener("submit", async (e) => {
@@ -121,12 +122,13 @@ async function fichaAlumno(id) {
     <form id="f-alumno" style="margin-top:10px">
       <label>Nombre</label><input name="nombre" value="${esc(a.nombre)}" required>
       <label>WhatsApp</label><input name="whatsapp" value="${esc(a.whatsapp || "")}" inputmode="tel">
-      <label class="check"><input type="checkbox" name="cortesia" ${a.cortesia ? "checked" : ""}> Cortesía total (ve los 3 niveles y las asesorías sin pagar). Para un solo nivel o un mes de asesorías usa los botones de arriba.</label>
+      <label class="check"><input type="checkbox" name="cortesia" ${a.cortesia ? "checked" : "data-pide-razon"}> Cortesía total (ve los 3 niveles y las asesorías sin pagar). Para un solo nivel o un mes de asesorías usa los botones de arriba.</label>
+      <div data-razon hidden><label>¿Por qué le das cortesía? (obligatorio, lo ve Asesor Sebas)</label><textarea name="razon_cortesia" rows="2" maxlength="300"></textarea></div>
       <label class="check"><input type="checkbox" name="baja" ${a.baja ? "checked" : ""}> Dar de baja (ya no entra)</label>
       <label>Notas</label><textarea name="notas" rows="3">${esc(a.notas || "")}</textarea>
       <div class="fila-btns"><button class="btn btn-azul btn-chico">Guardar cambios</button></div>
     </form>
-    ${d.pagos.length ? `<h3 style="margin-top:22px">Pagos</h3><div class="lista">${d.pagos.map((p) => `<div class="fila" style="cursor:default"><div>${fechaCorta(p.fecha)}<div class="sub">${concepto(p.concepto)}</div></div><div>${pesos(p.monto)}</div><div class="sub">${/^(manual|transf):/.test(String(p.mp_id)) ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div>`).join("")}</div>` : ""}
+    ${d.pagos.length ? `<h3 style="margin-top:22px">Pagos</h3><div class="lista">${d.pagos.map((p) => `<div class="fila" style="cursor:default"><div>${fechaCorta(p.fecha)}<div class="sub">${concepto(p.concepto)}${p.nota ? ` · <i>“${esc(p.nota)}”</i>` : ""}</div></div><div>${p.monto ? pesos(p.monto) : "$0"}</div><div class="sub">${/^(manual|transf):/.test(String(p.mp_id)) ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div>`).join("")}</div>` : ""}
     ${d.actividades.length ? `<h3 style="margin-top:22px">Actividades</h3><div class="lista">${d.actividades.map((l) => `<div class="fila" style="cursor:default"><div>${esc(l.titulo)}<div class="sub">${NOMBRE[l.nivel] || ""} · ${esc(l.tema)} · ${l.intentos} intento(s)</div></div><div>${l.mejor != null ? `${l.mejor}%` : "—"}</div><div class="sub">${fechaCorta(l.ultimo)}</div></div>`).join("")}</div>` : ""}
   `);
   $("#f-alumno").addEventListener("submit", async (e) => {
@@ -148,9 +150,7 @@ async function fichaAlumno(id) {
       if (acc === "ases-pago") return formPago(id, a.nombre, Object.keys(compras), "asesorias", b.dataset.nivel);
       if (acc === "nivel-cortesia" || acc === "ases-cortesia") {
         const conc = acc === "nivel-cortesia" ? "nivel" : "asesorias";
-        if (!confirm(conc === "nivel" ? `¿Darle el ${NOMBRE[b.dataset.nivel]} de cortesía (1 año + 1 mes de asesorías, sin cobro)?` : "¿Darle 1 mes de asesorías de cortesía (sin cobro)?")) return;
-        await api(`/api/admin/alumnos/${id}/pago`, { metodo: "POST", datos: { concepto: conc, nivel: b.dataset.nivel, monto: 0, metodo: "cortesía" } });
-        aviso(conc === "nivel" ? "Nivel de cortesía activado ✓" : "Mes de asesorías de cortesía activado ✓");
+        return formCortesia(id, a.nombre, conc, b.dataset.nivel);
       }
       if (acc === "ases-quitar") {
         if (!confirm("¿Desactivar sus asesorías desde hoy? Ya no verá la liga de Zoom.")) return;
@@ -176,7 +176,30 @@ async function fichaAlumno(id) {
   };
 }
 
-const concepto = (c) => { const [t, n] = String(c || "").split(":"); return t === "asesorias" ? `Suscripción asesorías ${NOMBRE[n] || ""} (1 mes)` : t === "combo" ? "Intermedio + Básico" : t === "nivel" ? `Nivel ${NOMBRE[n] || ""}` : "Pago"; };
+const concepto = (c) => { const [t, n] = String(c || "").split(":"); if (t === "cortesia") return "Cortesía total (3 niveles)"; return t === "asesorias" ? `Suscripción asesorías ${NOMBRE[n] || ""} (1 mes)` : t === "combo" ? "Intermedio + Básico" : t === "nivel" ? `Nivel ${NOMBRE[n] || ""}` : "Pago"; };
+
+// Cortesía de un nivel o de un mes de asesorías: la razón es obligatoria (12 dic 2026, Diego: "para que Sebas esté enterado").
+function formCortesia(id, nombre, conc, nivel) {
+  dlg(`Cortesía · ${nombre}`, `<form id="f-cortesia">
+    <p>${conc === "nivel" ? `Le das el <b>${NOMBRE[nivel]}</b> de cortesía: 1 año + 1 mes de asesorías, sin cobro.` : "Le das <b>1 mes de asesorías</b> de cortesía, sin cobro."}</p>
+    <label>¿Por qué le das cortesía? (obligatorio, lo ve Asesor Sebas)</label>
+    <textarea name="razon" rows="3" maxlength="300" required minlength="5" placeholder="Ej.: alumna fundadora, ya me había pagado hace meses"></textarea>
+    <div class="fila-btns"><button class="btn btn-rojo btn-chico">Dar cortesía</button></div></form>`);
+  $("#f-cortesia").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/api/admin/alumnos/${id}/pago`, { metodo: "POST", datos: { concepto: conc, nivel, monto: 0, metodo: "cortesía", razon: new FormData(e.target).get("razon") } });
+      aviso(conc === "nivel" ? "Nivel de cortesía activado ✓" : "Mes de asesorías de cortesía activado ✓"); fichaAlumno(id); cargarAlumnos();
+    } catch (err) { aviso(err.message); }
+  });
+}
+// Al marcar "Cortesía total" aparece el campo de la razón (obligatorio).
+document.addEventListener("change", (e) => {
+  if (!e.target.matches("[data-pide-razon]")) return;
+  const caja = e.target.closest("form").querySelector("[data-razon]");
+  caja.hidden = !e.target.checked;
+  caja.querySelector("textarea").required = e.target.checked;
+});
 
 function formPago(id, nombre, tiene, conc = "nivel", nivel = null) {
   const montoBase = conc === "asesorias" ? 199 : 400;
@@ -185,8 +208,12 @@ function formPago(id, nombre, tiene, conc = "nivel", nivel = null) {
       <div><label>Nivel</label>${selNivel(nivel || NIVELES.find(([k]) => !tiene.includes(k))?.[0] || "basico")}</div></div>
     <div class="dos"><div><label>Monto (lo que te pagó de verdad)</label><input name="monto" type="number" inputmode="numeric" value="${montoBase}"></div>
       <div><label>¿Cómo pagó?</label><select name="metodo"><option>efectivo</option><option>transferencia</option><option>cortesía</option></select></div></div>
+    <div id="pago-razon" hidden><label>¿Por qué es cortesía? (obligatorio, lo ve Asesor Sebas)</label><textarea name="razon" rows="2" maxlength="300"></textarea></div>
     <p class="ayuda">Ya tiene: ${tiene.length ? tiene.map((n) => NOMBRE[n]).join(", ") : "ningún nivel"}.</p>
     <div class="fila-btns"><button class="btn btn-rojo btn-chico">Registrar</button></div></form>`);
+  const fp = $("#f-pago");
+  const revisarRazon = () => { const c = fp.elements.metodo.value === "cortesía" || !(Number(fp.elements.monto.value) > 0); $("#pago-razon").hidden = !c; fp.elements.razon.required = c; };
+  fp.elements.metodo.addEventListener("change", revisarRazon); fp.elements.monto.addEventListener("input", revisarRazon);
   $("#f-pago").addEventListener("submit", async (e) => {
     e.preventDefault();
     try { await api(`/api/admin/alumnos/${id}/pago`, { metodo: "POST", datos: Object.fromEntries(new FormData(e.target)) }); aviso("Pago registrado ✓"); fichaAlumno(id); cargarAlumnos(); }
@@ -566,7 +593,7 @@ const mesLargo = (k) => { const [a, m] = k.split("-"); return `${MESES[Number(m)
 let cuenta = null;
 document.addEventListener("click", (e) => {
   if (e.target.id !== "bajar-cuenta" || !cuenta) return;
-  const filas = [["Fecha", "Alumno", "Concepto", "Medio", "Monto"], ...cuenta.movimientos.map((p) => [String(p.fecha).slice(0, 10), p.nombre || "", concepto(p.concepto), p.medio, p.monto])];
+  const filas = [["Fecha", "Alumno", "Concepto", "Medio", "Monto", "Razón de la cortesía"], ...cuenta.movimientos.map((p) => [String(p.fecha).slice(0, 10), p.nombre || "", concepto(p.concepto), p.medio, p.monto, p.nota || ""])];
   const csv = "\ufeff" + filas.map((f) => f.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -697,6 +724,7 @@ async function cargarPagos() {
       ${r.cuenta.meses.map((m) => `<tr><td>${mesLargo(m.mes)}</td><td>${m.pagos}</td><td>${m.mercadopago ? pesos(m.mercadopago) : "$0"}</td><td>${m.transferencia ? pesos(m.transferencia) : "$0"}</td><td>${m.efectivo ? pesos(m.efectivo) : "$0"}</td><td><b>${pesos(m.total)}</b></td><td>${m.comision != null ? `${pesos(m.comision)} ${m.comision_estado === "pagado" ? `<span class="pill-ok">✓ pagado</span>` : m.comision_estado === "parcial" ? `<span class="pill-parcial">abonado ${pesos(m.comision_pagada)}</span>` : m.comision ? `<span class="pill-pend">pendiente</span>` : ""}` : `<span class="sub">${m.comision_10 ? pesos(m.comision_10) : "$0"} · aún no aplica</span>`}</td></tr>`).join("")}
     </tbody></table></div>` : ""}
     <p class="ayuda" style="margin-top:6px">Asesor Sebas: ${r.cuenta.comision.porcentaje}% de lo que entra en el mes${r.cuenta.comision.minimo ? `, mínimo ${pesos(r.cuenta.comision.minimo)}` : ""}, ${r.cuenta.comision.desde ? `desde ${mesLargo(r.cuenta.comision.desde)}` : "en cuanto se liquiden los $5,000 de la plataforma"}. Las cortesías no cuentan.</p>
+    ${r.cuenta.lista_cortesias?.length ? `<details class="cortesias-lista"><summary><b>Cortesías y por qué (${r.cuenta.lista_cortesias.length})</b></summary><div class="lista">${r.cuenta.lista_cortesias.map((c) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(c.nombre || "—")}</div><div class="sub">${fechaCorta(c.fecha)} · ${concepto(c.concepto)}</div></div><div class="sub" style="grid-column:span 2">${c.nota ? `“${esc(c.nota)}”` : "<i>sin razón (anterior al 12 dic)</i>"}</div></div>`).join("")}</div></details>` : ""}
     <div class="fila-btns" style="margin:10px 0 22px"><button class="btn btn-azul btn-chico" id="bajar-cuenta">Descargar estado de cuenta (Excel)</button></div>
     ${destinoDinero(r.cuenta)}
     ${seccionAsesor(r.cuenta.asesor)}

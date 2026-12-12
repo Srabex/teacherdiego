@@ -50,13 +50,13 @@ export function leerReferencia(ref) {
  *   tenía y se le venció, la compra le abre otro año desde hoy.
  * - asesorias: suma un mes desde el fin de su mes actual (o desde hoy si no tenía o ya había terminado). Solo si tiene el nivel.
  */
-export async function registrarCompra(env, { alumnoId, concepto, nivel, pagoId, monto = null, fecha = iso(), detalle = null }) {
+export async function registrarCompra(env, { alumnoId, concepto, nivel, pagoId, monto = null, fecha = iso(), detalle = null, nota = null }) {
   if (!esNivel(nivel) || !CONCEPTOS.includes(concepto)) return "concepto inválido";
   if (concepto === "combo") nivel = "intermedio";
   const tiene = await env.DB.prepare("SELECT * FROM compras WHERE alumno_id = ? AND nivel = ?").bind(alumnoId, nivel).first();
   if (concepto === "asesorias" && (!tiene || venceNivel(tiene.desde) < hoyLocal())) return "sin nivel";
-  const r = await env.DB.prepare("INSERT OR IGNORE INTO pagos (alumno_id, mp_id, monto, estado, fecha, detalle, concepto) VALUES (?, ?, ?, 'aprobado', ?, ?, ?)")
-    .bind(alumnoId, String(pagoId), monto, fecha, detalle, `${concepto}:${nivel}`).run();
+  const r = await env.DB.prepare("INSERT OR IGNORE INTO pagos (alumno_id, mp_id, monto, estado, fecha, detalle, concepto, nota) VALUES (?, ?, ?, 'aprobado', ?, ?, ?, ?)")
+    .bind(alumnoId, String(pagoId), monto, fecha, detalle, `${concepto}:${nivel}`, nota).run();
   if (!(r?.meta?.changes ?? r?.changes)) return "repetido";
   if (concepto === "asesorias") await sumarMesAsesorias(env, tiene, alumnoId, nivel);
   else {

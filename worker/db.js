@@ -112,6 +112,8 @@ const MIGRACIONES = [
   // Salidas de dinero (12 dic 2026): pagos a Asesor Sebas (comisión 10% y abonos a la plataforma, con comprobante
   // obligatorio y candado: no se borran) y otros destinos que anota Diego (pauta, gastos varios, uso personal; esos sí se borran).
   { nombre: "mig_pagos_asesor", sql: "CREATE TABLE IF NOT EXISTS pagos_asesor (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL, concepto TEXT NOT NULL, monto INTEGER NOT NULL, referencia TEXT, archivo BLOB, archivo_tipo TEXT, archivo_nombre TEXT, creado_por TEXT, creado TEXT NOT NULL)" },
+  // Razón de cada cortesía (12 dic 2026, Diego): obligatoria, para que Sebas sepa por qué no hubo cobro.
+  { nombre: "mig_pagos_nota", sql: "ALTER TABLE pagos ADD COLUMN nota TEXT" },
   { nombre: "mig_referidos", sql: "CREATE TABLE IF NOT EXISTS referidos (referido_id INTEGER PRIMARY KEY, referidor_id INTEGER NOT NULL, fecha TEXT NOT NULL, aplicado INTEGER NOT NULL DEFAULT 0)" },
 ];
 

@@ -255,3 +255,5 @@ a.item { text-decoration: none; }
 .destino-lista i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
 .destino-lista b { margin-left: auto; }
 .destino-lista small { color: var(--gris); width: 36px; text-align: right; }
+.cortesias-lista { margin: 12px 0 4px; }
+.cortesias-lista summary { cursor: pointer; margin-bottom: 8px; }
