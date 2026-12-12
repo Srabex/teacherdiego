@@ -36,7 +36,8 @@
     "WHATSAPP": "523337081210",
     // Liga de la clase en vivo de Diego; teacherdiego.com/clase redirige aquí (vacío = manda a la clase gratis de la página).
     "CLASE_EN_VIVO": "https://vexa180.com/zoom.php?sponsor=Teacherdiego",
-    "TIKTOK": "",
+    // TikTok de Diego: botón «Síguelo en TikTok» en la portada y el pie (vacío = no sale).
+    "TIKTOK": "https://www.tiktok.com/@teacherdiegocom",
     // Precios en pesos, pago único (vacío = no deja pagar en línea y manda a WhatsApp).
     // PRECIO_NIVEL: cada nivel (para siempre + 1 mes de asesorías). PRECIO_ASESORIAS: volver a suscribirse 1 mes a las asesorías semanales ($199, Diego 30 nov 2026).
     "PRECIO_NIVEL": "400",
