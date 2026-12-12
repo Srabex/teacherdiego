@@ -54,6 +54,25 @@
       <p class="ayuda" style="flex:1;margin:0">Quienes hicieron el examen de ubicación (teacherdiego.com/ubicacion). Ya recibieron su resultado por correo. Escríbeles para ayudarles a elegir su nivel.</p>
       <button class="btn btn-azul btn-chico" id="bajar-csv">Descargar lista (Excel)</button>
     </div>
+    <details class="tarjeta seguimiento" id="seg">
+      <summary><b>✏️ Mensajes de WhatsApp para prospectos</b> <span class="sub">Lo que se escribe solo al tocar el botón verde. Cámbialos cuando quieras.</span></summary>
+      <form id="seg-form">
+        <p class="ayuda">Puedes usar estas etiquetas y se cambian solas: <code>{nombre}</code> <code>{porcentaje}</code> <code>{precio}</code> <code>{combo}</code> <code>{doble}</code> <code>{liga}</code>. {combo} es el precio de Básico + Intermedio, {doble} lo que costarían por separado y {liga} la liga para inscribirse al nivel que le toca.</p>
+        <div class="seg-rango"><b>De 0 a <span data-hasta="1">39</span>%</b> · Básico</div>
+        <textarea name="bajo" rows="5" maxlength="1500"></textarea>
+        <p class="seg-vista" data-vista="bajo"></p>
+        <div class="seg-rango"><b>Desde <input type="number" name="corte1" min="1" max="99" step="1">%</b> hasta <span data-hasta="2">79</span>% · Básico + Intermedio</div>
+        <textarea name="medio" rows="5" maxlength="1500"></textarea>
+        <p class="seg-vista" data-vista="medio"></p>
+        <div class="seg-rango"><b>Desde <input type="number" name="corte2" min="2" max="100" step="1">%</b> hasta 100% · Intermedio</div>
+        <textarea name="alto" rows="5" maxlength="1500"></textarea>
+        <p class="seg-vista" data-vista="alto"></p>
+        <div class="fila-btns">
+          <button class="btn btn-rojo btn-chico" type="submit">Guardar mensajes</button>
+          <button class="btn btn-claro btn-chico" type="button" id="seg-restaurar">Regresar a los originales</button>
+        </div>
+      </form>
+    </details>
     <div class="lista" id="prospectos"></div>
   </section>
 

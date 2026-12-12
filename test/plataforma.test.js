@@ -571,7 +571,7 @@ test("Avanzado (12 dic 2026): se ve pero no se vende en línea; Diego lo puede r
 
 test("seguimiento a prospectos (12 dic 2026): mensaje ya escrito según su resultado", async () => {
   const { mensajeSeguimiento, rangoSeguimiento } = await import("../public/s/seguimiento.js");
-  assert.deepEqual([0, 39, 40, 79, 80, 100].map(rangoSeguimiento), ["basico", "basico", "combo", "combo", "intermedio", "intermedio"]);
+  assert.deepEqual([0, 39, 40, 79, 80, 100].map((p) => rangoSeguimiento(p)), ["bajo", "bajo", "medio", "medio", "alto", "alto"]);
   const precios = { nivel: 400, combo: 600 };
   const bajo = mensajeSeguimiento({ nombre: "Ana López", pct: 25, precios });
   assert.match(bajo, /^Hola Ana, soy Teacher Diego/);
@@ -580,4 +580,27 @@ test("seguimiento a prospectos (12 dic 2026): mensaje ya escrito según su resul
   assert.match(medio, /vas muy bien/i); assert.match(medio, /reforzar los dos/); assert.match(medio, /\$600/); assert.match(medio, /nivel=combo/);
   const alto = mensajeSeguimiento({ nombre: "Carla", pct: 90, precios });
   assert.match(alto, /Prácticamente ya terminaste el Básico/); assert.match(alto, /nivel=intermedio/);
+});
+
+test("seguimiento editable (12 dic 2026): Diego cambia los mensajes y los rangos desde el panel", async () => {
+  const { mensajeSeguimiento } = await import("../public/s/seguimiento.js");
+  const admin = await entrar("diego@demo.mx");
+  const alumno = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  assert.equal((await llamar("/api/admin/seguimiento", { cookie: alumno })).status, 403);
+  const g = await llamar("/api/admin/seguimiento", { cookie: admin });
+  assert.equal(g.j.plantillas.corte1, 40);
+  assert.equal(g.j.editado, false);
+  const malo = await llamar("/api/admin/seguimiento", { metodo: "PUT", cookie: admin, datos: { bajo: "a", medio: "b", alto: "c", corte1: 70, corte2: 50 } });
+  assert.equal(malo.status, 400);
+  const vacio = await llamar("/api/admin/seguimiento", { metodo: "PUT", cookie: admin, datos: { bajo: "", medio: "b", alto: "c", corte1: 30, corte2: 70 } });
+  assert.equal(vacio.status, 400);
+  const ok = await llamar("/api/admin/seguimiento", { metodo: "PUT", cookie: admin, datos: { bajo: "Hey {nombre}, {porcentaje} → {liga}", medio: "Medio {combo}", alto: "Alto {precio}", corte1: 30, corte2: 70 } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.j));
+  const p = (await llamar("/api/admin/seguimiento", { cookie: admin })).j;
+  assert.equal(p.editado, true);
+  assert.equal(mensajeSeguimiento({ nombre: "Ana López", pct: 25, precios: { nivel: 400, combo: 600 }, plantillas: p.plantillas }), "Hey Ana, 25% → teacherdiego.com/entrar?nivel=basico");
+  assert.equal(mensajeSeguimiento({ nombre: "Ana", pct: 35, precios: { nivel: 400, combo: 600 }, plantillas: p.plantillas }), "Medio $600");
+  assert.equal(mensajeSeguimiento({ nombre: "Ana", pct: 70, precios: { nivel: 400, combo: 600 }, plantillas: p.plantillas }), "Alto $400");
+  await llamar("/api/admin/seguimiento", { metodo: "PUT", cookie: admin, datos: { restaurar: true } });
+  assert.equal((await llamar("/api/admin/seguimiento", { cookie: admin })).j.editado, false);
 });

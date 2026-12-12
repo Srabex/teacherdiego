@@ -3,7 +3,7 @@
 import { $, $$, api, esc, aviso, pesos, fechaCorta, LOGO } from "./comun.js";
 import { parsear, sinRespuestas } from "./formato.js";
 import { pintarHoja } from "./hoja.js";
-import { mensajeSeguimiento } from "./seguimiento.js";
+import { mensajeSeguimiento, plantillasDe } from "./seguimiento.js";
 
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Panel</small></span>`;
 
@@ -435,16 +435,70 @@ document.addEventListener("submit", async (e) => {
 const NIVEL_UB = { basico: "→ Básico", basico_intermedio: "→ Básico-Intermedio", intermedio: "→ Intermedio" };
 const NIVEL_UB_CSV = { basico: "Básico", basico_intermedio: "Básico y luego Intermedio", intermedio: "Intermedio" };
 let prospectos = [];
+let precios = {};
+let plantillas = plantillasDe(null);
+// De dónde llegó (utm_source o la página anterior): "tiktok", "instagram.com"…
+const origenCorto = (o) => { try { return new URL(o).hostname.replace(/^www\./, ""); } catch { return o; } };
+
+// ---------- Mensajes de WhatsApp para prospectos (12 dic 2026: Diego los edita) ----------
+function llenarSeguimiento() {
+  const f = $("#seg-form");
+  if (!f || f.dataset.lleno) return pintarVistas();
+  for (const k of ["bajo", "medio", "alto", "corte1", "corte2"]) f.elements[k].value = plantillas[k];
+  f.dataset.lleno = "1";
+  pintarVistas();
+}
+function leerSeguimiento() {
+  const f = $("#seg-form");
+  return { bajo: f.elements.bajo.value, medio: f.elements.medio.value, alto: f.elements.alto.value, corte1: Number(f.elements.corte1.value), corte2: Number(f.elements.corte2.value) };
+}
+function pintarVistas() {
+  const f = $("#seg-form");
+  if (!f) return;
+  const v = leerSeguimiento();
+  const p = plantillasDe(v);
+  $("[data-hasta='1']").textContent = (v.corte1 || p.corte1) - 1;
+  $("[data-hasta='2']").textContent = (v.corte2 || p.corte2) - 1;
+  const ej = { bajo: Math.max(0, p.corte1 - 15), medio: Math.round((p.corte1 + p.corte2) / 2), alto: Math.min(100, p.corte2 + 8) };
+  for (const k of ["bajo", "medio", "alto"])
+    $(`[data-vista='${k}']`).textContent = `Así se ve (ejemplo con ${ej[k]}%): ${mensajeSeguimiento({ nombre: "Ana López", pct: ej[k], precios, plantillas: { ...v, [k]: v[k] || " " } })}`;
+}
+document.addEventListener("input", (e) => { if (e.target.closest("#seg-form")) pintarVistas(); });
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "seg-form") return;
+  e.preventDefault();
+  try { plantillas = plantillasDe((await api("/api/admin/seguimiento", { metodo: "PUT", datos: leerSeguimiento() })).plantillas); aviso("Mensajes guardados ✓"); cargarProspectos(); }
+  catch (err) { aviso(err.message); }
+});
+document.addEventListener("click", async (e) => {
+  if (e.target.id !== "seg-restaurar") return;
+  if (!confirmarSuave()) return;
+  try {
+    plantillas = plantillasDe((await api("/api/admin/seguimiento", { metodo: "PUT", datos: { restaurar: true } })).plantillas);
+    delete $("#seg-form").dataset.lleno; llenarSeguimiento(); aviso("Listo: volvieron los mensajes originales"); cargarProspectos();
+  } catch (err) { aviso(err.message); }
+});
+// Sin ventanas emergentes del navegador: el botón pide un segundo toque para confirmar.
+function confirmarSuave() {
+  const b = $("#seg-restaurar");
+  if (b.dataset.seguro) { delete b.dataset.seguro; b.textContent = "Regresar a los originales"; return true; }
+  b.dataset.seguro = "1"; b.textContent = "¿Seguro? Toca otra vez";
+  setTimeout(() => { delete b.dataset.seguro; b.textContent = "Regresar a los originales"; }, 4000);
+  return false;
+}
 async function cargarProspectos() {
-  const [r, pub] = await Promise.all([api("/api/admin/prospectos"), api("/api/publico").catch(() => ({}))]);
+  const [r, pub, seg] = await Promise.all([api("/api/admin/prospectos"), api("/api/publico").catch(() => ({})), api("/api/admin/seguimiento").catch(() => ({}))]);
   prospectos = r.prospectos;
+  precios = pub.precios || {};
+  plantillas = plantillasDe(seg.plantillas);
+  llenarSeguimiento();
   $("#prospectos").innerHTML = prospectos.length ? prospectos.map((p) => {
     const pct = Math.round((100 * p.aciertos) / p.total);
     // 12 dic 2026 (Diego): mensaje ya escrito según su resultado (0–39 Básico · 40–79 Básico + Intermedio · 80–100 Intermedio).
-    const texto = mensajeSeguimiento({ nombre: p.nombre, pct, precios: pub.precios });
+    const texto = mensajeSeguimiento({ nombre: p.nombre, pct, precios, plantillas });
     const msg = encodeURIComponent(texto);
     return `<div class="fila" data-examen="${p.id}" title="Ver sus respuestas">
-      <div><div class="nom">${esc(p.nombre)}</div><div class="sub">${esc(p.correo)}${p.whatsapp ? ` · ${esc(p.whatsapp)}` : ""} · ${fechaCorta(p.fecha)}</div></div>
+      <div><div class="nom">${esc(p.nombre)}</div><div class="sub">${esc(p.correo)}${p.whatsapp ? ` · ${esc(p.whatsapp)}` : ""} · ${fechaCorta(p.fecha)}${p.origen ? ` · vino de ${esc(origenCorto(p.origen))}` : ""}</div></div>
       <div><b>${pct}%</b> <span class="sub">${NIVEL_UB[p.nivel] || "→ Básico"}</span> <span class="sub" style="text-decoration:underline">ver respuestas</span></div>
       <div>${p.compras ? `<span class="pill normal">Ya compró</span>` : p.alumno_id ? `<span class="pill gracia">Registrado</span>` : ""}
         ${p.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/52${p.whatsapp}?text=${msg}">WhatsApp</a>` : `<a class="btn btn-claro btn-chico" href="mailto:${esc(p.correo)}?subject=${encodeURIComponent("Tu examen de ubicación · Teacher Diego")}&body=${msg}">Correo</a>`}</div>

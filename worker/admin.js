@@ -8,6 +8,7 @@ import { videoDeLiga } from "./contenido.js";
 import { PREGUNTAS, AREAS, TEMA_DE_AREA } from "./ubicacion.js";
 import { crearSubida, estadoVideo, borrarVideo, streamListo } from "./stream.js";
 import { parsear } from "../public/s/formato.js";
+import { plantillasDe } from "../public/s/seguimiento.js";
 
 const bit = (v) => (v ? 1 : 0);
 const num = (v, def = 0) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : def);
@@ -129,6 +130,33 @@ export async function rutasAdmin(request, env, url, r) {
   }
 
   // ---------- Prospectos (examen de ubicación) ----------
+  // Mensajes de seguimiento a prospectos (12 dic 2026): Diego los edita en panel → Prospectos.
+  if (pathname === "/api/admin/seguimiento" && m === "GET") {
+    const fila = await env.DB.prepare("SELECT valor FROM meta WHERE clave = 'seguimiento'").first();
+    let guardadas = null;
+    try { guardadas = fila ? JSON.parse(fila.valor) : null; } catch { guardadas = null; }
+    return json({ plantillas: plantillasDe(guardadas), editado: !!guardadas });
+  }
+  if (pathname === "/api/admin/seguimiento" && m === "PUT") {
+    const b = await leerJson(request);
+    if (b?.restaurar) {
+      await env.DB.prepare("DELETE FROM meta WHERE clave = 'seguimiento'").run();
+      return json({ ok: true, plantillas: plantillasDe(null) });
+    }
+    const out = {};
+    for (const k of ["bajo", "medio", "alto"]) {
+      const t = String(b?.[k] ?? "").replace(/\r/g, "").trim();
+      if (!t) throw new Publico("Ningún mensaje puede quedar vacío.");
+      if (t.length > 1500) throw new Publico("Cada mensaje puede tener hasta 1,500 letras.");
+      out[k] = t;
+    }
+    const c1 = Number(b?.corte1), c2 = Number(b?.corte2);
+    if (!Number.isInteger(c1) || !Number.isInteger(c2) || c1 < 1 || c2 > 100 || c1 >= c2)
+      throw new Publico("Revisa los rangos: el primero debe ser menor que el segundo (entre 1 y 100).");
+    out.corte1 = c1; out.corte2 = c2;
+    await env.DB.prepare("INSERT OR REPLACE INTO meta (clave, valor) VALUES ('seguimiento', ?)").bind(JSON.stringify(out)).run();
+    return json({ ok: true, plantillas: plantillasDe(out) });
+  }
   if (pathname === "/api/admin/prospectos" && m === "GET") {
     const { results } = await env.DB.prepare(
       `SELECT u.id, u.fecha, u.nombre, u.correo, u.whatsapp, u.aciertos, u.total, u.nivel, u.origen, u.enviado,

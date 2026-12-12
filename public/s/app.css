@@ -219,3 +219,12 @@ a.item { text-decoration: none; }
 .asesoria.vencida .reloj b { color: var(--marino); }
 .asesoria.vencida .reloj small { color: var(--gris); }
 .escalon { margin: -8px 0 18px; }
+
+/* Panel → Prospectos: editor de mensajes de WhatsApp (12 dic 2026) */
+.seguimiento { margin-bottom: 16px; padding: 14px 18px; }
+.seguimiento summary { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.seguimiento textarea { width: 100%; font: inherit; font-size: .92rem; padding: 10px 12px; border: 1.5px solid var(--linea); border-radius: 12px; resize: vertical; }
+.seg-rango { margin: 16px 0 6px; font-size: .95rem; }
+.seg-rango input { width: 64px; font: inherit; padding: 2px 6px; border: 1.5px solid var(--linea); border-radius: 8px; }
+.seg-vista { font-size: .82rem; color: var(--gris); background: var(--perla); border-radius: 10px; padding: 8px 12px; margin: 6px 0 0; white-space: pre-wrap; }
+.seguimiento code { background: var(--perla); padding: 1px 5px; border-radius: 6px; }
