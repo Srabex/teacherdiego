@@ -65,8 +65,9 @@ export async function rutasAdmin(request, env, url, r) {
     if (b.cortesia && limpiar(b.razon_cortesia, 300).length < 5) throw new Publico("Escribe la razón de la cortesía.");
     const nuevo = await env.DB.prepare("INSERT INTO alumnos (nombre, correo, whatsapp, plan, cortesia, notas, creado) VALUES (?, ?, ?, 'normal', ?, ?, ?)")
       .bind(nombre, correo, whatsapp(b.whatsapp), bit(b.cortesia), limpiar(b.notas, 1000) || null, iso()).run();
-    if (b.cortesia) await anotarCortesiaTotal(env, nuevo?.meta?.last_row_id ?? nuevo?.lastInsertRowid, b.razon_cortesia);
-    return json({ ok: true });
+    const nuevoId = nuevo?.meta?.last_row_id ?? nuevo?.lastInsertRowid;
+    if (b.cortesia) await anotarCortesiaTotal(env, nuevoId, b.razon_cortesia);
+    return json({ ok: true, id: Number(nuevoId) || null });
   }
 
   if ((mm = /^\/api\/admin\/alumnos\/(\d+)$/.exec(pathname)) && m === "PUT") {

@@ -71,22 +71,31 @@ document.addEventListener("click", (e) => {
 });
 $("#buscar").addEventListener("input", pintarAlumnos);
 
-$("#nuevo-alumno").addEventListener("click", () => {
-  dlg("Nuevo alumno", `<form id="f-nuevo">
-    <label>Nombre</label><input name="nombre" required>
-    <label>Correo (con este entra)</label><input name="correo" type="email" required>
-    <label>WhatsApp</label><input name="whatsapp" inputmode="tel">
+// Alta de alumno; `pre` trae los datos ya llenos cuando viene de un prospecto (12 dic 2026, Diego: "convertirlo a alumno").
+function formNuevoAlumno(pre = {}) {
+  const v = (k) => esc(pre[k] || "");
+  dlg(pre.correo ? "Convertir en alumno" : "Nuevo alumno", `<form id="f-nuevo">
+    ${pre.correo ? `<p class="ayuda" style="margin-top:0">Sus datos ya vienen del examen de ubicación. Revisa y dale <b>Guardar</b>; luego en su ficha le das su nivel (Registrar pago o Dar de cortesía).</p>` : ""}
+    <label>Nombre</label><input name="nombre" required value="${v("nombre")}">
+    <label>Correo (con este entra)</label><input name="correo" type="email" required value="${v("correo")}">
+    <label>WhatsApp</label><input name="whatsapp" inputmode="tel" value="${v("whatsapp")}">
     <label class="check"><input type="checkbox" name="cortesia" data-pide-razon> Cortesía total (ve los 3 niveles sin pagar)</label>
     <div data-razon hidden><label>¿Por qué le das cortesía? (obligatorio, lo ve Asesor Sebas)</label><textarea name="razon_cortesia" rows="2" maxlength="300"></textarea></div>
-    <p class="ayuda">Si va a pagar por Mercado Pago, mejor que se registre él mismo en la página. Aquí das de alta a quien paga en efectivo; luego, en su ficha, "Registrar pago".</p>
+    ${pre.correo ? "" : `<p class="ayuda">Si va a pagar por Mercado Pago, mejor que se registre él mismo en la página. Aquí das de alta a quien paga en efectivo; luego, en su ficha, "Registrar pago".</p>`}
     <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar</button></div></form>`);
   $("#f-nuevo").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    try { await api("/api/admin/alumnos", { metodo: "POST", datos: { ...Object.fromEntries(f), cortesia: f.get("cortesia") === "on" } }); cerrar(); aviso("Alumno agregado"); filtro = "todos"; cargarAlumnos(); }
-    catch (err) { aviso(err.message); }
+    try {
+      const r = await api("/api/admin/alumnos", { metodo: "POST", datos: { ...Object.fromEntries(f), cortesia: f.get("cortesia") === "on" } });
+      cerrar(); aviso("Alumno agregado ✓"); filtro = "todos"; cargarAlumnos();
+      if (pre.correo) cargarProspectos();
+      if (r.id) fichaAlumno(r.id); // directo a su ficha para darle su nivel
+    } catch (err) { aviso(err.message); }
   });
-});
+}
+$("#nuevo-alumno").addEventListener("click", () => formNuevoAlumno());
+
 
 /** Niveles que tiene por cortesía: todos con cortesía total; si no, los que se le dieron con pago de $0 / método cortesía. */
 function nivelesCortesia(a, compras, pagos) {
@@ -613,6 +622,7 @@ async function cargarProspectos() {
       <div><div class="nom">${esc(p.nombre)}</div><div class="sub">${esc(p.correo)}${p.whatsapp ? ` · ${esc(p.whatsapp)}` : ""} · ${fechaCorta(p.fecha)}${p.origen ? ` · vino de ${esc(origenCorto(p.origen))}` : ""}</div></div>
       <div><b>${pct}%</b> <span class="sub">${NIVEL_UB[p.nivel] || "→ Básico"}</span> <span class="sub" style="text-decoration:underline">ver respuestas</span></div>
       <div>${p.compras ? `<span class="pill normal">Ya compró</span>` : p.alumno_id ? `<span class="pill gracia">Registrado</span>` : ""}
+        ${p.alumno_id ? `<button type="button" class="btn btn-claro btn-chico" data-ver-alumno="${p.alumno_id}">Ver alumno</button>` : `<button type="button" class="btn btn-azul btn-chico" data-hacer-alumno="${p.id}">➕ Hacer alumno</button>`}
         ${p.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/52${p.whatsapp}?text=${msg}">WhatsApp</a>` : `<a class="btn btn-claro btn-chico" href="mailto:${esc(p.correo)}?subject=${encodeURIComponent("Tu examen de ubicación · Teacher Diego")}&body=${msg}">Correo</a>`}</div>
     </div>`;
   }).join("") : `<div class="vacio">Todavía nadie hace el examen. Comparte teacherdiego.com/ubicacion en tus redes.</div>`;
@@ -620,6 +630,9 @@ async function cargarProspectos() {
 // Detalle del examen: cada pregunta, lo que contestó y la correcta (solo Diego la ve).
 $("#prospectos").addEventListener("click", async (ev) => {
   if (ev.target.closest("a")) return;
+  const hacer = ev.target.closest("[data-hacer-alumno]"), ver = ev.target.closest("[data-ver-alumno]");
+  if (hacer) { const p = prospectos.find((x) => String(x.id) === hacer.dataset.hacerAlumno); return p && formNuevoAlumno(p); }
+  if (ver) return fichaAlumno(ver.dataset.verAlumno);
   const f = ev.target.closest("[data-examen]");
   if (!f) return;
   const r = await api(`/api/admin/prospectos/${f.dataset.examen}`);
