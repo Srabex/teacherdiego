@@ -160,9 +160,28 @@ function pintarNivel(n, pestana) {
     ${n.vence ? `<p class="ayuda acceso-vence">Tu acceso al ${esc(n.nombre)} es hasta el <b>${fechaCorta(n.vence)}</b>.</p>` : ""}
     <div id="pestana"></div>`;
   $("#pestana").innerHTML = { clase: pestanaClase, actividades: pestanaActividades, manual: pestanaManual }[pestana](n);
+  pintarRelojes();
   const libro = $("#libro-digital");
   if (libro) abrirLibro(libro, { url: `/api/manual/${n.nivel}.pdf`, marca: marcaDeAgua(`${yo.nombre} · ${yo.correo}`), titulo: n.nombre });
 }
+
+// Relojito de cuenta regresiva a la próxima asesoría (11 dic 2026, Diego): días, horas, minutos y segundos; "¡En vivo ahora!" durante la sesión.
+const relojAsesoria = (a) => `<div class="reloj" data-ini="${a.proxima}T${a.hora_ini}:00-06:00" data-fin="${a.proxima}T${a.hora_fin}:00-06:00" aria-live="off"></div>`;
+function pintarRelojes() {
+  const ahora = Date.now();
+  for (const el of $$(".reloj[data-ini]")) {
+    const ini = Date.parse(el.dataset.ini), fin = Date.parse(el.dataset.fin);
+    if (ahora >= ini && ahora < fin) { el.innerHTML = `<b class="reloj-vivo">¡En vivo ahora!</b>`; continue; }
+    if (ahora >= fin) { el.innerHTML = ""; continue; }
+    let s = Math.floor((ini - ahora) / 1000);
+    const d = Math.floor(s / 86400); s -= d * 86400;
+    const h = Math.floor(s / 3600); s -= h * 3600;
+    const m = Math.floor(s / 60); s -= m * 60;
+    const caja = (v, t) => `<span><b>${String(v).padStart(2, "0")}</b><small>${t}</small></span>`;
+    el.innerHTML = `<small class="reloj-tit">Faltan</small>${caja(d, d === 1 ? "día" : "días")}${caja(h, "horas")}${caja(m, "min")}${caja(s, "seg")}`;
+  }
+}
+setInterval(pintarRelojes, 1000);
 
 function bandaAsesoria(n) {
   const a = n.asesoria;
@@ -171,7 +190,7 @@ function bandaAsesoria(n) {
   if (n.asesorias) {
     const hasta = n.asesorias_hasta ? ` · tus asesorías van hasta el ${fechaCorta(n.asesorias_hasta)}` : "";
     return `<div class="asesoria">
-      <div><span class="en-vivo">Asesoría en vivo</span><h3>Próxima: ${fechaDia(a.proxima)}</h3><p>${cuando}${hasta}${a.nota ? ` · ${esc(a.nota)}` : ""}</p></div>
+      <div><span class="en-vivo">Asesoría en vivo</span><h3>Próxima: ${fechaDia(a.proxima)}</h3><p>${cuando}${hasta}${a.nota ? ` · ${esc(a.nota)}` : ""}</p>${relojAsesoria(a)}</div>
       ${a.liga ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${esc(a.liga)}">Entrar a la asesoría</a>` : `<p>La liga aparece aquí antes de la clase.</p>`}
     </div>`;
   }
@@ -180,7 +199,7 @@ function bandaAsesoria(n) {
     : yo.whatsapp ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, `Quiero suscribirme a las asesorías del nivel ${n.nombre}.`)}">Quiero suscribirme</a>` : "";
   const titulo = n.asesorias_hasta ? `Tu suscripción a las asesorías terminó el ${fechaCorta(n.asesorias_hasta)}` : "Practica en vivo con Teacher Diego";
   return `<div class="asesoria vencida">
-    <div><h3>${titulo}</h3><p>Suscripción a las asesorías en vivo${yo.precios.asesorias ? ` por ${pesos(yo.precios.asesorias)} al mes` : ""}: una asesoría cada semana con alumnos de tu nivel (4 al mes), ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}. Sin cargos automáticos.</p></div>
+    <div><h3>${titulo}</h3><p>Suscripción a las asesorías en vivo${yo.precios.asesorias ? ` por ${pesos(yo.precios.asesorias)} al mes` : ""}: una asesoría cada semana (4 al mes), ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}. Sin cargos automáticos.</p>${relojAsesoria(a)}</div>
     ${renovar}</div>`;
 }
 

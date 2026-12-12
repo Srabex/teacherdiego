@@ -116,3 +116,9 @@ Objetivo: que se registren y paguen solos (pago único por nivel en Mercado Pago
 ## Examen de ubicación: opción «No sé» (11 dic 2026, idea de una alumna)
 - Cada pregunta trae al final «Aún no lo sé» (al principio se llamó «No sé»; Sebas lo suavizó) (valor `-1`, `NO_SE` en `worker/ubicacion.js`, estilo punteado `.no-se`). Cuenta como error, se guarda en `ubicacion.respuestas` y se muestra como «Aún no lo sé» en el resultado, el correo y panel → Prospectos. La ayuda dice: elige la que más sentido te haga; elige la opción que más te suene; si hay algo que todavía no has visto, marca «Aún no lo sé»: es normal y así tu resultado refleja tu nivel real.
 
+## Asesorías (11 dic 2026, audios de Diego)
+- **Relojito**: la banda de asesoría muestra cuenta regresiva (días, horas, min, seg) a la próxima sesión (`relojAsesoria` / `pintarRelojes` en `clases.js`, hora del centro UTC-6); durante la sesión dice "¡En vivo ahora!". También sale a quien no está suscrito, junto al botón de suscribirse.
+- **Precio de la suscripción: $199 al mes** (`PRECIO_ASESORIAS`).
+- Diego deja **una sola asesoría general los miércoles de 8 a 9 pm** para los tres niveles: lo configura él en panel → Asesorías poniendo el mismo día, hora y liga de Zoom en Básico, Intermedio y Avanzado (no requiere código). El texto ya no dice "con alumnos de tu nivel".
+- Pedido sin decidir por Sebas: primer mes de asesorías gratis al comprar un nivel (no está construido).
+

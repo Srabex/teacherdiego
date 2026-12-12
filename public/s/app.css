@@ -205,3 +205,15 @@ a.item { text-decoration: none; }
 .pagar-listo .btn { margin-top: 6px; }
 .transf-pend { border-left: 4px solid var(--rojo); }
 .cuenta-tab { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--rojo); color: #fff; font-size: .75rem; font-weight: 700; }
+
+/* Relojito de la próxima asesoría (11 dic 2026) */
+.reloj { display: flex; align-items: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.reloj:empty { display: none; }
+.reloj span { display: grid; place-items: center; min-width: 58px; padding: 6px 8px; border-radius: 12px; background: rgba(255,255,255,.12); }
+.reloj b { font-size: 1.45rem; line-height: 1.1; font-variant-numeric: tabular-nums; color: #fff; }
+.reloj small { font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: #C9D3E6; }
+.reloj .reloj-tit { align-self: center; margin-right: 2px; }
+.reloj .reloj-vivo { font-size: 1.05rem; color: #FF8FA0; }
+.asesoria.vencida .reloj span { background: var(--perla); }
+.asesoria.vencida .reloj b { color: var(--marino); }
+.asesoria.vencida .reloj small { color: var(--gris); }

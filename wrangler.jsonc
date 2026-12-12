@@ -37,7 +37,7 @@
     // Precios en pesos, pago único (vacío = no deja pagar en línea y manda a WhatsApp).
     // PRECIO_NIVEL: cada nivel (para siempre + 1 mes de asesorías). PRECIO_ASESORIAS: volver a suscribirse 1 mes a las asesorías semanales ($199, Diego 30 nov 2026).
     "PRECIO_NIVEL": "400",
-    "PRECIO_ASESORIAS": "200",
+    "PRECIO_ASESORIAS": "199",
     // Pago por transferencia (11 dic 2026, Diego): datos de su cuenta para que el alumno transfiera y mande el comprobante por
     // WhatsApp; Diego confirma en panel → Pagos. Vacío TRANSFERENCIA_CLABE = no se ofrece transferencia.
     "TRANSFERENCIA_BENEFICIARIO": "Diego Alejandro Ramírez Tejeda",
