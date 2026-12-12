@@ -87,6 +87,22 @@ $("#nuevo-alumno").addEventListener("click", () => {
   });
 });
 
+/** Mensaje de WhatsApp de la ficha (12 dic 2026, idea de Sebas): si ya tiene acceso (cortesía o nivel), se lo avisa
+ *  con cómo entrar; si no, solo el saludo. Diego lo revisa antes de mandarlo. */
+function mensajeAcceso(a, compras) {
+  const nombre = String(a.nombre || "").trim().split(/\s+/)[0] || "";
+  const hola = `¡Hola${nombre ? ` ${nombre}` : ""}!`;
+  const entrar = `Entra a teacherdiego.com/entrar con tu correo ${a.correo} y te llega un código para entrar (revisa también spam o promociones).`;
+  if (a.cortesia) return `${hola} 🎉 Felicidades: te acabas de ganar una cortesía de parte de Teacher Diego. Ya tienes acceso completo a la plataforma: Básico, Intermedio y Avanzado.\n\n${entrar}\n\n¡Bienvenido(a), nos vemos adentro!`;
+  if (compras.length) {
+    const nombres = NIVELES.filter(([n]) => compras.some((c) => c.nivel === n)).map(([, t]) => t);
+    const ultimo = nombres.at(-1), y = /^[iI]/.test(ultimo) ? "e" : "y";
+    const lista = nombres.length > 1 ? `a los niveles ${nombres.slice(0, -1).join(", ")} ${y} ${ultimo}` : `al nivel ${ultimo}`;
+    return `${hola} 🎉 Ya tienes acceso ${lista} de Teacher Diego: clases grabadas, actividades, exámenes y tu manual digital.\n\n${entrar}\n\n¡Bienvenido(a), nos vemos adentro!`;
+  }
+  return `${hola} Soy Teacher Diego.`;
+}
+
 async function fichaAlumno(id) {
   const d = await api(`/api/admin/alumnos/${id}/detalle`);
   const a = d.alumno;
@@ -115,7 +131,7 @@ async function fichaAlumno(id) {
              <button class="btn btn-claro btn-chico" data-acc="nivel-cortesia" data-nivel="${n}">Dar de cortesía</button>`}</div></div>`;
     }).join("")}</div>
     <div class="fila-btns">
-      ${a.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="${wa(a.whatsapp)}">WhatsApp</a>` : ""}
+      ${a.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="${wa(a.whatsapp)}?text=${encodeURIComponent(mensajeAcceso(a, d.compras))}">WhatsApp${a.cortesia || d.compras.length ? " · avisarle su acceso" : ""}</a>` : `<span class="ayuda">Para mandarle WhatsApp, agrega su número abajo.</span>`}
       <button class="btn btn-rojo btn-chico" data-acc="pago">Registrar pago (efectivo/transferencia)</button>
       <button class="btn btn-claro btn-chico" data-acc="revisar">Revisar en Mercado Pago</button>
       ${d.sesiones.length ? `<button class="btn btn-claro btn-chico" data-acc="sesion">Cerrar su sesión</button>` : ""}
