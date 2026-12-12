@@ -190,6 +190,8 @@ export async function rutasAdmin(request, env, url, r) {
     try { resp = u.respuestas ? JSON.parse(u.respuestas) : null; } catch { resp = null; }
     return json({
       examen: { id: u.id, fecha: u.fecha, nombre: u.nombre, correo: u.correo, whatsapp: u.whatsapp, aciertos: u.aciertos, total: u.total, nivel: u.nivel },
+      // Para la imagen del resultado (12 dic 2026: Diego la saca desde el panel).
+      tarjeta: { aciertos: u.aciertos, total: u.total, nivel: u.nivel, porcentaje: Math.round((100 * u.aciertos) / (u.total || 1)), areas: areasDe(u.areas) },
       preguntas: resp ? PREGUNTAS.map((p) => ({ q: p.q, area: AREAS[p.area], tema: TEMA_DE_AREA[p.area], ops: p.ops, ok: p.ok, tuya: resp[p.id] ?? null, bien: resp[p.id] === p.ok })) : null,
     });
   }
@@ -474,4 +476,9 @@ async function alumno(env, id) {
   const a = await env.DB.prepare("SELECT * FROM alumnos WHERE id = ?").bind(id).first();
   if (!a) throw new Publico("Ese alumno no existe.", 404);
   return a;
+}
+
+/** Áreas guardadas de un examen de ubicación ([area, aciertos, total]) con su nombre, para la tarjeta. */
+function areasDe(txt) {
+  try { return (JSON.parse(txt || "[]") || []).map(([area, aciertos, total]) => ({ nombre: AREAS[area] || area, aciertos, total })); } catch { return []; }
 }

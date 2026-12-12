@@ -389,6 +389,10 @@ test("examen de ubicación: pide nombre y correo, guarda el prospecto y manda el
   assert.equal(det.j.preguntas.length, PREGUNTAS.length);
   assert.equal(det.j.preguntas.filter((p) => !p.bien).length, bajo.j.errores.length);
   assert.equal(det.j.preguntas[0].ok, PREGUNTAS[0].ok);
+  // Imagen del resultado desde el panel (12 dic 2026): mismos datos que ve el prospecto.
+  assert.equal(det.j.tarjeta.nivel, bajo.j.nivel);
+  assert.equal(det.j.tarjeta.porcentaje, bajo.j.porcentaje);
+  assert.deepEqual(det.j.tarjeta.areas.map((a) => [a.nombre, a.aciertos, a.total]), bajo.j.areas.map((a) => [a.nombre, a.aciertos, a.total]));
 
   // 3 resultados: 60–84% = Básico-Intermedio.
   const n = PREGUNTAS.length, bien = Math.ceil(n * 0.7);

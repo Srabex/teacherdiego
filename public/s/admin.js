@@ -4,6 +4,7 @@ import { $, $$, api, esc, aviso, pesos, fechaCorta, LOGO } from "./comun.js";
 import { parsear, sinRespuestas } from "./formato.js";
 import { pintarHoja } from "./hoja.js";
 import { mensajeSeguimiento, plantillasDe } from "./seguimiento.js";
+import { bajarTarjeta } from "./tarjeta-ubicacion.js";
 
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Panel</small></span>`;
 
@@ -582,10 +583,16 @@ $("#prospectos").addEventListener("click", async (ev) => {
   if (!f) return;
   const r = await api(`/api/admin/prospectos/${f.dataset.examen}`);
   const e = r.examen, pct = Math.round((100 * e.aciertos) / e.total);
-  if (!r.preguntas) return dlg(`Examen de ${e.nombre}`, `<p><b>${pct}%</b> (${e.aciertos} de ${e.total}). Este examen se hizo antes de que se guardaran las respuestas (10 dic 2026), así que solo está la calificación.</p>`);
+  const botonTarjeta = `<div class="fila-btns" style="margin:10px 0 4px"><button type="button" class="btn btn-azul btn-chico" id="bajar-tarjeta">🖼 Descargar imagen del resultado</button></div>`;
+  const conTarjeta = () => $("#bajar-tarjeta")?.addEventListener("click", async (ev) => {
+    const b = ev.currentTarget; b.disabled = true;
+    try { await bajarTarjeta(r.tarjeta, e.nombre || "alumno"); } finally { b.disabled = false; }
+  });
+  if (!r.preguntas) { dlg(`Examen de ${e.nombre}`, `<p><b>${pct}%</b> (${e.aciertos} de ${e.total}). Este examen se hizo antes de que se guardaran las respuestas (10 dic 2026), así que solo está la calificación.</p>${botonTarjeta}`); return conTarjeta(); }
   const mal = r.preguntas.filter((p) => !p.bien);
   dlg(`Examen de ${e.nombre}`, `
     <p><b>${pct}%</b> · ${e.aciertos} de ${e.total} correctas · ${NIVEL_UB_CSV[e.nivel] || "Básico"} · ${fechaCorta(e.fecha)}</p>
+    ${botonTarjeta}
     <h3 style="margin:14px 0 6px">En qué falló (${mal.length})</h3>
     ${mal.length ? mal.map((p) => `<div style="border-left:3px solid var(--rojo);padding:6px 0 6px 12px;margin:8px 0">
       <div><b>${esc(p.q)}</b> <span class="sub">· ${esc(p.tema)}</span></div>
@@ -594,6 +601,7 @@ $("#prospectos").addEventListener("click", async (ev) => {
     <details style="margin-top:14px"><summary>Ver las ${r.preguntas.length} preguntas</summary>
       ${r.preguntas.map((p, i) => `<div style="padding:4px 0">${i + 1}. ${p.bien ? "✓" : "✗"} ${esc(p.q)} → <b>${p.tuya === null ? "sin contestar" : p.tuya === -1 ? "Aún no lo sé" : esc(p.ops[p.tuya])}</b></div>`).join("")}
     </details>`, true);
+  conTarjeta();
 });
 
 $("#bajar-csv").addEventListener("click", () => {
