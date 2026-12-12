@@ -45,7 +45,7 @@ export function leerReferencia(ref) {
 
 /**
  * Registra una compra una sola vez por id de pago (MP o manual).
- * - nivel / combo: el nivel queda por un año (sin asesorías: esas son solo para suscriptores, 8 dic 2026). Si ya lo
+ * - nivel / combo: el nivel queda por un año + un mes gratis de asesorías (12 dic 2026; antes sin asesorías). Si ya lo
  *   tenía y se le venció, la compra le abre otro año desde hoy.
  * - asesorias: suma un mes desde el fin de su mes actual (o desde hoy si no tenía o ya había terminado). Solo si tiene el nivel.
  */
@@ -61,6 +61,8 @@ export async function registrarCompra(env, { alumnoId, concepto, nivel, pagoId, 
   else {
     await darNivel(env, alumnoId, nivel);
     if (concepto === "combo") await darNivel(env, alumnoId, "basico");
+    // 12 dic 2026 (Diego): cada nivel comprado trae UN MES GRATIS de asesorías semanales (var MES_GRATIS_ASESORIAS = "0" lo apaga).
+    if (env.MES_GRATIS_ASESORIAS !== "0") await mesGratisAsesorias(env, alumnoId, nivel);
   }
   return "ok";
 }
@@ -71,6 +73,13 @@ async function darNivel(env, alumnoId, nivel) {
   await env.DB.prepare("INSERT OR IGNORE INTO compras (alumno_id, nivel, desde, asesorias_hasta) VALUES (?, ?, ?, NULL)").bind(alumnoId, nivel, hoy).run();
   const c = await env.DB.prepare("SELECT desde FROM compras WHERE alumno_id = ? AND nivel = ?").bind(alumnoId, nivel).first();
   if (c?.desde && venceNivel(c.desde) < hoy) await env.DB.prepare("UPDATE compras SET desde = ? WHERE alumno_id = ? AND nivel = ?").bind(hoy, alumnoId, nivel).run();
+}
+
+/** Mes gratis de asesorías al comprar el nivel: hasta un mes desde hoy (si ya tenía más, no se le quita nada). */
+async function mesGratisAsesorias(env, alumnoId, nivel) {
+  const hasta = sumarMeses(hoyLocal(), 1);
+  await env.DB.prepare("UPDATE compras SET asesorias_hasta = ? WHERE alumno_id = ? AND nivel = ? AND (asesorias_hasta IS NULL OR asesorias_hasta < ?)")
+    .bind(hasta, alumnoId, nivel, hasta).run();
 }
 
 /** Suscripción a asesorías: un mes desde que se acaba la actual (o desde hoy). */

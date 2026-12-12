@@ -137,13 +137,16 @@ function pintarComprar(n) {
       <div class="precio">${pesos(yo.precios.nivel)} <small>MXN · pago único</small></div>
       ${n.vencido ? `<p class="aviso">Tu acceso a este nivel terminó el ${fechaCorta(n.vence)}. Vuelve a comprarlo y tienes otro año completo.</p>` : ""}
       <ul>
-        <li>${n.temas.filter((t) => !esIntro(t) && !esFinal(t)).length || 12} temas${n.temas.some(esIntro) ? " + clase de introducción" : ""}, cada uno con su clase grabada</li>
-        <li>3 actividades digitales y un examen por tema; repítelos las veces que quieras y ve cómo mejoras</li>
-        <li>Tu manual como libro digital</li>
-        <li>El examen final del nivel</li>
+        <li>Tus clases grabadas: ${n.temas.filter((t) => !esIntro(t) && !esFinal(t)).length || 12} temas${n.temas.some(esIntro) ? " + clase de introducción" : ""}</li>
+        <li>3 actividades en cada tema, que se califican solas</li>
+        <li>Tu examen parcial de cada tema</li>
+        <li>Tu examen final del nivel</li>
+        <li>Tu examen de ubicación</li>
+        <li><b>Tu manual digital</b>: léelo y ráyalo aquí mismo</li>
+        <li><b>1 mes GRATIS</b> de asesorías semanales en vivo con la comunidad</li>
         <li><b>Acceso por un año</b> desde que compras</li>
       </ul>
-      ${yo.precios.asesorias ? `<p class="ayuda">¿Quieres practicar en vivo? Ya con tu nivel puedes sumar la <b>suscripción a las asesorías</b> por ${pesos(yo.precios.asesorias)} al mes${a ? `: cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}` : ""}.</p>` : ""}
+      ${a ? `<p class="ayuda">Tu mes gratis de asesorías empieza el día que compras: cada ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}.${yo.precios.asesorias ? ` Después, si quieres seguir, ${pesos(yo.precios.asesorias)} al mes.` : ""}</p>` : ""}
       ${cerrado ? `<p class="nota-avanzado">Para el Avanzado primero necesitas el <b>Básico</b> y el <b>Intermedio</b>.${tieneAmbos ? " Ya los tienes: escríbele a Teacher Diego y él te lo abre." : ""}</p>` : ""}
       <div class="fila-btns">
         ${cerrado
@@ -201,16 +204,16 @@ function bandaAsesoria(n) {
   if (n.asesorias) {
     const hasta = n.asesorias_hasta ? ` · tus asesorías van hasta el ${fechaCorta(n.asesorias_hasta)}` : "";
     return `<div class="asesoria">
-      <div><span class="en-vivo">Asesoría en vivo</span><h3>Próxima: ${fechaDia(a.proxima)}</h3><p>${cuando}${hasta}${a.nota ? ` · ${esc(a.nota)}` : ""}</p>${relojAsesoria(a)}</div>
+      <div><span class="en-vivo">Asesoría en vivo</span><h3>Próxima: ${fechaDia(a.proxima)}</h3><p>${cuando}${hasta}${a.nota ? ` · ${esc(a.nota)}` : ""}</p><p class="comunidad">Es la comunidad Teacher Diego: practicamos en voz alta, platicamos y resolvemos dudas juntos. ¡Te esperamos! 🗣️</p>${relojAsesoria(a)}</div>
       ${a.liga ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${esc(a.liga)}">Entrar a la asesoría</a>` : `<p>La liga aparece aquí antes de la clase.</p>`}
     </div>${yo.whatsapp ? `<p class="ayuda escalon">¿Quieres avanzar más rápido? Toma <b>clases particulares</b> con Teacher Diego, a tu ritmo. <a target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Me interesan las clases particulares.")}">Pregúntale aquí</a></p>` : ""}`;
   }
   const renovar = yo.precios.asesorias
     ? `<button class="btn btn-rojo btn-chico" data-pagar="asesorias" data-nivel="${n.nivel}">${n.asesorias_hasta ? "Suscribirme otro mes" : "Suscribirme"} · ${pesos(yo.precios.asesorias)}</button>`
     : yo.whatsapp ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, `Quiero suscribirme a las asesorías del nivel ${n.nombre}.`)}">Quiero suscribirme</a>` : "";
-  const titulo = n.asesorias_hasta ? `Tu suscripción a las asesorías terminó el ${fechaCorta(n.asesorias_hasta)}` : "Practica en vivo con Teacher Diego";
+  const titulo = n.asesorias_hasta ? `Tus asesorías terminaron el ${fechaCorta(n.asesorias_hasta)}: te extrañamos en la comunidad` : "Practica en vivo con Teacher Diego";
   return `<div class="asesoria vencida">
-    <div><h3>${titulo}</h3><p>Suscripción a las asesorías en vivo${yo.precios.asesorias ? ` por ${pesos(yo.precios.asesorias)} al mes` : ""}: una asesoría cada semana (4 al mes), ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}. Sin cargos automáticos.</p>${relojAsesoria(a)}</div>
+    <div><h3>${titulo}</h3><p>Cada semana nos juntamos a practicar en voz alta, platicar y resolver dudas. Es donde más rápido se avanza. Suscripción a las asesorías en vivo${yo.precios.asesorias ? ` por ${pesos(yo.precios.asesorias)} al mes` : ""}: una asesoría cada semana (4 al mes), ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}. Sin cargos automáticos.</p>${relojAsesoria(a)}</div>
     ${renovar}</div>`;
 }
 
@@ -378,13 +381,23 @@ async function verActividad(cont, id) {
       marcar(cont, r.resultado.detalle);
       l.intentos = r.intentos;
       $("#calif").innerHTML = calif(r.resultado);
-      $("#historial").innerHTML = historial(l.intentos);
+      $("#historial").innerHTML = empujonAsesoria(r.resultado) + historial(l.intentos);
       cont.querySelectorAll(".hoja input, .hoja textarea").forEach((x) => { x.disabled = true; });
       btn.textContent = "Intentar de nuevo"; btn.dataset.otra = "1";
       await cargar().catch(() => {});
     } catch (err) { aviso(err.message); } finally { btn.disabled = false; }
   }
   pintar();
+}
+
+// 12 dic 2026 (Diego): invitar sutil pero seguido a la asesoría semanal (la comunidad). /asesoria lleva al Zoom
+// si tiene asesorías vigentes; si no, a la plataforma, donde se suscribe.
+function empujonAsesoria(r) {
+  const p = r?.total ? Math.round((100 * r.aciertos) / r.total) : null;
+  const txt = p == null ? "¿Quieres que Teacher Diego te dé su opinión? Tráelo a la"
+    : p >= 80 ? "¡Vas muy bien! Ven a practicarlo en voz alta en la"
+    : "¿Se te atoró algo? Tráelo a la";
+  return `<p class="ayuda escalon">${txt} <a href="/asesoria">asesoría en vivo de esta semana</a> 🗣️</p>`;
 }
 
 const calif = (r) => {

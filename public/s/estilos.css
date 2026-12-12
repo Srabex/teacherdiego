@@ -311,3 +311,18 @@ textarea { min-height: 120px; resize: vertical; }
 .nivel.nivel-intermedio .num, .nivel.nivel-intermedio li::before { color: #FFD3DA; }
 .nivel.nivel-avanzado .num, .nivel.nivel-avanzado li::before { color: #FF8FA0; }
 .nivel.nivel-intermedio li, .nivel.nivel-avanzado li { border-bottom-color: rgba(255, 255, 255, .2); }
+/* 12 dic 2026 (Diego): dejar claro que son 7 cosas y lucir el manual digital. */
+.incluye { display: grid; grid-template-columns: 1.05fr 1fr; gap: 48px; align-items: center; }
+.incluye h2 em { color: var(--rojo); font-style: normal; }
+.siete-grande { list-style: none; counter-reset: siete; padding: 0; margin: 22px 0 0; display: grid; gap: 12px; }
+.siete-grande li { counter-increment: siete; position: relative; padding: 2px 0 2px 46px; color: var(--gris); font-size: .95rem; }
+.siete-grande li::before { content: counter(siete); position: absolute; left: 0; top: 2px; width: 32px; height: 32px; border-radius: 50%; background: var(--marino); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: .9rem; }
+.siete-grande li b { display: block; color: var(--marino); font-size: 1.02rem; }
+.siete-grande li.estrella::before { background: var(--rojo); }
+.libro-muestra { margin: 0; }
+.libro-muestra img { width: 100%; height: auto; border-radius: 18px; box-shadow: 0 24px 60px rgba(19, 35, 63, .22); border: 1px solid var(--linea); display: block; }
+.libro-muestra figcaption { margin-top: 12px; font-size: .9rem; color: var(--gris); text-align: center; }
+@media (max-width: 900px) { .incluye { grid-template-columns: 1fr; gap: 32px; } }
+.nivel .derecho { margin: 4px 0 6px; font-size: .92rem; }
+.nivel .acceso { font-size: .85rem; opacity: .85; margin: 8px 0 14px; }
+.nivel ul.siete { margin-bottom: 0; }

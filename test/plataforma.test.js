@@ -68,6 +68,7 @@ test("formato: lee la lección, esconde respuestas y califica", () => {
 });
 
 test("registro → sin nivel → pago en efectivo del Básico → ve clase, actividades con intentos y manual", async () => {
+  env.MES_GRATIS_ASESORIAS = "0"; // esta prueba revisa la suscripción sola; el mes gratis se prueba aparte
   const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "614 111 2233" });
   let yo = await llamar("/api/yo", { cookie: c });
   assert.equal(yo.j.niveles.basico.comprado, false);
@@ -162,6 +163,7 @@ test("correo desconocido pide registro; código equivocado no entra", async () =
 });
 
 test("Mercado Pago: Checkout Pro por nivel; aviso con firma abre el nivel una sola vez y rechaza firma falsa", async () => {
+  env.MES_GRATIS_ASESORIAS = "0"; // esta prueba revisa la suscripción sola; el mes gratis se prueba aparte
   env.MP_ACCESS_TOKEN = "TEST-token";
   env.MP_WEBHOOK_SECRET = "secreto";
   const c = await entrar("ana@demo.mx", { nombre: "Ana", whatsapp: "6141112233" });
@@ -603,4 +605,22 @@ test("seguimiento editable (12 dic 2026): Diego cambia los mensajes y los rangos
   assert.equal(mensajeSeguimiento({ nombre: "Ana", pct: 70, precios: { nivel: 400, combo: 600 }, plantillas: p.plantillas }), "Alto $400");
   await llamar("/api/admin/seguimiento", { metodo: "PUT", cookie: admin, datos: { restaurar: true } });
   assert.equal((await llamar("/api/admin/seguimiento", { cookie: admin })).j.editado, false);
+});
+
+test("mes gratis de asesorías (12 dic 2026): comprar un nivel abre un mes de asesorías; no quita lo que ya tenía", async () => {
+  const admin = await entrar("diego@demo.mx");
+  const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const ana = (await llamar("/api/yo", { cookie: c })).j;
+  await llamar("/api/admin/asesorias/basico", { metodo: "PUT", cookie: admin, datos: { dia: 3, hora_ini: "20:00", hora_fin: "21:00", liga: "https://zoom.us/j/123" } });
+  assert.equal((await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 400, metodo: "efectivo" } })).status, 200);
+  const yo = (await llamar("/api/yo", { cookie: c })).j;
+  assert.equal(yo.niveles.basico.asesorias, true);
+  assert.equal(yo.niveles.basico.asesorias_hasta, sumarMeses(hoyLocal(), 1));
+  const cat = await llamar("/api/catalogo", { cookie: c });
+  assert.equal(cat.j.niveles[0].asesoria.liga, "https://zoom.us/j/123", "con el mes gratis ve la liga");
+  // Si ya tenía más tiempo pagado, no se le recorta.
+  env.DB._db.prepare("UPDATE compras SET asesorias_hasta = ? WHERE alumno_id = ?").run(sumarMeses(hoyLocal(), 3), ana.id);
+  env.DB._db.prepare("UPDATE compras SET desde = ? WHERE alumno_id = ?").run(sumarDias(hoyLocal(), -400), ana.id);
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 400, metodo: "efectivo" } });
+  assert.equal(env.DB._db.prepare("SELECT asesorias_hasta FROM compras WHERE alumno_id = ?").get(ana.id).asesorias_hasta, sumarMeses(hoyLocal(), 3));
 });
