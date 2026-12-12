@@ -355,7 +355,7 @@ export async function rutasAdmin(request, env, url, r) {
     }
     // Comisión Asesor Sebas (acuerdo del 12 dic 2026): 10% de lo que entra, mínimo $400 al mes, desde que se liquida la plataforma
     // (var COMISION_DESDE = "AAAA-MM"; vacío = todavía no empieza y solo se muestra el 10% de referencia).
-    const porc = Number(env.COMISION_PORCENTAJE || 10), minimo = Number(env.COMISION_MINIMO || 400), desde = env.COMISION_DESDE || "";
+    const porc = Number(env.COMISION_PORCENTAJE || 10), minimo = Number(env.COMISION_MINIMO ?? 0) || 0, desde = env.COMISION_DESDE || "";
     for (const x of meses.values()) {
       x.comision_10 = Math.round((x.total * porc) / 100);
       x.comision = desde && x.mes >= desde ? Math.max(minimo, x.comision_10) : null;

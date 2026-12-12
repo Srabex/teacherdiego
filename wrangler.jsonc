@@ -47,11 +47,11 @@
     "TRANSFERENCIA_BENEFICIARIO": "Diego Alejandro Ramírez Tejeda",
     "TRANSFERENCIA_CLABE": "638180010167404591",
     "TRANSFERENCIA_BANCO": "Nu México",
-    // Comisión Asesor Sebas (acuerdo 12 dic 2026): 10% de lo que entra al mes, mínimo $400, desde que se liquiden los $5,000.
-    // Poner COMISION_DESDE = "AAAA-MM" (primer mes que aplica) cuando se liquide; vacío = solo se muestra el 10% de referencia.
+    // Comisión Asesor Sebas (acuerdo final 12 dic 2026, idea de Diego): 10% de todo lo que entra, SIN mínimo, desde dic 2026,
+    // aparte de liquidar los $5,000 de la plataforma. Incluye Teacher Diego Kids. COMISION_DESDE = primer mes que aplica.
     "COMISION_PORCENTAJE": "10",
-    "COMISION_MINIMO": "400",
-    "COMISION_DESDE": "",
+    "COMISION_MINIMO": "0",
+    "COMISION_DESDE": "2026-12",
     // Cuenta de Cloudflare de Sebas (videos en Cloudflare Stream).
     "CF_ACCOUNT_ID": "a09ffdd2bda672d4af69975e08ddaaca"
   },
