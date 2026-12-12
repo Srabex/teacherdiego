@@ -229,3 +229,18 @@ a.item { text-decoration: none; }
 .seg-vista { font-size: .82rem; color: var(--gris); background: var(--perla); border-radius: 10px; padding: 8px 12px; margin: 6px 0 0; white-space: pre-wrap; }
 .seguimiento code { background: var(--perla); padding: 1px 5px; border-radius: 6px; }
 .asesoria .comunidad { font-size: .88rem; opacity: .9; margin-top: 4px; }
+
+/* Referidos (12 dic 2026) */
+.referido { margin: 16px 0; padding: 14px 16px; border-radius: 14px; background: #FFF6E5; border: 1.5px dashed #E8A93A; }
+.referido p { margin: 6px 0; font-size: .92rem; }
+.ref-liga { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.ref-liga code { background: #fff; padding: 6px 10px; border-radius: 8px; font-size: .9rem; border: 1px solid var(--linea); word-break: break-all; }
+.acciones-nivel { justify-content: flex-end; gap: 6px; }
+.acciones-nivel .btn { padding: 6px 10px; }
+.tabla-cuenta { overflow-x: auto; margin-top: 12px; }
+.tabla-cuenta table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; font-size: .9rem; }
+.tabla-cuenta th, .tabla-cuenta td { padding: 9px 12px; text-align: right; border-bottom: 1px solid var(--linea); white-space: nowrap; }
+.tabla-cuenta th:first-child, .tabla-cuenta td:first-child { text-align: left; }
+.tabla-cuenta th { background: var(--perla); font-weight: 600; }
+.fila.fila-nivel { display: block; }
+.fila-nivel .acciones-nivel { justify-content: flex-start; margin-top: 10px; }

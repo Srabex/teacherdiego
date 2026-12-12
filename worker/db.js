@@ -107,6 +107,9 @@ const MIGRACIONES = [
     concepto TEXT NOT NULL, nivel TEXT NOT NULL, monto INTEGER NOT NULL, fecha TEXT NOT NULL, estado TEXT NOT NULL DEFAULT 'pendiente', resuelto TEXT)` },
   // Recordatorios por correo ya mandados (11 dic 2026): uno por clave (tipo:alumno:nivel:fecha de vencimiento).
   { nombre: "mig_recordatorios", sql: "CREATE TABLE IF NOT EXISTS recordatorios (clave TEXT PRIMARY KEY, fecha TEXT NOT NULL)" },
+  // Referidos (12 dic 2026): quién recomendó a quién y el mes gratis que se ganó (una vez por referido).
+  { nombre: "mig_referido_por", sql: "ALTER TABLE alumnos ADD COLUMN referido_por INTEGER" },
+  { nombre: "mig_referidos", sql: "CREATE TABLE IF NOT EXISTS referidos (referido_id INTEGER PRIMARY KEY, referidor_id INTEGER NOT NULL, fecha TEXT NOT NULL, aplicado INTEGER NOT NULL DEFAULT 0)" },
 ];
 
 const LECCION_EJEMPLO = `# Actividad 1 · Ejemplo

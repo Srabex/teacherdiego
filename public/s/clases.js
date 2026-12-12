@@ -206,7 +206,7 @@ function bandaAsesoria(n) {
     return `<div class="asesoria">
       <div><span class="en-vivo">Asesoría en vivo</span><h3>Próxima: ${fechaDia(a.proxima)}</h3><p>${cuando}${hasta}${a.nota ? ` · ${esc(a.nota)}` : ""}</p><p class="comunidad">Es la comunidad Teacher Diego: practicamos en voz alta, platicamos y resolvemos dudas juntos. ¡Te esperamos! 🗣️</p>${relojAsesoria(a)}</div>
       ${a.liga ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${esc(a.liga)}">Entrar a la asesoría</a>` : `<p>La liga aparece aquí antes de la clase.</p>`}
-    </div>${yo.whatsapp ? `<p class="ayuda escalon">¿Quieres avanzar más rápido? Toma <b>clases particulares</b> con Teacher Diego, a tu ritmo. <a target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Me interesan las clases particulares.")}">Pregúntale aquí</a></p>` : ""}`;
+    </div>${yo.ref && !yo.admin ? `<p class="ayuda escalon">🎁 <b>Invita a un amigo</b> y por cada uno que se inscriba ganas 1 mes gratis de asesorías. <a href="#" data-abrir-cuenta>Ver mi liga</a></p>` : ""}${yo.whatsapp ? `<p class="ayuda escalon">¿Quieres avanzar más rápido? Toma <b>clases particulares</b> con Teacher Diego, a tu ritmo. <a target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Me interesan las clases particulares.")}">Pregúntale aquí</a></p>` : ""}`;
   }
   const renovar = yo.precios.asesorias
     ? `<button class="btn btn-rojo btn-chico" data-pagar="asesorias" data-nivel="${n.nivel}">${n.asesorias_hasta ? "Suscribirme otro mes" : "Suscribirme"} · ${pesos(yo.precios.asesorias)}</button>`
@@ -214,7 +214,7 @@ function bandaAsesoria(n) {
   const titulo = n.asesorias_hasta ? `Tus asesorías terminaron el ${fechaCorta(n.asesorias_hasta)}: te extrañamos en la comunidad` : "Practica en vivo con Teacher Diego";
   return `<div class="asesoria vencida">
     <div><h3>${titulo}</h3><p>Cada semana nos juntamos a practicar en voz alta, platicar y resolver dudas. Es donde más rápido se avanza. Suscripción a las asesorías en vivo${yo.precios.asesorias ? ` por ${pesos(yo.precios.asesorias)} al mes` : ""}: una asesoría cada semana (4 al mes), ${DIAS[a.dia]} de ${horario(a.hora_ini, a.hora_fin)}. Sin cargos automáticos.</p>${relojAsesoria(a)}</div>
-    ${renovar}</div>`;
+    ${renovar}</div>${yo.ref && !yo.admin ? `<p class="ayuda escalon">🎁 O gánalas gratis: por cada amigo que se inscriba con tu liga, 1 mes de asesorías. <a href="#" data-abrir-cuenta>Ver mi liga</a></p>` : ""}`;
 }
 
 const vacio = (txt) => `<div class="vacio">${txt}</div>`;
@@ -416,6 +416,27 @@ function historial(ints) {
   </section>`;
 }
 
+// ---------- Referidos (12 dic 2026): cada alumno tiene su liga; por cada referido que paga un nivel, 1 mes gratis de asesorías ----------
+const ligaRef = () => (yo.ref ? `https://${yo.ref.liga}` : "");
+const msjRef = () => `Estoy aprendiendo inglés con Teacher Diego y está bien fácil 🙌 Haz su examen de ubicación gratis y ve en qué nivel estás: ${ligaRef()}`;
+function cajaReferido() {
+  if (!yo.ref || yo.admin) return "";
+  const n = yo.ref.inscritos;
+  return `<div class="referido">
+    <b>🎁 Invita y gana asesorías gratis</b>
+    <p>Comparte tu liga. Por cada persona que se inscriba a un nivel, ganas <b>1 mes gratis de asesorías en vivo</b>.</p>
+    <div class="ref-liga"><code>${esc(yo.ref.liga)}</code><button class="btn btn-claro btn-chico" type="button" data-copiar-ref>Copiar</button></div>
+    <div class="fila-btns"><a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msjRef())}">Compartir por WhatsApp</a></div>
+    ${n ? `<p class="ayuda">Llevas <b>${n}</b> ${n === 1 ? "amigo inscrito" : "amigos inscritos"} · ${n} ${n === 1 ? "mes ganado" : "meses ganados"} 🙌</p>` : ""}
+  </div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copiar-ref]");
+  if (!b) return;
+  try { await navigator.clipboard.writeText(ligaRef()); b.textContent = "¡Copiada!"; } catch { b.textContent = "Mantén presionada la liga"; }
+  setTimeout(() => { b.textContent = "Copiar"; }, 2500);
+});
+
 // ---------- Mi cuenta ----------
 $("#btn-cuenta").addEventListener("click", () => {
   const mios = niveles.filter((n) => n.comprado);
@@ -425,6 +446,7 @@ $("#btn-cuenta").addEventListener("click", () => {
       <dt>Mis niveles</dt><dd>${mios.length ? mios.map((n) => esc(n.nombre)).join(", ") : "Ninguno todavía"}</dd>
       ${mios.filter((n) => n.asesorias_hasta).map((n) => `<dt>Asesorías ${esc(n.nombre)}</dt><dd>${n.asesorias ? "Hasta" : "Terminaron el"} ${fechaCorta(n.asesorias_hasta)}</dd>`).join("")}
     </dl>
+    ${cajaReferido()}
     <div class="fila-btns">
       ${yo.admin ? `<a class="btn btn-marino btn-chico" href="/admin">Ir al panel</a>` : ""}
       ${yo.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Quiero clases particulares.")}">Clases particulares</a>
@@ -439,3 +461,5 @@ document.addEventListener("click", async (e) => {
 });
 
 iniciar().catch((e) => { $("#cargando").textContent = e.message; });
+
+document.addEventListener("click", (e) => { if (e.target.closest("[data-abrir-cuenta]")) { e.preventDefault(); $("#btn-cuenta").click(); } });

@@ -28,7 +28,8 @@ export async function rutasAdmin(request, env, url, r) {
     const [al, co] = await Promise.all([
       env.DB.prepare(
         `SELECT a.*, (SELECT COUNT(*) FROM pagos p WHERE p.alumno_id = a.id) AS pagos,
-                (SELECT COUNT(*) FROM intentos x WHERE x.alumno_id = a.id) AS intentos
+                (SELECT COUNT(*) FROM intentos x WHERE x.alumno_id = a.id) AS intentos,
+                (SELECT COUNT(*) FROM referidos r WHERE r.referidor_id = a.id) AS referidos
          FROM alumnos a ORDER BY a.baja, a.nombre COLLATE NOCASE`,
       ).all(),
       env.DB.prepare("SELECT * FROM compras").all(),
@@ -123,7 +124,12 @@ export async function rutasAdmin(request, env, url, r) {
       ).bind(a.id).all(),
       env.DB.prepare("SELECT creado, dispositivo FROM sesiones WHERE alumno_id = ? AND expira > ?").bind(a.id, iso()).all(),
     ]);
+    const [recomendo, refs] = await Promise.all([
+      a.referido_por ? env.DB.prepare("SELECT id, nombre FROM alumnos WHERE id = ?").bind(a.referido_por).first() : null,
+      env.DB.prepare("SELECT b.nombre, r.fecha, r.aplicado FROM referidos r JOIN alumnos b ON b.id = r.referido_id WHERE r.referidor_id = ? ORDER BY r.fecha DESC").bind(a.id).all(),
+    ]);
     return json({
+      recomendo, referidos: refs.results,
       alumno: a, niveles: await nivelesDe(env, a, false, hoy), compras: compras.results,
       pagos: pagos.results, actividades: acts.results.map((x) => ({ ...x, mejor: x.mejor == null ? null : Math.round(x.mejor) })), sesiones: ses.results,
     });
@@ -324,7 +330,8 @@ export async function rutasAdmin(request, env, url, r) {
 
   // ---------- Pagos ----------
   if (pathname === "/api/admin/pagos" && m === "GET") {
-    const [pagos, avisos, ub, transf] = await Promise.all([
+    const [todos, pagos, avisos, ub, transf] = await Promise.all([
+      env.DB.prepare("SELECT p.fecha, p.monto, p.mp_id, p.detalle, p.concepto, p.alumno_id, a.nombre FROM pagos p LEFT JOIN alumnos a ON a.id = p.alumno_id ORDER BY p.fecha").all(),
       env.DB.prepare("SELECT p.*, a.nombre FROM pagos p LEFT JOIN alumnos a ON a.id = p.alumno_id ORDER BY p.fecha DESC LIMIT 100").all(),
       env.DB.prepare("SELECT * FROM mp_avisos ORDER BY id DESC LIMIT 30").all(),
       env.DB.prepare("SELECT COUNT(*) AS n, SUM(nivel = 'intermedio') AS altos, ROUND(AVG(100.0 * aciertos / total)) AS promedio FROM ubicacion WHERE fecha > ?").bind(iso(-30 * 864e5)).first(),
@@ -332,7 +339,24 @@ export async function rutasAdmin(request, env, url, r) {
     ]);
     const mes = hoy.slice(0, 7);
     const delMes = pagos.results.filter((p) => String(p.fecha).slice(0, 7) === mes);
+    // Estado de cuenta (12 dic 2026): lo que ha entrado, de quién y por qué medio. Los gastos los lleva Diego por fuera.
+    const medio = (p) => (/^transf:/.test(String(p.mp_id)) ? "transferencia" : /^manual:/.test(String(p.mp_id)) ? (/cortes/i.test(p.detalle || "") ? "cortesía" : /transf/i.test(p.detalle || "") ? "transferencia" : "efectivo") : "mercadopago");
+    const meses = new Map();
+    let total = 0, cortesias = 0;
+    const pagaron = new Set();
+    for (const p of todos.results) {
+      const md = medio(p), monto = Number(p.monto) || 0;
+      if (md === "cortesía" || !monto) { cortesias++; continue; }
+      total += monto; pagaron.add(p.alumno_id);
+      const k = String(p.fecha).slice(0, 7);
+      const x = meses.get(k) || { mes: k, pagos: 0, total: 0, mercadopago: 0, transferencia: 0, efectivo: 0 };
+      x.pagos++; x.total += monto; x[md] += monto;
+      meses.set(k, x);
+    }
+    const cuenta = { total, alumnos: pagaron.size, cortesias, meses: [...meses.values()].reverse(),
+      movimientos: todos.results.map((p) => ({ fecha: p.fecha, nombre: p.nombre, concepto: p.concepto, monto: Number(p.monto) || 0, medio: medio(p) })).reverse() };
     return json({
+      cuenta,
       pagos: pagos.results, avisos: avisos.results, transferencias: transf.results,
       mes: { cobros: delMes.length, total: delMes.reduce((s, p) => s + (Number(p.monto) || 0), 0) },
       mp_listo: !!env.MP_ACCESS_TOKEN, firma_lista: !!env.MP_WEBHOOK_SECRET,

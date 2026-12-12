@@ -624,3 +624,79 @@ test("mes gratis de asesorías (12 dic 2026): comprar un nivel abre un mes de as
   await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 400, metodo: "efectivo" } });
   assert.equal(env.DB._db.prepare("SELECT asesorias_hasta FROM compras WHERE alumno_id = ?").get(ana.id).asesorias_hasta, sumarMeses(hoyLocal(), 3));
 });
+
+test("referidos (12 dic 2026): liga única; cuando el referido paga un nivel, quien lo recomendó gana 1 mes de asesorías", async () => {
+  env.MES_GRATIS_ASESORIAS = "0"; // para ver solo el premio del referido
+  const admin = await entrar("diego@demo.mx");
+  const c1 = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const ana = (await llamar("/api/yo", { cookie: c1 })).j;
+  assert.equal(ana.ref.codigo, `ANA${ana.id}`);
+  assert.equal(ana.ref.inscritos, 0);
+  // Ana tiene el Básico (sin asesorías).
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 400, metodo: "efectivo" } });
+  // Liga inventada: no guarda nada. Liga real: cookie td_ref.
+  const malo = await worker.fetch(new Request(`http://localhost/r/LUIS${ana.id}`), env);
+  assert.equal(malo.status, 302); assert.equal(malo.headers.get("Set-Cookie"), null);
+  const ok = await worker.fetch(new Request(`http://localhost/r/ana${ana.id}`), env);
+  assert.equal(ok.status, 302);
+  const ck = ok.headers.get("Set-Cookie").split(";")[0];
+  assert.equal(ck, `td_ref=${ana.id}`);
+  // Luis se registra con esa cookie.
+  const reg = await llamar("/api/registro", { metodo: "POST", datos: { nombre: "Luis Pérez", correo: "luis@demo.mx", whatsapp: "6145556677" }, headers: { Cookie: ck } });
+  const c2 = (await llamar("/api/entrar", { metodo: "POST", datos: { correo: "luis@demo.mx", codigo: reg.j.dev_codigo } })).cookie;
+  const luis = (await llamar("/api/yo", { cookie: c2 })).j;
+  // Registrarse no da premio; pagar sí, una sola vez.
+  assert.equal((await llamar("/api/yo", { cookie: c1 })).j.niveles.basico.asesorias_hasta, null);
+  await llamar(`/api/admin/alumnos/${luis.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 400, metodo: "efectivo" } });
+  const yo1 = (await llamar("/api/yo", { cookie: c1 })).j;
+  assert.equal(yo1.niveles.basico.asesorias_hasta, sumarMeses(hoyLocal(), 1));
+  assert.equal(yo1.ref.inscritos, 1);
+  await llamar(`/api/admin/alumnos/${luis.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "intermedio", monto: 400, metodo: "efectivo" } });
+  assert.equal((await llamar("/api/yo", { cookie: c1 })).j.niveles.basico.asesorias_hasta, sumarMeses(hoyLocal(), 1), "solo una vez por referido");
+  const det = (await llamar(`/api/admin/alumnos/${luis.id}/detalle`, { cookie: admin })).j;
+  assert.equal(det.recomendo.nombre, "Ana López");
+  // Nadie se puede referir a sí mismo.
+  const self = await worker.fetch(new Request(`http://localhost/r/LUIS${luis.id}`), env);
+  assert.ok(self.headers.get("Set-Cookie"));
+});
+
+test("referidos: si quien recomendó no tiene nivel vigente, el mes se guarda y se suma cuando compra", async () => {
+  env.MES_GRATIS_ASESORIAS = "0";
+  const admin = await entrar("diego@demo.mx");
+  const c1 = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const ana = (await llamar("/api/yo", { cookie: c1 })).j;
+  const reg = await llamar("/api/registro", { metodo: "POST", datos: { nombre: "Luis Pérez", correo: "luis@demo.mx", whatsapp: "6145556677" }, headers: { Cookie: `td_ref=${ana.id}` } });
+  const luis = env.DB._db.prepare("SELECT id FROM alumnos WHERE correo = 'luis@demo.mx'").get();
+  assert.ok(reg.j);
+  await llamar(`/api/admin/alumnos/${luis.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 400, metodo: "efectivo" } });
+  assert.equal(env.DB._db.prepare("SELECT aplicado FROM referidos WHERE referido_id = ?").get(luis.id).aplicado, 0);
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 400, metodo: "efectivo" } });
+  assert.equal((await llamar("/api/yo", { cookie: c1 })).j.niveles.basico.asesorias_hasta, sumarMeses(hoyLocal(), 1));
+  assert.equal(env.DB._db.prepare("SELECT aplicado FROM referidos WHERE referido_id = ?").get(luis.id).aplicado, 1);
+});
+
+test("panel (12 dic 2026): cortesía de un solo nivel, mes de asesorías de cortesía, desactivar asesorías y estado de cuenta", async () => {
+  const admin = await entrar("diego@demo.mx");
+  const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const ana = (await llamar("/api/yo", { cookie: c })).j;
+  // Cortesía solo del Básico: ve el Básico, no el Intermedio.
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 0, metodo: "cortesía" } });
+  let yo = (await llamar("/api/yo", { cookie: c })).j;
+  assert.equal(yo.niveles.basico.comprado, true);
+  assert.equal(yo.niveles.intermedio.comprado, false);
+  // Desactivar asesorías (fecha de ayer) y luego un mes de cortesía.
+  const ayer = sumarDias(hoyLocal(), -1);
+  await llamar(`/api/admin/alumnos/${ana.id}/nivel/basico`, { metodo: "PUT", cookie: admin, datos: { asesorias_hasta: ayer } });
+  assert.equal((await llamar("/api/yo", { cookie: c })).j.niveles.basico.asesorias, false);
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "asesorias", nivel: "basico", monto: 0, metodo: "cortesía" } });
+  yo = (await llamar("/api/yo", { cookie: c })).j;
+  assert.equal(yo.niveles.basico.asesorias, true);
+  // Un pago real de 300 en efectivo del Intermedio.
+  await llamar(`/api/admin/alumnos/${ana.id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "intermedio", monto: 300, metodo: "efectivo" } });
+  const r = (await llamar("/api/admin/pagos", { cookie: admin })).j;
+  assert.equal(r.cuenta.total, 300);
+  assert.equal(r.cuenta.alumnos, 1);
+  assert.equal(r.cuenta.cortesias, 2);
+  assert.equal(r.cuenta.meses[0].efectivo, 300);
+  assert.equal(r.cuenta.movimientos.length, 3);
+});

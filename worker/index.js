@@ -1,5 +1,6 @@
 // Teacher Diego — plataforma de inglés por niveles (pago único por nivel) (Cloudflare Worker + D1, sin compilación).
 // Páginas estáticas en public/ (landing, /entrar, /clases, /admin); todo /api/* lo atiende este Worker.
+import { rutaReferido } from "./referidos.js";
 import { json, Publico } from "./util.js";
 import { asegurarTablas } from "./db.js";
 import { rutasAuth, sesionActual } from "./auth.js";
@@ -30,6 +31,12 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
 
+    // Liga de referido (12 dic 2026): teacherdiego.com/r/ANA23 → guarda quién lo recomendó y manda a la portada.
+    if (url.pathname.startsWith("/r/")) {
+      await asegurarTablas(env);
+      const r = await rutaReferido(request, env, url);
+      if (r) return r;
+    }
     // Liga corta de la asesoría (11 dic 2026, Diego): teacherdiego.com/asesoria → su Zoom, SOLO para quien tiene la suscripción
     // vigente (o admin). Así la liga es bonita y no se puede pasar a quien no paga. Sin sesión → entrar; sin suscripción → a suscribirse.
     if (/^\/(asesoria|asesorias)\/?$/.test(url.pathname)) {

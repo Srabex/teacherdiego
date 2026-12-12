@@ -92,6 +92,8 @@ async function fichaAlumno(id) {
   dlg(a.nombre, `
     <dl class="datos">
       <dt>Correo</dt><dd>${esc(a.correo)}</dd>
+      ${d.recomendo ? `<dt>Lo recomendó</dt><dd>${esc(d.recomendo.nombre)}</dd>` : ""}
+      ${d.referidos?.length ? `<dt>Referidos inscritos</dt><dd>${d.referidos.map((x) => `${esc(x.nombre)}${x.aplicado ? "" : " (mes guardado)"}`).join(", ")} · ${d.referidos.length} ${d.referidos.length === 1 ? "mes ganado" : "meses ganados"}</dd>` : ""}
       <dt>Actividades</dt><dd>${d.actividades.length} distintas · ${d.actividades.reduce((s, x) => s + x.intentos, 0)} intentos</dd>
       <dt>Sesión</dt><dd>${d.sesiones.length ? `Abierta (${esc((d.sesiones[0].dispositivo || "").slice(0, 40))}…)` : "Sin sesión"}</dd>
     </dl>
@@ -99,10 +101,16 @@ async function fichaAlumno(id) {
     <div class="lista">${NIVELES.map(([n, t]) => {
       const c = compras[n];
       const vig = c?.asesorias_hasta && c.asesorias_hasta >= new Date().toISOString().slice(0, 10);
-      return `<div class="fila" style="cursor:default"><div><div class="nom">${t}</div>
+      return `<div class="fila fila-nivel" style="cursor:default"><div><div class="nom">${t}</div>
         <div class="sub">${c ? `Desde ${fechaCorta(c.desde)} (acceso hasta ${fechaCorta(new Date(Date.parse(`${c.desde}T12:00:00Z`) + 365 * 864e5).toISOString().slice(0, 10))}) · ${!c.asesorias_hasta ? "sin suscripción a asesorías" : `asesorías ${vig ? "hasta" : "terminaron el"} ${fechaCorta(c.asesorias_hasta)}`}` : a.cortesia ? "Cortesía" : "No lo tiene"}</div></div>
-        <div>${c ? `<button class="btn btn-claro btn-chico" data-acc="fecha" data-nivel="${n}" data-fecha="${c.asesorias_hasta || ""}">Asesorías hasta…</button>` : ""}</div>
-        <div>${c ? `<button class="btn btn-claro btn-chico" data-acc="quitar" data-nivel="${n}">Quitar</button>` : ""}</div></div>`;
+        <div class="fila-btns acciones-nivel">${c
+          ? `${vig ? `<button class="btn btn-claro btn-chico" data-acc="ases-quitar" data-nivel="${n}">Desactivar asesorías</button>` : ""}
+             <button class="btn btn-azul btn-chico" data-acc="ases-pago" data-nivel="${n}">+1 mes asesorías (pagado)</button>
+             <button class="btn btn-claro btn-chico" data-acc="ases-cortesia" data-nivel="${n}">+1 mes asesorías (cortesía)</button>
+             <button class="btn btn-claro btn-chico" data-acc="fecha" data-nivel="${n}" data-fecha="${c.asesorias_hasta || ""}">Cambiar fecha</button>
+             <button class="btn btn-claro btn-chico" data-acc="quitar" data-nivel="${n}">Quitar nivel</button>`
+          : `<button class="btn btn-azul btn-chico" data-acc="nivel-pago" data-nivel="${n}">Registrar pago</button>
+             <button class="btn btn-claro btn-chico" data-acc="nivel-cortesia" data-nivel="${n}">Dar de cortesía</button>`}</div></div>`;
     }).join("")}</div>
     <div class="fila-btns">
       ${a.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="${wa(a.whatsapp)}">WhatsApp</a>` : ""}
@@ -113,7 +121,7 @@ async function fichaAlumno(id) {
     <form id="f-alumno" style="margin-top:10px">
       <label>Nombre</label><input name="nombre" value="${esc(a.nombre)}" required>
       <label>WhatsApp</label><input name="whatsapp" value="${esc(a.whatsapp || "")}" inputmode="tel">
-      <label class="check"><input type="checkbox" name="cortesia" ${a.cortesia ? "checked" : ""}> Cortesía (ve los 3 niveles sin pagar)</label>
+      <label class="check"><input type="checkbox" name="cortesia" ${a.cortesia ? "checked" : ""}> Cortesía total (ve los 3 niveles y las asesorías sin pagar). Para un solo nivel o un mes de asesorías usa los botones de arriba.</label>
       <label class="check"><input type="checkbox" name="baja" ${a.baja ? "checked" : ""}> Dar de baja (ya no entra)</label>
       <label>Notas</label><textarea name="notas" rows="3">${esc(a.notas || "")}</textarea>
       <div class="fila-btns"><button class="btn btn-azul btn-chico">Guardar cambios</button></div>
@@ -135,6 +143,21 @@ async function fichaAlumno(id) {
     const acc = b.dataset.acc;
     try {
       if (acc === "pago") return formPago(id, a.nombre, Object.keys(compras));
+      // 12 dic 2026 (Diego): cortesías por nivel o por mes de asesorías, y activar/desactivar asesorías a mano.
+      if (acc === "nivel-pago") return formPago(id, a.nombre, Object.keys(compras), "nivel", b.dataset.nivel);
+      if (acc === "ases-pago") return formPago(id, a.nombre, Object.keys(compras), "asesorias", b.dataset.nivel);
+      if (acc === "nivel-cortesia" || acc === "ases-cortesia") {
+        const conc = acc === "nivel-cortesia" ? "nivel" : "asesorias";
+        if (!confirm(conc === "nivel" ? `¿Darle el ${NOMBRE[b.dataset.nivel]} de cortesía (1 año + 1 mes de asesorías, sin cobro)?` : "¿Darle 1 mes de asesorías de cortesía (sin cobro)?")) return;
+        await api(`/api/admin/alumnos/${id}/pago`, { metodo: "POST", datos: { concepto: conc, nivel: b.dataset.nivel, monto: 0, metodo: "cortesía" } });
+        aviso(conc === "nivel" ? "Nivel de cortesía activado ✓" : "Mes de asesorías de cortesía activado ✓");
+      }
+      if (acc === "ases-quitar") {
+        if (!confirm("¿Desactivar sus asesorías desde hoy? Ya no verá la liga de Zoom.")) return;
+        const ayer = new Date(Date.now() - 864e5 - 6 * 36e5).toISOString().slice(0, 10);
+        await api(`/api/admin/alumnos/${id}/nivel/${b.dataset.nivel}`, { metodo: "PUT", datos: { asesorias_hasta: ayer } });
+        aviso("Asesorías desactivadas");
+      }
       if (acc === "fecha") {
         const f = prompt("¿Hasta qué fecha tiene asesorías? (AAAA-MM-DD)", b.dataset.fecha);
         if (f === null) return;
@@ -155,11 +178,12 @@ async function fichaAlumno(id) {
 
 const concepto = (c) => { const [t, n] = String(c || "").split(":"); return t === "asesorias" ? `Suscripción asesorías ${NOMBRE[n] || ""} (1 mes)` : t === "combo" ? "Intermedio + Básico" : t === "nivel" ? `Nivel ${NOMBRE[n] || ""}` : "Pago"; };
 
-function formPago(id, nombre, tiene) {
+function formPago(id, nombre, tiene, conc = "nivel", nivel = null) {
+  const montoBase = conc === "asesorias" ? 199 : 400;
   dlg(`Registrar pago · ${nombre}`, `<form id="f-pago">
-    <div class="dos"><div><label>¿Qué pagó?</label><select name="concepto"><option value="nivel">Un nivel (1 año, sin asesorías)</option><option value="asesorias">1 mes de suscripción a asesorías</option><option value="combo">Intermedio + Básico a mitad de precio</option></select></div>
-      <div><label>Nivel</label>${selNivel(NIVELES.find(([k]) => !tiene.includes(k))?.[0] || "basico")}</div></div>
-    <div class="dos"><div><label>Monto</label><input name="monto" type="number" inputmode="numeric" value="400"></div>
+    <div class="dos"><div><label>¿Qué pagó?</label><select name="concepto">${[["nivel", "Un nivel (1 año + 1 mes de asesorías gratis)"], ["asesorias", "1 mes de asesorías"], ["combo", "Intermedio + Básico a mitad de precio"]].map(([v, t]) => `<option value="${v}" ${v === conc ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div><label>Nivel</label>${selNivel(nivel || NIVELES.find(([k]) => !tiene.includes(k))?.[0] || "basico")}</div></div>
+    <div class="dos"><div><label>Monto (lo que te pagó de verdad)</label><input name="monto" type="number" inputmode="numeric" value="${montoBase}"></div>
       <div><label>¿Cómo pagó?</label><select name="metodo"><option>efectivo</option><option>transferencia</option><option>cortesía</option></select></div></div>
     <p class="ayuda">Ya tiene: ${tiene.length ? tiene.map((n) => NOMBRE[n]).join(", ") : "ningún nivel"}.</p>
     <div class="fila-btns"><button class="btn btn-rojo btn-chico">Registrar</button></div></form>`);
@@ -537,8 +561,21 @@ $("#bajar-csv").addEventListener("click", () => {
 });
 
 // ---------- Pagos ----------
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const mesLargo = (k) => { const [a, m] = k.split("-"); return `${MESES[Number(m) - 1] || m} ${a}`; };
+let cuenta = null;
+document.addEventListener("click", (e) => {
+  if (e.target.id !== "bajar-cuenta" || !cuenta) return;
+  const filas = [["Fecha", "Alumno", "Concepto", "Medio", "Monto"], ...cuenta.movimientos.map((p) => [String(p.fecha).slice(0, 10), p.nombre || "", concepto(p.concepto), p.medio, p.monto])];
+  const csv = "\ufeff" + filas.map((f) => f.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = `Teacher Diego - estado de cuenta ${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+});
 async function cargarPagos() {
   const r = await api("/api/admin/pagos");
+  cuenta = r.cuenta;
   $("#pagos").innerHTML = `
     ${!r.mp_listo ? `<div class="banda gracia"><p><b>Mercado Pago aún no está conectado.</b> Falta el Access Token de la cuenta de Diego (Secret <code>MP_ACCESS_TOKEN</code>). Mientras, los alumnos pagan por transferencia (los confirmas aquí abajo) y los pagos en efectivo se registran desde la ficha del alumno.</p></div>` : ""}
     ${r.mp_listo && !r.firma_lista ? `<div class="banda gracia"><p>Falta la clave secreta de webhooks (<code>MP_WEBHOOK_SECRET</code>) para validar los avisos de Mercado Pago.</p></div>` : ""}
@@ -555,6 +592,17 @@ async function cargarPagos() {
       <div class="cifra"><b>${r.mes.cobros}</b><span>Pagos este mes</span></div>
       <div class="cifra"><b>${r.ubicacion.examenes}</b><span>Exámenes de ubicación (30 días)${r.ubicacion.examenes ? ` · promedio ${r.ubicacion.promedio}% · ${r.ubicacion.intermedio} para Intermedio` : ""}</span></div>
     </div>
+    <h3>Estado de cuenta</h3>
+    <p class="ayuda">Todo lo que ha entrado por la plataforma: Mercado Pago, transferencias confirmadas y pagos que registras a mano (efectivo). Las cortesías no suman. Tus gastos llévalos por fuera.</p>
+    <div class="cifras">
+      <div class="cifra"><b>${pesos(r.cuenta.total)}</b><span>Ha entrado en total</span></div>
+      <div class="cifra"><b>${r.cuenta.alumnos}</b><span>Alumnos que han pagado</span></div>
+      <div class="cifra"><b>${r.cuenta.cortesias}</b><span>Cortesías dadas</span></div>
+    </div>
+    ${r.cuenta.meses.length ? `<div class="tabla-cuenta"><table><thead><tr><th>Mes</th><th>Pagos</th><th>Mercado Pago</th><th>Transferencia</th><th>Efectivo</th><th>Total</th></tr></thead><tbody>
+      ${r.cuenta.meses.map((m) => `<tr><td>${mesLargo(m.mes)}</td><td>${m.pagos}</td><td>${m.mercadopago ? pesos(m.mercadopago) : "$0"}</td><td>${m.transferencia ? pesos(m.transferencia) : "$0"}</td><td>${m.efectivo ? pesos(m.efectivo) : "$0"}</td><td><b>${pesos(m.total)}</b></td></tr>`).join("")}
+    </tbody></table></div>` : ""}
+    <div class="fila-btns" style="margin:10px 0 22px"><button class="btn btn-azul btn-chico" id="bajar-cuenta">Descargar estado de cuenta (Excel)</button></div>
     <h3>Últimos pagos</h3>
     <div class="lista">${r.pagos.length ? r.pagos.map((p) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(p.nombre || "—")}</div><div class="sub">${fechaCorta(p.fecha)} · ${concepto(p.concepto)} · ${/^(manual|transf):/.test(String(p.mp_id)) ? esc(p.detalle || "manual") : "Mercado Pago"}</div></div><div>${pesos(p.monto)}</div><div></div></div>`).join("") : `<div class="vacio">Aún no hay pagos.</div>`}</div>
     <h3 style="margin-top:26px">Avisos de Mercado Pago</h3>

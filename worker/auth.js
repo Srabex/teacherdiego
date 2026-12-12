@@ -1,5 +1,6 @@
 // Entrar con código de 6 dígitos por correo (Resend) y sesión en cookie (en la base solo el hash).
 // Una sola sesión activa por alumno: al entrar en otro dispositivo se cierra la anterior (frena cuentas prestadas).
+import { ligarReferido } from "./referidos.js";
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, esc, sha, aleatorio, iso, hoyLocal, lista } from "./util.js";
 import { nivelesDe } from "./db.js";
 
@@ -125,8 +126,10 @@ export async function rutasAuth(request, env, url) {
     if (!wa) throw new Publico("Escribe tu WhatsApp a 10 dígitos.");
     const existe = await buscarPorCorreo(env, correo);
     if (!existe) {
-      await env.DB.prepare("INSERT INTO alumnos (nombre, correo, whatsapp, plan, creado) VALUES (?, ?, ?, 'normal', ?)")
+      const nuevo = await env.DB.prepare("INSERT INTO alumnos (nombre, correo, whatsapp, plan, creado) VALUES (?, ?, ?, 'normal', ?)")
         .bind(nombre, correo, wa, iso()).run();
+      const id = nuevo?.meta?.last_row_id ?? nuevo?.lastInsertRowid;
+      if (id) await ligarReferido(env, request, Number(id)); // llegó con liga de referido
     }
     return mandarCodigo(env, url, correo, existe?.nombre || nombre);
   }

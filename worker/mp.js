@@ -4,6 +4,7 @@
 // Conceptos: "nivel" (el nivel por un año desde el 10 dic 2026; desde el 8 dic ya NO incluye asesorías) y "asesorias"
 // (suscripción de 1 mes a las asesorías en vivo de un nivel que ya compró; $200).
 // Secrets: MP_ACCESS_TOKEN (Access Token de producción de la app de Diego) y MP_WEBHOOK_SECRET (clave secreta de Webhooks).
+import { premiarReferido } from "./referidos.js";
 import { json, Publico, leerJson, iso, hoyLocal, sumarMeses, hmacHex } from "./util.js";
 import { NIVELES, NOMBRE_NIVEL, esNivel, venceNivel } from "./db.js";
 
@@ -63,6 +64,8 @@ export async function registrarCompra(env, { alumnoId, concepto, nivel, pagoId, 
     if (concepto === "combo") await darNivel(env, alumnoId, "basico");
     // 12 dic 2026 (Diego): cada nivel comprado trae UN MES GRATIS de asesorías semanales (var MES_GRATIS_ASESORIAS = "0" lo apaga).
     if (env.MES_GRATIS_ASESORIAS !== "0") await mesGratisAsesorias(env, alumnoId, nivel);
+    // Referidos (12 dic 2026): quien lo recomendó gana 1 mes gratis de asesorías; y si él tenía meses ganados guardados, se le suman.
+    await premiarReferido(env, alumnoId).catch((e) => console.error("referidos", e));
   }
   return "ok";
 }
