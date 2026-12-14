@@ -56,6 +56,9 @@ body.ubicacion { background: linear-gradient(170deg, var(--perla) 0%, var(--perl
 .errores .tuya { color: var(--rojo); font-size: .92rem; margin-top: 2px; }
 .errores .tema { color: var(--gris); font-size: .85rem; margin-top: 2px; }
 .pregunta label.no-se { border-style: dashed; color: var(--gris); font-weight: 400; font-style: italic; }
-.reloj-ub { font-weight: 700; font-variant-numeric: tabular-nums; background: var(--marino); color: #fff; padding: 4px 10px; border-radius: 999px; font-size: .9rem; }
-.reloj-ub.poco { background: var(--rojo); animation: parpadeo 1s steps(2) infinite; }
+/* Reloj flotante (14 dic 2026, Diego): se ve desde que empieza y baja con la persona. */
+.reloj-flota { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 50; font-weight: 700; font-variant-numeric: tabular-nums; background: var(--marino); color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 1.05rem; box-shadow: 0 10px 30px rgba(19, 35, 63, .35); }
+.reloj-flota.poco { background: var(--rojo); animation: parpadeo 1s steps(2) infinite; }
+#examen[hidden] ~ .reloj-flota, .reloj-flota[hidden] { display: none; }
 @keyframes parpadeo { 50% { opacity: .55; } }
+#examen { padding-bottom: 70px; }

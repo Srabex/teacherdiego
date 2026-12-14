@@ -51,7 +51,7 @@ function arrancarReloj() {
   const tic = () => {
     const quedan = Math.max(0, fin - Date.now());
     const m = Math.floor(quedan / 60000), sg = Math.floor((quedan % 60000) / 1000);
-    $("#reloj").textContent = `⏱ ${m}:${String(sg).padStart(2, "0")}`;
+    $("#reloj").textContent = `⏱ Te quedan ${m}:${String(sg).padStart(2, "0")}`;
     $("#reloj").classList.toggle("poco", quedan < 60000);
     if (quedan <= 0) {
       clearInterval(relojTimer);
@@ -90,7 +90,7 @@ $("#examen").addEventListener("submit", (e) => {
 });
 
 async function enviar(btn) {
-  enviado = true; clearInterval(relojTimer);
+  enviado = true; clearInterval(relojTimer); $("#reloj").hidden = true;
   btn.disabled = true; $("#error-envio").hidden = true;
   try {
     const q = new URLSearchParams(location.search);

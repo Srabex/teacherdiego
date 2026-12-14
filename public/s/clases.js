@@ -76,7 +76,7 @@ let moverMarca = null;
 let relojLeccion = null;
 let ultimoNivel = null;
 async function ruta() {
-  clearInterval(moverMarca); clearInterval(relojLeccion);
+  clearInterval(moverMarca); clearInterval(relojLeccion); $("#reloj-ex")?.remove();
   const h = location.hash;
   const v = /^#\/(video|actividad)\/(\d+)$/.exec(h);
   $("#inicio").hidden = !!v; $("#vista").hidden = !v;
@@ -386,12 +386,13 @@ async function verActividad(cont, id) {
   function relojExamen() {
     clearInterval(relojLeccion);
     const fin = Date.now() + 10 * 60000;
-    $("#calif").insertAdjacentHTML("afterend", `<span id="reloj-ex" class="reloj-ex">⏱ 10:00</span>`);
+    $("#reloj-ex")?.remove();
+    document.body.insertAdjacentHTML("beforeend", `<div id="reloj-ex" class="reloj-ex" role="timer">⏱ Te quedan 10:00</div>`);
     $("#calif").textContent = "Tienes 10 minutos. Al acabarse se califica solo.";
     const tic = () => {
       const q = Math.max(0, fin - Date.now()), el = $("#reloj-ex");
       if (!el) return clearInterval(relojLeccion);
-      el.textContent = `⏱ ${Math.floor(q / 60000)}:${String(Math.floor((q % 60000) / 1000)).padStart(2, "0")}`;
+      el.textContent = `⏱ Te quedan ${Math.floor(q / 60000)}:${String(Math.floor((q % 60000) / 1000)).padStart(2, "0")}`;
       el.classList.toggle("poco", q < 60000);
       if (q <= 0) { clearInterval(relojLeccion); aviso("⏱ Se acabó el tiempo: calificamos lo que alcanzaste a contestar.", 5000); $("#calificar").click(); }
     };
