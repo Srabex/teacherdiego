@@ -1,5 +1,6 @@
 // Panel de Diego (/admin): alumnos y sus niveles, contenido por nivel y tema (clases, actividades, exámenes, manual),
 // asesorías en vivo, pagos y avisos de Mercado Pago. Solo correos de ADMIN_EMAILS (entran con el mismo código por correo).
+import { rutasAvisosAdmin } from "./avisos.js";
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, iso, hoyLocal, esFecha } from "./util.js";
 import { NIVELES, TIPOS, esNivel, nivelesDe, proximaAsesoria } from "./db.js";
 import { esAdmin } from "./auth.js";
@@ -20,6 +21,8 @@ const CONCEPTOS_SALIDA = ["comision", "plataforma", "pauta", "varios", "personal
 
 export async function rutasAdmin(request, env, url, r) {
   if (!r.admin) throw new Publico("Esta sección es solo para el administrador.", 403, "no_admin");
+  const av = await rutasAvisosAdmin(request, env, url);
+  if (av) return av;
   const { pathname } = url;
   const m = request.method;
   const hoy = hoyLocal();
@@ -177,13 +180,17 @@ export async function rutasAdmin(request, env, url, r) {
   if (pathname === "/api/admin/prospectos" && m === "GET") {
     const { results } = await env.DB.prepare(
       `SELECT u.id, u.fecha, u.nombre, u.correo, u.whatsapp, u.aciertos, u.total, u.nivel, u.origen, u.enviado,
-              a.id AS alumno_id, (SELECT COUNT(*) FROM compras c WHERE c.alumno_id = a.id) AS compras
+              a.id AS alumno_id, (SELECT COUNT(*) FROM compras c WHERE c.alumno_id = a.id) AS compras,
+              s.resultados AS seg_resultados, s.estado AS seg_estado, s.notas AS seg_notas
        FROM ubicacion u LEFT JOIN alumnos a ON a.correo = u.correo COLLATE NOCASE
+       LEFT JOIN prospectos_seg s ON s.correo = u.correo COLLATE NOCASE
        WHERE u.correo IS NOT NULL ORDER BY u.id DESC LIMIT 1000`,
     ).all();
     // 14 dic 2026 (Diego): quien entró con su correo y se registró pero no compró ni hizo el examen también es prospecto.
     const { results: sinExamen } = await env.DB.prepare(
-      `SELECT a.id AS alumno_id, a.nombre, a.correo, a.whatsapp, a.creado AS fecha FROM alumnos a
+      `SELECT a.id AS alumno_id, a.nombre, a.correo, a.whatsapp, a.creado AS fecha,
+              s.resultados AS seg_resultados, s.estado AS seg_estado, s.notas AS seg_notas
+       FROM alumnos a LEFT JOIN prospectos_seg s ON s.correo = a.correo COLLATE NOCASE
        WHERE COALESCE(a.cortesia, 0) = 0 AND COALESCE(a.baja, 0) = 0
          AND NOT EXISTS (SELECT 1 FROM compras c WHERE c.alumno_id = a.id)
          AND NOT EXISTS (SELECT 1 FROM ubicacion u WHERE u.correo = a.correo COLLATE NOCASE)
@@ -192,6 +199,30 @@ export async function rutasAdmin(request, env, url, r) {
     const admins = String(env.ADMIN_EMAILS || "").toLowerCase().split(",").map((x) => x.trim());
     return json({ prospectos: results, registrados: sinExamen.filter((a) => !admins.includes(String(a.correo).toLowerCase())) });
   }
+  // Seguimiento de un prospecto (14 dic 2026, Diego): palomita "ya le mandé sus resultados", estado y notas. Por correo.
+  if (pathname === "/api/admin/prospectos/seguimiento" && m === "PUT") {
+    const b = await leerJson(request);
+    const correo = correoValido(b.correo);
+    if (!correo) throw new Publico("Falta el correo.");
+    const ant = (await env.DB.prepare("SELECT * FROM prospectos_seg WHERE correo = ? COLLATE NOCASE").bind(correo).first()) || { resultados: 0, estado: "", notas: null };
+    const resultados = b.resultados === undefined ? ant.resultados : bit(b.resultados);
+    let estado = b.estado === undefined ? ant.estado : (["", "proceso", "cerrado"].includes(b.estado) ? b.estado : ant.estado);
+    if (b.resultados && !ant.resultados && !estado) estado = "proceso"; // mandar resultados lo pone "en proceso"
+    const notas = b.notas === undefined ? ant.notas : limpiar(b.notas, 1000) || null;
+    await env.DB.prepare(`INSERT INTO prospectos_seg (correo, resultados, estado, notas, actualizado) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(correo) DO UPDATE SET resultados = excluded.resultados, estado = excluded.estado, notas = excluded.notas, actualizado = excluded.actualizado`)
+      .bind(correo, resultados, estado, notas, iso()).run();
+    return json({ ok: true, resultados, estado, notas });
+  }
+  // Palomitas de un alumno (14 dic 2026): bienvenida, grupo de WhatsApp, tutorial.
+  if ((mm = /^\/api\/admin\/alumnos\/(\d+)\/seguimiento$/.exec(pathname)) && m === "PUT") {
+    const b = await leerJson(request);
+    const campo = { bienvenida: "seg_bienvenida", grupo: "seg_grupo", tutorial: "seg_tutorial" }[b.campo];
+    if (!campo) throw new Publico("Palomita desconocida.");
+    await env.DB.prepare(`UPDATE alumnos SET ${campo} = ? WHERE id = ?`).bind(bit(b.valor), Number(mm[1])).run();
+    return json({ ok: true });
+  }
+
   // Detalle de un examen (10 dic 2026, Diego): todas sus respuestas, cuál era la correcta y en qué falló.
   if ((mm = /^\/api\/admin\/prospectos\/(\d+)$/.exec(pathname)) && m === "GET") {
     const u = await env.DB.prepare("SELECT * FROM ubicacion WHERE id = ?").bind(Number(mm[1])).first();

@@ -56,3 +56,6 @@ body.ubicacion { background: linear-gradient(170deg, var(--perla) 0%, var(--perl
 .errores .tuya { color: var(--rojo); font-size: .92rem; margin-top: 2px; }
 .errores .tema { color: var(--gris); font-size: .85rem; margin-top: 2px; }
 .pregunta label.no-se { border-style: dashed; color: var(--gris); font-weight: 400; font-style: italic; }
+.reloj-ub { font-weight: 700; font-variant-numeric: tabular-nums; background: var(--marino); color: #fff; padding: 4px 10px; border-radius: 999px; font-size: .9rem; }
+.reloj-ub.poco { background: var(--rojo); animation: parpadeo 1s steps(2) infinite; }
+@keyframes parpadeo { 50% { opacity: .55; } }

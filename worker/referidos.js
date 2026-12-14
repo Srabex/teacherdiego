@@ -34,7 +34,7 @@ export async function rutaReferido(request, env, url) {
   const m = /^\/r\/([A-Za-z0-9]{2,14})\/?$/.exec(url.pathname);
   if (!m) return null;
   const a = await alumnoDeCodigo(env, m[1]);
-  const destino = `${url.origin}/?utm_source=referido`;
+  const destino = `${url.origin}/ubicacion?utm_source=referido`; // 14 dic 2026: directo al examen (Diego)
   const h = new Headers({ Location: destino, "Cache-Control": "no-store" });
   if (a) h.append("Set-Cookie", `${COOKIE_REF}=${a.id}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${DIAS_COOKIE * 86400}`);
   return new Response(null, { status: 302, headers: h });

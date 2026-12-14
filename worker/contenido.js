@@ -1,6 +1,7 @@
 // Lo que ve el alumno: sus niveles, y en cada nivel 3 pestañas (Clase, Actividades, Manual) + sus asesorías en vivo.
 // Solo se manda el video, la actividad o el manual si el alumno compró ese nivel.
 import { datosRef } from "./referidos.js";
+import { rutasAvisosAlumno } from "./avisos.js";
 import { json, Publico, leerJson, iso, hoyLocal } from "./util.js";
 import { NIVELES, NOMBRE_NIVEL, proximaAsesoria } from "./db.js";
 import { publicoYo } from "./auth.js";
@@ -14,6 +15,9 @@ const MAX_INTENTOS_DIA = 60; // por actividad; frena abusos sin estorbar a quien
 export async function rutasAlumno(request, env, url, r) {
   const { pathname } = url;
   const m = request.method;
+
+  const av = await rutasAvisosAlumno(request, env, url);
+  if (av) return av;
 
   if (pathname === "/api/yo" && m === "GET") {
     return json({ ...publicoYo(r), ref: await datosRef(env, r.a), precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: datosTransferencia(env) });

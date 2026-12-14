@@ -115,6 +115,16 @@ const MIGRACIONES = [
   // Razón de cada cortesía (12 dic 2026, Diego): obligatoria, para que Sebas sepa por qué no hubo cobro.
   { nombre: "mig_pagos_nota", sql: "ALTER TABLE pagos ADD COLUMN nota TEXT" },
   { nombre: "mig_referidos", sql: "CREATE TABLE IF NOT EXISTS referidos (referido_id INTEGER PRIMARY KEY, referidor_id INTEGER NOT NULL, fecha TEXT NOT NULL, aplicado INTEGER NOT NULL DEFAULT 0)" },
+  // Palomitas de seguimiento (14 dic 2026, Diego): ya le di la bienvenida, ya lo metí al grupo, ya le mandé el tutorial.
+  { nombre: "mig_seg_bienvenida", sql: "ALTER TABLE alumnos ADD COLUMN seg_bienvenida INTEGER NOT NULL DEFAULT 0" },
+  { nombre: "mig_seg_grupo", sql: "ALTER TABLE alumnos ADD COLUMN seg_grupo INTEGER NOT NULL DEFAULT 0" },
+  { nombre: "mig_seg_tutorial", sql: "ALTER TABLE alumnos ADD COLUMN seg_tutorial INTEGER NOT NULL DEFAULT 0" },
+  // Seguimiento de prospectos por correo (14 dic 2026): resultados enviados, estado (proceso / cerrado) y notas.
+  { nombre: "mig_prospectos_seg", sql: "CREATE TABLE IF NOT EXISTS prospectos_seg (correo TEXT PRIMARY KEY COLLATE NOCASE, resultados INTEGER NOT NULL DEFAULT 0, estado TEXT NOT NULL DEFAULT '', notas TEXT, actualizado TEXT)" },
+  // Avisos del inicio del alumno (14 dic 2026): banner que rota cada 5 s.
+  { nombre: "mig_avisos", sql: "CREATE TABLE IF NOT EXISTS avisos (id INTEGER PRIMARY KEY AUTOINCREMENT, titulo TEXT NOT NULL, texto TEXT, boton TEXT, accion TEXT, liga TEXT, imagen BLOB, imagen_tipo TEXT, color TEXT, orden INTEGER NOT NULL DEFAULT 0, activo INTEGER NOT NULL DEFAULT 1, hasta TEXT, actualizado TEXT, creado TEXT NOT NULL)" },
+  // Primer aviso de fábrica (Diego lo pidió así): la promoción de referidos con el botón Recomendar. Él lo edita o lo borra.
+  { nombre: "mig_aviso_referidos", sql: "INSERT INTO avisos (titulo, texto, boton, accion, color, orden, activo, creado) VALUES ('🎁 Invita a un amigo y gana 1 mes GRATIS de asesorías', 'Por cada amigo que se inscriba con tu liga, te regalamos un mes de asesorías en vivo.', 'Recomendar', 'recomendar', 'azul', 0, 1, datetime('now'))" },
 ];
 
 const LECCION_EJEMPLO = `# Actividad 1 · Ejemplo

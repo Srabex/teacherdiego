@@ -28,6 +28,7 @@
     <button role="tab" aria-selected="false" data-tab="contenido">Contenido</button>
     <button role="tab" aria-selected="false" data-tab="asesorias">Asesorías</button>
     <button role="tab" aria-selected="false" data-tab="prospectos">Prospectos</button>
+    <button role="tab" aria-selected="false" data-tab="avisos">Avisos</button>
     <button role="tab" aria-selected="false" data-tab="pagos">Pagos</button>
   </nav>
 
@@ -79,6 +80,12 @@
   <section data-panel="asesorias" hidden>
     <p class="ayuda">El horario y la liga de cada nivel. La liga solo la ven los alumnos con asesorías vigentes (un mes desde que compran el nivel o renuevan).</p>
     <div id="asesorias"></div>
+  </section>
+
+  <section data-panel="avisos" hidden>
+    <p class="ayuda">Lo primero que ven tus alumnos al entrar, arriba de la asesoría. Si hay varios, cambian solos cada 5 segundos. Úsalos para promociones, felicitaciones o "ya está lista la clase 2".</p>
+    <div class="fila-btns" style="margin:0 0 14px"><button class="btn btn-rojo btn-chico" id="nuevo-aviso">+ Aviso</button></div>
+    <div class="lista" id="avisos-admin"></div>
   </section>
 
   <section data-panel="pagos" hidden>

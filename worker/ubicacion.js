@@ -12,6 +12,7 @@ const MAX_POR_CORREO_DIA = 5;
 const MAX_POR_IP_DIA = 25;
 
 export const AREAS = {
+  estructura: "Estructura del inglés",
   personas: "Personas (pronombres)",
   verbos: "Verbos regulares e irregulares",
   simple: "Tiempo simple",
@@ -27,6 +28,7 @@ export const AREAS = {
 
 // Dónde se aprende cada área en el Básico (para decirle al prospecto en qué tema lo ve). 10 dic 2026.
 export const TEMA_DE_AREA = {
+  estructura: "Tema 1 · Estructura del inglés",
   personas: "Tema 2 · Personas", verbos: "Tema 3 · Verbos", simple: "Tema 4 · Simple", continuo: "Tema 5 · Continuo",
   perfecto: "Tema 6 · Perfecto", negativo: "Tema 7 · Negativos", pregunta: "Tema 8 · Preguntas sí/no", wh: "Tema 9 · WH",
   contracciones: "Tema 10 · Contracciones", be: "Tema 11 · Verbo VIP (Be)", boss: "Tema 12 · The Boss",
@@ -70,7 +72,21 @@ const P = [
 
 /** "No sé" (11 dic 2026, idea de una alumna): cuenta como error y no deja atinarle al azar. */
 export const NO_SE = -1;
-export const PREGUNTAS = P.map(([area, q, ops, ok], i) => ({ id: `u${i + 1}`, area, q, ops, ok }));
+// 14 dic 2026 (Diego): 36 preguntas, 3 por cada tema del Básico. Se quitaron u23 y u24 (sobraban en negativos y perfecto)
+// y se agregaron u33–u38 (Tema 1 estructura, verbos, preguntas sí/no, contracciones). Los ids viejos no cambian,
+// para que las respuestas guardadas de exámenes anteriores se sigan leyendo bien en el panel.
+const NUEVAS = {
+  u33: ["estructura", "\"She is dancing at the party.\" ¿Qué tiempo es?", ["Simple", "Continuo", "Perfecto", "Futuro"], 1],
+  u34: ["estructura", "\"We have seen that movie.\" ¿Qué tiempo es?", ["Simple", "Continuo", "Perfecto", "Pasado"], 2],
+  u35: ["estructura", "\"Yo como pizza\" en inglés es…", ["I am eating pizza.", "I eat pizza.", "I have eaten pizza.", "I eating pizza."], 1],
+  u36: ["verbos", "El pasado de \"buy\" es…", ["buyed", "bought", "buys", "buying"], 1],
+  u37: ["pregunta", "\"¿Ella habla inglés?\"", ["Do she speak English?", "Does she speaks English?", "Does she speak English?", "She speaks English?"], 2],
+  u38: ["contracciones", "\"He is not\" contraído es…", ["He isn't", "He amn't", "He not's", "He don't"], 0],
+};
+const ORIGINALES = Object.fromEntries(P.map((f, i) => [`u${i + 1}`, f]));
+const ORDEN = ["u33", "u34", "u35", "u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u36", "u9", "u10", "u11", "u12", "u13", "u14", "u15", "u37",
+  "u16", "u17", "u18", "u19", "u20", "u21", "u22", "u25", "u26", "u27", "u28", "u29", "u38", "u30", "u31", "u32"];
+export const PREGUNTAS = ORDEN.map((id) => { const [area, q, ops, ok] = NUEVAS[id] || ORIGINALES[id]; return { id, area, q, ops, ok }; });
 export const UMBRAL_INTERMEDIO = 0.85; // 85% o más: Intermedio
 export const UMBRAL_MEDIO = 0.6; // de 60% a 84%: Básico-Intermedio; menos de 60%: Básico
 

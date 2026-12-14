@@ -25,7 +25,7 @@ document.addEventListener("click", (e) => {
   if (!t) return;
   $$("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b === t)));
   $$("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== t.dataset.tab; });
-  ({ alumnos: cargarAlumnos, contenido: cargarContenido, asesorias: cargarAsesorias, prospectos: cargarProspectos, pagos: cargarPagos })[t.dataset.tab]();
+  ({ alumnos: cargarAlumnos, contenido: cargarContenido, asesorias: cargarAsesorias, prospectos: cargarProspectos, avisos: cargarAvisosAdmin, pagos: cargarPagos })[t.dataset.tab]();
 });
 
 // ---------- Alumnos ----------
@@ -38,7 +38,8 @@ async function cargarAlumnos() {
   const s = r.resumen;
   const cifras = [
     ["con_nivel", s.con_nivel, "Con algún nivel"], ["basico", s.basico, "Básico"], ["intermedio", s.intermedio, "Intermedio"], ["avanzado", s.avanzado, "Avanzado"],
-    ["asesorias", s.asesorias, "Con asesorías vigentes"], ["sin_compra", s.sin_compra, "Registrados sin comprar"], ["todos", s.total, "Todos"],
+    ["asesorias", s.asesorias, "Con asesorías vigentes"], ["falta_seg", alumnos.filter((a) => !a.baja && a.niveles.length && SEG_ALUMNO.some(([k]) => !a["seg_" + k])).length, "Falta bienvenida, grupo o tutorial"],
+    ["sin_compra", s.sin_compra, "Registrados sin comprar"], ["todos", s.total, "Todos"],
   ];
   $("#cifras").innerHTML = cifras.map(([k, n, t]) => `<button class="cifra" data-filtro="${k}" aria-pressed="${filtro === k}"><b>${n}</b><span>${t}</span></button>`).join("");
   pintarAlumnos();
@@ -51,17 +52,35 @@ function pintarAlumnos() {
     if (filtro === "con_nivel" && !a.niveles.length) return false;
     if (filtro === "sin_compra" && a.niveles.length) return false;
     if (filtro === "asesorias" && !a.asesorias.length) return false;
+    if (filtro === "falta_seg" && !(a.niveles.length && SEG_ALUMNO.some(([k]) => !a["seg_" + k]))) return false;
     if (NOMBRE[filtro] && !a.niveles.includes(filtro)) return false;
-    return !q || `${a.nombre} ${a.correo} ${a.whatsapp || ""}`.toLowerCase().includes(q);
+    return !q || `${a.nombre} ${a.correo} ${a.whatsapp || ""} ${a.notas || ""}`.toLowerCase().includes(q);
   });
   $("#lista-alumnos").innerHTML = lista.length ? lista.map((a) => `
     <div class="fila" data-alumno="${a.id}">
       <div><div class="nom"><span class="semaforo" style="background:${a.baja ? "#9AA0AA" : a.asesorias.length ? "#1E7B4F" : a.niveles.length ? "#2148A0" : "#C8102E"}"></span>${esc(a.nombre)}</div>
-        <div class="sub">${esc(a.correo)}${a.asesorias.length ? ` · asesorías: ${a.asesorias.map((n) => NOMBRE[n]).join(", ")}` : ""}</div></div>
+        <div class="sub">${esc(a.correo)}${a.asesorias.length ? ` · asesorías: ${a.asesorias.map((n) => NOMBRE[n]).join(", ")}` : ""}</div>
+        ${a.notas ? `<div class="nota-lista">📝 ${esc(a.notas)}</div>` : ""}
+        <div class="segs">${SEG_ALUMNO.map(([k, t]) => `<button type="button" class="seg${a["seg_" + k] ? " hecho" : ""}" data-seg-alumno="${a.id}" data-campo="${k}" title="Toca para marcar o desmarcar">${a["seg_" + k] ? "✓" : "○"} ${t}</button>`).join("")}</div></div>
       <div class="ocultar-cel">${a.cortesia ? `<span class="pill cortesia">Cortesía</span>` : ""}</div>
       <div>${a.baja ? `<span class="pill gris">Baja</span>` : a.niveles.length ? a.niveles.map((n) => pillNivel(n)).join(" ") : `<span class="pill no">Sin comprar</span>`}</div>
     </div>`).join("") : `<div class="vacio">No hay alumnos en esta vista.</div>`;
 }
+
+// Palomitas de seguimiento de alumnos (14 dic 2026, Diego): se marcan desde la lista, sin abrir la ficha.
+const SEG_ALUMNO = [["bienvenida", "Bienvenida"], ["grupo", "Grupo de WhatsApp"], ["tutorial", "Tutorial"]];
+document.addEventListener("click", async (e) => {
+  const sg = e.target.closest("[data-seg-alumno]");
+  if (!sg) return;
+  e.stopPropagation();
+  const a = alumnos.find((x) => String(x.id) === sg.dataset.segAlumno);
+  const k = "seg_" + sg.dataset.campo, valor = a ? !a[k] : true;
+  try {
+    await api(`/api/admin/alumnos/${sg.dataset.segAlumno}/seguimiento`, { metodo: "PUT", datos: { campo: sg.dataset.campo, valor } });
+    if (a) a[k] = valor ? 1 : 0;
+    pintarAlumnos();
+  } catch (err) { aviso(err.message); }
+}, true);
 
 document.addEventListener("click", (e) => {
   const c = e.target.closest("[data-filtro]");
@@ -615,39 +634,99 @@ function confirmarSuave() {
   setTimeout(() => { delete b.dataset.seguro; b.textContent = "Regresar a los originales"; }, 4000);
   return false;
 }
+let registrados = [], pFiltro = "todos";
 async function cargarProspectos() {
   const [r, pub, seg] = await Promise.all([api("/api/admin/prospectos"), api("/api/publico").catch(() => ({})), api("/api/admin/seguimiento").catch(() => ({}))]);
   prospectos = r.prospectos;
+  registrados = r.registrados || [];
   precios = pub.precios || {};
   plantillas = plantillasDe(seg.plantillas);
   llenarSeguimiento();
-  $("#prospectos").innerHTML = prospectos.length ? prospectos.map((p) => {
+  pintarProspectos();
+}
+
+// Seguimiento de prospectos (14 dic 2026, Diego): palomita de resultados, estado (amarillo en proceso / rojo cerrado / verde ya es alumno) y notas.
+const ESTADO_P = { "": ["Sin estado", "gris"], proceso: ["En proceso", "amarillo"], cerrado: ["Cerrado", "rojo"] };
+const estadoDe = (p) => (p.compras ? "alumno" : p.seg_estado || "");
+const segProspecto = (p) => `<div class="segs">
+    ${p.aciertos == null ? "" : `<button type="button" class="seg${p.seg_resultados ? " hecho" : ""}" data-seg-res="${esc(p.correo)}">${p.seg_resultados ? "✓" : "○"} Ya le mandé sus resultados</button>`}
+    ${p.compras ? `<span class="seg estado verde">● Ya es alumno</span>` : `<button type="button" class="seg estado ${ESTADO_P[p.seg_estado || ""][1]}" data-seg-estado="${esc(p.correo)}" title="Toca para cambiar: en proceso → cerrado → sin estado">● ${ESTADO_P[p.seg_estado || ""][0]}</button>`}
+    <button type="button" class="seg" data-seg-nota="${esc(p.correo)}">📝 ${p.seg_notas ? "Editar nota" : "Nota"}</button>
+  </div>`;
+function pasaFiltroP(p) {
+  const e = estadoDe(p);
+  if (pFiltro === "pendientes") return e === "" && !p.seg_resultados;
+  if (pFiltro === "proceso") return e === "proceso";
+  if (pFiltro === "cerrado") return e === "cerrado";
+  if (pFiltro === "alumno") return e === "alumno";
+  return true;
+}
+function pintarProspectos() {
+  const todos = [...prospectos, ...registrados];
+  const cuenta = (f) => { const ant = pFiltro; pFiltro = f; const n = new Set(todos.filter(pasaFiltroP).map((p) => String(p.correo).toLowerCase())).size; pFiltro = ant; return n; };
+  const filtros = [["todos", "Todos"], ["pendientes", "Por contactar"], ["proceso", "En proceso"], ["cerrado", "Cerrados"], ["alumno", "Ya son alumnos"]];
+  const barra = `<div class="filtros-p">${filtros.map(([k, t]) => `<button type="button" class="cifra chica" data-pfiltro="${k}" aria-pressed="${pFiltro === k}"><b>${cuenta(k)}</b><span>${t}</span></button>`).join("")}</div>`;
+  const lista = prospectos.filter(pasaFiltroP);
+  const filas = lista.length ? lista.map((p) => {
     const pct = Math.round((100 * p.aciertos) / p.total);
     // 12 dic 2026 (Diego): mensaje ya escrito según su resultado (0–39 Básico · 40–79 Básico + Intermedio · 80–100 Intermedio).
     const texto = mensajeSeguimiento({ nombre: p.nombre, pct, precios, plantillas });
     const msg = encodeURIComponent(texto);
     return `<div class="fila" data-examen="${p.id}" title="Ver sus respuestas">
-      <div><div class="nom">${esc(p.nombre)}</div><div class="sub">${esc(p.correo)}${p.whatsapp ? ` · ${esc(p.whatsapp)}` : ""} · ${fechaCorta(p.fecha)}${p.origen ? ` · vino de ${esc(origenCorto(p.origen))}` : ""}</div></div>
+      <div><div class="nom">${esc(p.nombre)}</div><div class="sub">${esc(p.correo)}${p.whatsapp ? ` · ${esc(p.whatsapp)}` : ""} · ${fechaCorta(p.fecha)}${p.origen ? ` · vino de ${esc(origenCorto(p.origen))}` : ""}</div>
+        ${p.seg_notas ? `<div class="nota-lista">📝 ${esc(p.seg_notas)}</div>` : ""}${segProspecto(p)}</div>
       <div><b>${pct}%</b> <span class="sub">${NIVEL_UB[p.nivel] || "→ Básico"}</span> <span class="sub" style="text-decoration:underline">ver respuestas</span></div>
-      <div>${p.compras ? `<span class="pill normal">Ya compró</span>` : p.alumno_id ? `<span class="pill gracia">Registrado</span>` : ""}
+      <div>${p.compras ? "" : p.alumno_id ? `<span class="pill gracia">Registrado</span>` : ""}
         ${p.alumno_id ? `<button type="button" class="btn btn-claro btn-chico" data-ver-alumno="${p.alumno_id}">Ver alumno</button>` : `<button type="button" class="btn btn-azul btn-chico" data-hacer-alumno="${p.id}">➕ Hacer alumno</button>`}
         ${p.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/52${p.whatsapp}?text=${msg}">WhatsApp</a>` : `<a class="btn btn-claro btn-chico" href="mailto:${esc(p.correo)}?subject=${encodeURIComponent("Tu examen de ubicación · Teacher Diego")}&body=${msg}">Correo</a>`}</div>
     </div>`;
-  }).join("") : `<div class="vacio">Todavía nadie hace el examen. Comparte teacherdiego.com/ubicacion en tus redes.</div>`;
+  }).join("") : `<div class="vacio">${prospectos.length ? "Nadie en esta vista." : "Todavía nadie hace el examen. Comparte teacherdiego.com/ubicacion en tus redes."}</div>`;
   // 14 dic 2026 (Diego): se registraron entrando con su correo, sin examen y sin comprar.
-  const regs = r.registrados || [];
-  $("#prospectos").insertAdjacentHTML("beforeend", regs.length ? `<h3 style="margin:22px 0 4px">Se registraron sin hacer el examen (${regs.length})</h3>
+  const regs = registrados.filter(pasaFiltroP);
+  const filasReg = regs.length ? `<h3 style="margin:22px 0 4px">Se registraron sin hacer el examen (${regs.length})</h3>
     <p class="ayuda" style="margin:0 0 8px">Entraron con su correo pero no han comprado. Abre su ficha para darle su nivel (Registrar pago o Dar de cortesía).</p>
     ${regs.map((a) => {
       const msg = encodeURIComponent(`¡Hola ${String(a.nombre || "").split(" ")[0]}! Soy Teacher Diego. Vi que te registraste en la plataforma 🙌 ¿Ya hiciste tu examen de ubicación? Es gratis y en minutos te dice qué nivel te toca: teacherdiego.com/ubicacion`);
       return `<div class="fila">
-        <div><div class="nom">${esc(a.nombre)}</div><div class="sub">${esc(a.correo)}${a.whatsapp ? ` · ${esc(a.whatsapp)}` : ""} · ${fechaCorta(a.fecha)}</div></div>
+        <div><div class="nom">${esc(a.nombre)}</div><div class="sub">${esc(a.correo)}${a.whatsapp ? ` · ${esc(a.whatsapp)}` : ""} · ${fechaCorta(a.fecha)}</div>
+          ${a.seg_notas ? `<div class="nota-lista">📝 ${esc(a.seg_notas)}</div>` : ""}${segProspecto(a)}</div>
         <div><span class="pill gracia">Sin examen</span></div>
         <div><button type="button" class="btn btn-claro btn-chico" data-ver-alumno="${a.alumno_id}">Ver alumno</button>
           ${a.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/52${a.whatsapp}?text=${msg}">WhatsApp</a>` : ""}</div>
       </div>`;
-    }).join("")}` : "");
+    }).join("")}` : "";
+  $("#prospectos").innerHTML = barra + filas + filasReg;
 }
+async function guardarSegP(correo, datos) {
+  const r = await api("/api/admin/prospectos/seguimiento", { metodo: "PUT", datos: { correo, ...datos } });
+  for (const p of [...prospectos, ...registrados]) {
+    if (String(p.correo).toLowerCase() !== String(correo).toLowerCase()) continue;
+    p.seg_resultados = r.resultados; p.seg_estado = r.estado; p.seg_notas = r.notas;
+  }
+  pintarProspectos();
+}
+$("#prospectos").addEventListener("click", async (ev) => {
+  const f = ev.target.closest("[data-pfiltro]"), res = ev.target.closest("[data-seg-res]"), est = ev.target.closest("[data-seg-estado]"), nota = ev.target.closest("[data-seg-nota]");
+  if (!f && !res && !est && !nota) return;
+  ev.stopImmediatePropagation();
+  try {
+    if (f) { pFiltro = f.dataset.pfiltro; return pintarProspectos(); }
+    const todos = [...prospectos, ...registrados];
+    if (res) { const p = todos.find((x) => x.correo === res.dataset.segRes); return guardarSegP(res.dataset.segRes, { resultados: !(p && p.seg_resultados) }); }
+    if (est) { const p = todos.find((x) => x.correo === est.dataset.segEstado); const sig = { "": "proceso", proceso: "cerrado", cerrado: "" }[(p && p.seg_estado) || ""]; return guardarSegP(est.dataset.segEstado, { estado: sig }); }
+    if (nota) {
+      const p = todos.find((x) => x.correo === nota.dataset.segNota);
+      dlg(`Nota · ${p ? p.nombre : nota.dataset.segNota}`, `<form id="f-nota-p">
+        <p class="ayuda" style="margin-top:0">Lo que le dijiste, si le interesa o no, cuándo volver a escribirle… Así cualquiera que te ayude con el seguimiento ve todo.</p>
+        <textarea name="notas" rows="5" maxlength="1000">${esc((p && p.seg_notas) || "")}</textarea>
+        <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar nota</button></div></form>`);
+      $("#f-nota-p").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try { await guardarSegP(nota.dataset.segNota, { notas: new FormData(e.target).get("notas") }); cerrar(); aviso("Nota guardada ✓"); } catch (err) { aviso(err.message); }
+      });
+    }
+  } catch (err) { aviso(err.message); }
+}, true);
 // Detalle del examen: cada pregunta, lo que contestó y la correcta (solo Diego la ve).
 $("#prospectos").addEventListener("click", async (ev) => {
   if (ev.target.closest("a")) return;
@@ -872,3 +951,64 @@ api("/api/yo").then((yo) => {
   cargarAlumnos();
   contarTransferencias();
 }).catch((e) => { if (e.status === 401) location.replace("/entrar"); else aviso(e.message); });
+
+// ---------- Avisos del inicio del alumno (14 dic 2026, Diego) ----------
+const ACCION_AVISO = [["", "Sin botón"], ["recomendar", "Recomendar a un amigo (WhatsApp con su liga)"], ["asesoria", "Entrar a la asesoría"], ["whatsapp", "Escribirte por WhatsApp"], ["examen", "Examen de ubicación"], ["liga", "Otra liga (pégala abajo)"]];
+const COLOR_AVISO = [["marino", "Marino"], ["azul", "Azul"], ["rojo", "Rojo"], ["perla", "Blanco"]];
+let avisosAdmin = [];
+async function cargarAvisosAdmin() {
+  avisosAdmin = (await api("/api/admin/avisos")).avisos;
+  const hoy = new Date().toISOString().slice(0, 10);
+  $("#avisos-admin").innerHTML = avisosAdmin.length ? avisosAdmin.map((a) => {
+    const vencido = a.hasta && a.hasta < hoy;
+    return `<div class="fila" data-editar-aviso="${a.id}">
+      <div><div class="nom">${esc(a.titulo)}</div><div class="sub">${esc(a.texto || "")}${a.boton ? ` · botón "${esc(a.boton)}"` : ""}${a.hasta ? ` · hasta ${fechaCorta(a.hasta + "T12:00:00")}` : ""}</div></div>
+      <div>${a.imagen ? `<img src="${esc(a.imagen)}" alt="" style="height:44px;border-radius:8px">` : ""}</div>
+      <div>${!a.activo ? `<span class="pill gris">Apagado</span>` : vencido ? `<span class="pill gris">Ya pasó</span>` : `<span class="pill normal">Se ve</span>`}</div>
+    </div>`;
+  }).join("") : `<div class="vacio">Sin avisos. Toca "+ Aviso" para crear el primero.</div>`;
+}
+function formAviso(a = {}) {
+  const sel = (arr, v, name) => `<select name="${name}">${arr.map(([k, t]) => `<option value="${k}" ${k === (v || "") ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+  dlg(a.id ? "Editar aviso" : "Nuevo aviso", `<form id="f-aviso">
+    <label>Título (lo más importante, corto)</label><input name="titulo" required maxlength="120" value="${esc(a.titulo || "")}" placeholder="🎄 ¡Feliz Navidad, alumnos!">
+    <label>Texto (opcional)</label><textarea name="texto" rows="2" maxlength="400">${esc(a.texto || "")}</textarea>
+    <label>Imagen (opcional)</label><input type="file" name="imagen" accept="image/*">
+    ${a.imagen ? `<label class="check"><input type="checkbox" name="quitar_imagen" value="1"> Quitar la imagen actual</label>` : ""}
+    <label>Botón</label>${sel(ACCION_AVISO, a.accion, "accion")}
+    <label>Texto del botón</label><input name="boton" maxlength="40" value="${esc(a.boton || "")}" placeholder="Recomendar">
+    <div data-liga ${a.accion === "liga" ? "" : "hidden"}><label>Liga</label><input name="liga" value="${esc(a.liga || "")}" placeholder="https://"></div>
+    <label>Color</label>${sel(COLOR_AVISO, a.color, "color")}
+    <label>Se quita solo el día (opcional)</label><input type="date" name="hasta" value="${esc(a.hasta || "")}">
+    <label>Orden (el 1 sale primero)</label><input type="number" name="orden" value="${a.orden ?? 0}">
+    <label class="check"><input type="checkbox" name="activo_chk" ${a.id && !a.activo ? "" : "checked"}> Que se vea</label>
+    <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar</button>${a.id ? `<button type="button" class="btn btn-claro btn-chico" id="borrar-aviso">Borrar</button>` : ""}</div></form>`);
+  const f = $("#f-aviso");
+  f.accion.addEventListener("change", () => {
+    f.querySelector("[data-liga]").hidden = f.accion.value !== "liga";
+    if (!f.boton.value) f.boton.value = { recomendar: "Recomendar", asesoria: "Entrar a la asesoría", whatsapp: "Escríbeme", examen: "Hacer el examen" }[f.accion.value] || "";
+  });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fd = new FormData(f);
+    fd.set("activo", f.activo_chk.checked ? "1" : "0"); fd.delete("activo_chk");
+    const arch = f.imagen.files[0];
+    fd.delete("imagen");
+    if (arch) fd.set("imagen", await achicarImagen(arch), "aviso.jpg");
+    try {
+      const res = await fetch(a.id ? `/api/admin/avisos/${a.id}` : "/api/admin/avisos", { method: a.id ? "PUT" : "POST", body: fd, credentials: "same-origin" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || "No se pudo guardar.");
+      cerrar(); aviso("Aviso guardado ✓"); cargarAvisosAdmin();
+    } catch (err) { aviso(err.message); }
+  });
+  $("#borrar-aviso")?.addEventListener("click", async (e) => {
+    if (e.currentTarget.dataset.seguro !== "1") { e.currentTarget.dataset.seguro = "1"; e.currentTarget.textContent = "Toca otra vez para borrar"; return; }
+    await api(`/api/admin/avisos/${a.id}`, { metodo: "DELETE" }); cerrar(); aviso("Aviso borrado"); cargarAvisosAdmin();
+  });
+}
+$("#nuevo-aviso").addEventListener("click", () => formAviso());
+$("#avisos-admin").addEventListener("click", (e) => {
+  const f = e.target.closest("[data-editar-aviso]");
+  if (f) formAviso(avisosAdmin.find((x) => String(x.id) === f.dataset.editarAviso));
+});

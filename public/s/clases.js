@@ -30,6 +30,8 @@ async function iniciar() {
   try { yo = await api("/api/yo"); }
   catch (e) { if (e.status === 401) { location.replace("/entrar"); return; } throw e; }
   $("#hola").textContent = `Hi, ${yo.nombre}!`;
+  // 14 dic 2026 (Diego): botón verde "Recomendar" hasta arriba (WhatsApp con mensaje y su liga de referido).
+  if (yo.ref) { const r = $("#btn-recomendar"); r.href = ligaRecomendar(); r.hidden = false; }
 
   const q = new URLSearchParams(location.search);
   if (q.get("pago") === "listo") await confirmarPago(q.get("payment_id"));
@@ -37,6 +39,7 @@ async function iniciar() {
 
   await cargar();
   $("#cargando").hidden = true;
+  cargarAvisos();
   // Viene de la landing con un nivel elegido: lo abrimos directo.
   const quiere = q.get("comprar") || sessionStorage.getItem("td_nivel");
   sessionStorage.removeItem("td_nivel");
@@ -70,9 +73,10 @@ window.addEventListener("hashchange", ruta);
 $("#volver").addEventListener("click", () => { history.length > 1 ? history.back() : (location.hash = ""); });
 
 let moverMarca = null;
+let relojLeccion = null;
 let ultimoNivel = null;
 async function ruta() {
-  clearInterval(moverMarca);
+  clearInterval(moverMarca); clearInterval(relojLeccion);
   const h = location.hash;
   const v = /^#\/(video|actividad)\/(\d+)$/.exec(h);
   $("#inicio").hidden = !!v; $("#vista").hidden = !v;
@@ -347,9 +351,11 @@ async function verVideo(cont, id) {
       <div class="marca-video" aria-hidden="true">${esc(yo.correo)}</div>
     </div>
     ${v.descripcion ? `<p>${esc(v.descripcion)}</p>` : ""}
-    ${niveles.find((x) => x.nivel === v.nivel)?.comprado
+    <div class="fila-btns">${niveles.find((x) => x.nivel === v.nivel)?.comprado
       ? `<a class="btn btn-azul btn-chico" href="#/n/${v.nivel}/actividades">Ir a las actividades →</a>`
-      : `<a class="btn btn-rojo btn-chico" href="#/n/${v.nivel}/clase">¿Te gustó? Compra el nivel</a>`}`;
+      : `<a class="btn btn-rojo btn-chico" href="#/n/${v.nivel}/clase">¿Te gustó? Compra el nivel</a>`}
+      <a class="btn btn-claro btn-chico" href="#/n/${v.nivel}/clase">Volver a las clases</a>
+      ${btnRecomendar()}</div>`;
   // El correo del alumno se mueve sobre el video: si alguien graba la pantalla, se sabe de qué cuenta salió.
   const marca = cont.querySelector(".marca-video");
   const mover = () => { marca.style.top = `${8 + Math.random() * 70}%`; marca.style.left = `${4 + Math.random() * 60}%`; };
@@ -373,17 +379,37 @@ async function verActividad(cont, id) {
       </article>
       <div id="historial">${historial(l.intentos)}</div>`;
     $("#calificar").addEventListener("click", calificarIntento);
+    if (conTiempo) relojExamen();
   };
+  // 14 dic 2026 (Diego): los exámenes de ubicación / diagnóstico dentro de la plataforma tienen 10 minutos.
+  const conTiempo = l.tipo === "examen" && /ubicaci[oó]n|diagn[oó]stico/i.test(`${l.titulo} ${l.tema}`);
+  function relojExamen() {
+    clearInterval(relojLeccion);
+    const fin = Date.now() + 10 * 60000;
+    $("#calif").insertAdjacentHTML("afterend", `<span id="reloj-ex" class="reloj-ex">⏱ 10:00</span>`);
+    $("#calif").textContent = "Tienes 10 minutos. Al acabarse se califica solo.";
+    const tic = () => {
+      const q = Math.max(0, fin - Date.now()), el = $("#reloj-ex");
+      if (!el) return clearInterval(relojLeccion);
+      el.textContent = `⏱ ${Math.floor(q / 60000)}:${String(Math.floor((q % 60000) / 1000)).padStart(2, "0")}`;
+      el.classList.toggle("poco", q < 60000);
+      if (q <= 0) { clearInterval(relojLeccion); aviso("⏱ Se acabó el tiempo: calificamos lo que alcanzaste a contestar.", 5000); $("#calificar").click(); }
+    };
+    tic(); relojLeccion = setInterval(tic, 1000);
+  }
   async function calificarIntento(e) {
     const btn = e.target;
     if (btn.dataset.otra) { pintar(); window.scrollTo(0, 0); return; }
     btn.disabled = true;
+    clearInterval(relojLeccion); $("#reloj-ex")?.remove();
     try {
       const r = await api(`/api/leccion/${id}/respuestas`, { metodo: "POST", datos: { datos: leerRespuestas(cont) } });
       marcar(cont, r.resultado.detalle);
       l.intentos = r.intentos;
       $("#calif").innerHTML = calif(r.resultado);
-      $("#historial").innerHTML = empujonAsesoria(r.resultado) + historial(l.intentos);
+      $("#historial").innerHTML = empujonAsesoria(r.resultado)
+        + `<div class="fila-btns"><a class="btn btn-azul btn-chico" href="#/n/${l.nivel}/actividades">Volver a las actividades</a>${btnRecomendar()}</div>`
+        + historial(l.intentos);
       cont.querySelectorAll(".hoja input, .hoja textarea").forEach((x) => { x.disabled = true; });
       btn.textContent = "Intentar de nuevo"; btn.dataset.otra = "1";
       await cargar().catch(() => {});
@@ -420,7 +446,10 @@ function historial(ints) {
 
 // ---------- Referidos (12 dic 2026): cada alumno tiene su liga; por cada referido que paga un nivel, 1 mes gratis de asesorías ----------
 const ligaRef = () => (yo.ref ? `https://${yo.ref.liga}` : "");
-const msjRef = () => `Estoy aprendiendo inglés con Teacher Diego y está bien fácil 🙌 Haz su examen de ubicación gratis y ve en qué nivel estás: ${ligaRef()}`;
+const msjRef = () => `¡Oye! Te recomiendo Teacher Diego para aprender inglés, está bien fácil 🙌 Haz su examen de ubicación gratis y ve en qué nivel estás: ${ligaRef()}`;
+const ligaRecomendar = () => `https://wa.me/?text=${encodeURIComponent(msjRef())}`;
+// Botón verde "Recomendar" (14 dic 2026, Diego): arriba y al terminar clase, actividad o examen.
+const btnRecomendar = () => (yo.ref ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="${ligaRecomendar()}" title="Por cada amigo que se inscriba ganas 1 mes gratis de asesorías">💚 Recomendar</a>` : "");
 function cajaReferido() {
   if (!yo.ref || yo.admin) return "";
   const n = yo.ref.inscritos;
@@ -465,3 +494,40 @@ document.addEventListener("click", async (e) => {
 iniciar().catch((e) => { $("#cargando").textContent = e.message; });
 
 document.addEventListener("click", (e) => { if (e.target.closest("[data-abrir-cuenta]")) { e.preventDefault(); $("#btn-cuenta").click(); } });
+
+// ---------- Avisos (14 dic 2026, Diego): banner arriba de la asesoría; rota cada 5 s. Los da de alta en panel → Avisos. ----------
+let avisoTimer = null;
+async function cargarAvisos() {
+  let lista = [];
+  try { lista = (await api("/api/avisos")).avisos || []; } catch { return; }
+  const caja = $("#avisos");
+  if (!lista.length) { caja.hidden = true; return; }
+  const destino = (a) => {
+    if (a.accion === "recomendar") return yo.ref ? ligaRecomendar() : "";
+    if (a.accion === "asesoria") return "/asesoria";
+    if (a.accion === "examen") return "/ubicacion";
+    if (a.accion === "whatsapp") return yo.whatsapp ? ligaWA(yo.whatsapp, `Hola Teacher Diego, vi el aviso: ${a.titulo}`) : "";
+    if (a.accion === "liga") return a.liga;
+    return "";
+  };
+  caja.innerHTML = `<div class="avisos-pista">${lista.map((a, i) => {
+    const liga = destino(a), fuera = /^https?:/.test(liga);
+    return `<article class="anuncio anuncio-${esc(a.color)}${a.imagen ? " con-img" : ""}" data-i="${i}" ${i ? "hidden" : ""}>
+      ${a.imagen ? `<img src="${esc(a.imagen)}" alt="" loading="lazy">` : ""}
+      <div class="anuncio-txt"><b>${esc(a.titulo)}</b>${a.texto ? `<p>${esc(a.texto)}</p>` : ""}
+        ${liga && a.boton ? `<a class="btn ${a.accion === "recomendar" || a.accion === "whatsapp" ? "btn-wa" : "btn-blanco"} btn-chico" href="${esc(liga)}"${fuera ? ' target="_blank" rel="noopener"' : ""}>${esc(a.boton)}</a>` : ""}</div>
+    </article>`;
+  }).join("")}</div>${lista.length > 1 ? `<div class="avisos-puntos">${lista.map((_, i) => `<button type="button" aria-label="Aviso ${i + 1}" data-aviso="${i}"${i ? "" : ' aria-current="true"'}></button>`).join("")}</div>` : ""}`;
+  caja.hidden = false;
+  let actual = 0;
+  const ir = (i) => {
+    actual = (i + lista.length) % lista.length;
+    caja.querySelectorAll(".anuncio").forEach((el) => { el.hidden = Number(el.dataset.i) !== actual; });
+    caja.querySelectorAll("[data-aviso]").forEach((b) => b.toggleAttribute("aria-current", Number(b.dataset.aviso) === actual));
+  };
+  const arrancar = () => { clearInterval(avisoTimer); if (lista.length > 1) avisoTimer = setInterval(() => ir(actual + 1), 5000); };
+  caja.onclick = (e) => { const b = e.target.closest("[data-aviso]"); if (b) { ir(Number(b.dataset.aviso)); arrancar(); } };
+  caja.onmouseenter = () => clearInterval(avisoTimer);
+  caja.onmouseleave = arrancar;
+  arrancar();
+}

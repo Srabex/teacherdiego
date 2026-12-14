@@ -360,7 +360,7 @@ test("examen de ubicación: pide nombre y correo, guarda el prospecto y manda el
   assert.deepEqual(alto.j.errores, []);
   assert.equal(bajo.j.errores.length, Math.ceil(PREGUNTAS.length / 2));
   const e0 = bajo.j.errores[0], p0 = PREGUNTAS[0];
-  assert.equal(e0.q, p0.q); assert.equal(e0.tuya, p0.ops[(p0.ok + 1) % p0.ops.length]); assert.equal(e0.tema, "Tema 2 · Personas");
+  assert.equal(e0.q, p0.q); assert.equal(e0.tuya, p0.ops[(p0.ok + 1) % p0.ops.length]); assert.equal(e0.tema, "Tema 1 · Estructura del inglés");
   assert.ok(bajo.j.errores.every((e) => Object.keys(e).sort().join() === "q,tema,tuya"));
   assert.ok(!correos[1].html.includes(`>${p0.ops[p0.ok]}<`) && correos[1].html.includes("En qué te equivocaste"));
   const filas = env.DB._db.prepare("SELECT * FROM ubicacion ORDER BY id").all();
@@ -784,4 +784,44 @@ test("corregir pagos (12 dic 2026): descuento o cortesía con razón; la comisi�
   env.DB._db.prepare("INSERT INTO pagos (alumno_id, mp_id, monto, estado, fecha, concepto) VALUES (?, 'pay:999', 400, 'aprobado', ?, 'nivel:avanzado')").run(ana.id, new Date().toISOString());
   const mp = env.DB._db.prepare("SELECT id FROM pagos WHERE mp_id = 'pay:999'").get();
   assert.equal((await llamar(`/api/admin/pagos/${mp.id}/corregir`, { metodo: "POST", cookie: admin, datos: { monto: 0, razon: "prueba prueba" } })).status, 403);
+});
+
+
+test("14 dic 2026: examen de ubicación de 36 (3 por tema), palomitas de alumnos y prospectos, y avisos", async () => {
+  const { PREGUNTAS, AREAS } = await import("../worker/ubicacion.js");
+  assert.equal(PREGUNTAS.length, 36);
+  for (const a of Object.keys(AREAS)) assert.equal(PREGUNTAS.filter((p) => p.area === a).length, 3, a);
+  assert.equal(new Set(PREGUNTAS.map((p) => p.id)).size, 36);
+
+  const diego = await entrar("diego@demo.mx");
+  const ana = await entrar("ana14@demo.mx", { nombre: "Ana Catorce", whatsapp: "3312345678" });
+  const lista = (await llamar("/api/admin/alumnos", { cookie: diego })).j.alumnos;
+  const a = lista.find((x) => x.correo === "ana14@demo.mx");
+  assert.equal(a.seg_bienvenida, 0);
+  assert.equal((await llamar(`/api/admin/alumnos/${a.id}/seguimiento`, { metodo: "PUT", cookie: diego, datos: { campo: "grupo", valor: true } })).status, 200);
+  assert.equal((await llamar(`/api/admin/alumnos/${a.id}/seguimiento`, { metodo: "PUT", cookie: diego, datos: { campo: "otra", valor: true } })).status, 400);
+  assert.equal((await llamar("/api/admin/alumnos", { cookie: diego })).j.alumnos.find((x) => x.id === a.id).seg_grupo, 1);
+  assert.equal((await llamar(`/api/admin/alumnos/${a.id}/seguimiento`, { metodo: "PUT", cookie: ana, datos: { campo: "grupo", valor: true } })).status, 403);
+
+  // Prospecto registrado sin examen: sale en "registrados"; palomita de resultados lo pone en proceso.
+  let pr = (await llamar("/api/admin/prospectos", { cookie: diego })).j;
+  assert.ok(pr.registrados.some((x) => x.correo === "ana14@demo.mx"));
+  const s1 = (await llamar("/api/admin/prospectos/seguimiento", { metodo: "PUT", cookie: diego, datos: { correo: "ANA14@demo.mx", resultados: true } })).j;
+  assert.equal(s1.estado, "proceso");
+  const s2 = (await llamar("/api/admin/prospectos/seguimiento", { metodo: "PUT", cookie: diego, datos: { correo: "ana14@demo.mx", estado: "cerrado", notas: "No le interesa por ahora" } })).j;
+  assert.equal(s2.resultados, 1); assert.equal(s2.estado, "cerrado");
+  pr = (await llamar("/api/admin/prospectos", { cookie: diego })).j;
+  const r = pr.registrados.find((x) => x.correo === "ana14@demo.mx");
+  assert.equal(r.seg_estado, "cerrado"); assert.equal(r.seg_notas, "No le interesa por ahora");
+
+  // Avisos: el de fábrica (referidos) + uno nuevo; el alumno solo ve los activos y vigentes.
+  const fd = new FormData(); fd.set("titulo", "🎄 Feliz Navidad"); fd.set("accion", "asesoria"); fd.set("boton", "Entrar"); fd.set("color", "rojo");
+  const res = await worker.fetch(new Request("http://localhost/api/admin/avisos", { method: "POST", body: fd, headers: { Cookie: diego } }), env);
+  assert.equal(res.status, 200);
+  const fd2 = new FormData(); fd2.set("titulo", "Viejo"); fd2.set("hasta", "2020-01-01");
+  await worker.fetch(new Request("http://localhost/api/admin/avisos", { method: "POST", body: fd2, headers: { Cookie: diego } }), env);
+  const vistos = (await llamar("/api/avisos", { cookie: ana })).j.avisos.map((x) => x.titulo);
+  assert.ok(vistos.includes("🎄 Feliz Navidad")); assert.ok(vistos.some((t) => t.includes("Invita a un amigo"))); assert.ok(!vistos.includes("Viejo"));
+  assert.equal((await llamar("/api/admin/avisos", { cookie: ana })).status, 403);
+  assert.equal((await llamar("/api/admin/avisos", { cookie: diego })).j.avisos.length, 3);
 });

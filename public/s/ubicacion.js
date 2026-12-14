@@ -35,8 +35,36 @@ $("#datos").addEventListener("submit", async (e) => {
       </fieldset></div>`).join("");
     $("#datos").hidden = true; $("#examen").hidden = false;
     contar(); window.scrollTo(0, 0);
+    arrancarReloj();
   } catch (e2) { err(e2.message); btn.disabled = false; }
 });
+
+// 14 dic 2026 (Diego): 10 minutos para contestar, para que no les dé tiempo de preguntarle a la IA.
+// Al acabarse se manda solo lo que lleve; lo que no contestó cuenta como error. Si recarga la página, el tiempo sigue corriendo.
+const MINUTOS = 10;
+let relojTimer = null, enviado = false;
+function arrancarReloj() {
+  const clave = `td_ub_inicio_${String(datos.correo || "").toLowerCase()}`;
+  let inicio = Number(sessionStorage.getItem(clave)) || 0;
+  if (!inicio || Date.now() - inicio > MINUTOS * 60000 * 3) { inicio = Date.now(); try { sessionStorage.setItem(clave, String(inicio)); } catch {} }
+  const fin = inicio + MINUTOS * 60000;
+  const tic = () => {
+    const quedan = Math.max(0, fin - Date.now());
+    const m = Math.floor(quedan / 60000), sg = Math.floor((quedan % 60000) / 1000);
+    $("#reloj").textContent = `⏱ ${m}:${String(sg).padStart(2, "0")}`;
+    $("#reloj").classList.toggle("poco", quedan < 60000);
+    if (quedan <= 0) {
+      clearInterval(relojTimer);
+      if (enviado) return;
+      $$("#preguntas input").forEach((x) => { x.disabled = true; });
+      $("#faltan").textContent = "⏱ Se acabó el tiempo. Calificamos lo que alcanzaste a contestar.";
+      $("#faltan").hidden = false;
+      respuestas = Object.fromEntries($$("#preguntas input:checked").map((x) => [x.name, Number(x.value)]));
+      enviar($("#examen button[type=submit]"));
+    }
+  };
+  tic(); relojTimer = setInterval(tic, 1000);
+}
 
 function contar() {
   const n = new Set($$("#preguntas input:checked").map((x) => x.name)).size;
@@ -62,6 +90,7 @@ $("#examen").addEventListener("submit", (e) => {
 });
 
 async function enviar(btn) {
+  enviado = true; clearInterval(relojTimer);
   btn.disabled = true; $("#error-envio").hidden = true;
   try {
     const q = new URLSearchParams(location.search);
@@ -69,7 +98,7 @@ async function enviar(btn) {
     $("#examen").hidden = true;
     pintar(r, datos);
   } catch (err) {
-    $("#error-envio").textContent = err.message; $("#error-envio").hidden = false; btn.disabled = false;
+    $("#error-envio").textContent = err.message; $("#error-envio").hidden = false; btn.disabled = false; enviado = false;
   }
 }
 
