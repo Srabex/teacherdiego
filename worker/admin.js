@@ -181,7 +181,16 @@ export async function rutasAdmin(request, env, url, r) {
        FROM ubicacion u LEFT JOIN alumnos a ON a.correo = u.correo COLLATE NOCASE
        WHERE u.correo IS NOT NULL ORDER BY u.id DESC LIMIT 1000`,
     ).all();
-    return json({ prospectos: results });
+    // 14 dic 2026 (Diego): quien entró con su correo y se registró pero no compró ni hizo el examen también es prospecto.
+    const { results: sinExamen } = await env.DB.prepare(
+      `SELECT a.id AS alumno_id, a.nombre, a.correo, a.whatsapp, a.creado AS fecha FROM alumnos a
+       WHERE COALESCE(a.cortesia, 0) = 0 AND COALESCE(a.baja, 0) = 0
+         AND NOT EXISTS (SELECT 1 FROM compras c WHERE c.alumno_id = a.id)
+         AND NOT EXISTS (SELECT 1 FROM ubicacion u WHERE u.correo = a.correo COLLATE NOCASE)
+       ORDER BY a.id DESC LIMIT 500`,
+    ).all();
+    const admins = String(env.ADMIN_EMAILS || "").toLowerCase().split(",").map((x) => x.trim());
+    return json({ prospectos: results, registrados: sinExamen.filter((a) => !admins.includes(String(a.correo).toLowerCase())) });
   }
   // Detalle de un examen (10 dic 2026, Diego): todas sus respuestas, cuál era la correcta y en qué falló.
   if ((mm = /^\/api\/admin\/prospectos\/(\d+)$/.exec(pathname)) && m === "GET") {

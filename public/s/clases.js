@@ -124,7 +124,7 @@ function pintarSinNiveles() {
 // ---------- Nivel sin comprar ----------
 function pintarComprar(n) {
   const a = n.asesoria;
-  const temas = n.temas.filter((t) => !t.gratis && !esFinal(t)).map((t) => t.titulo);
+  const temas = n.temas.filter((t) => !t.gratis && !esFinal(t) && !soloExamen(t)).map((t) => t.titulo);
   const basico = niveles.find((x) => x.nivel === "basico");
   const combo = n.nivel === "intermedio" && !basico?.comprado && yo.precios.combo;
   const intermedio = niveles.find((x) => x.nivel === "intermedio");
@@ -137,7 +137,7 @@ function pintarComprar(n) {
       <div class="precio">${pesos(yo.precios.nivel)} <small>MXN · pago único</small></div>
       ${n.vencido ? `<p class="aviso">Tu acceso a este nivel terminó el ${fechaCorta(n.vence)}. Vuelve a comprarlo y tienes otro año completo.</p>` : ""}
       <ul>
-        <li>Tus clases grabadas: ${n.temas.filter((t) => !esIntro(t) && !esFinal(t)).length || 12} temas${n.temas.some(esIntro) ? " + clase de introducción" : ""}</li>
+        <li>Tus clases grabadas: ${n.temas.filter((t) => !esIntro(t) && !esFinal(t) && !soloExamen(t)).length || 12} temas${n.temas.some(esIntro) ? " + clase de introducción" : ""}</li>
         <li>3 actividades en cada tema, que se califican solas</li>
         <li>Tu examen parcial de cada tema</li>
         <li>Tu examen final del nivel</li>
@@ -225,15 +225,17 @@ const conTemas = (n, fn, filtro = () => true) => {
 // Los temas se numeran sin contar la intro gratis ("Easy English"), que lleva una estrella.
 // La introducción (Easy English) y el examen final no llevan número; los temas van del 1 al 12.
 const esIntro = (t) => /^Introducción/i.test(t.titulo);
-const numTema = (n, t) => (t.gratis || esIntro(t) ? "★" : n.temas.filter((x) => !x.gratis && !esIntro(x) && !esFinal(x)).indexOf(t) + 1);
+const numTema = (n, t) => (t.gratis || esIntro(t) || soloExamen(t) ? "★" : n.temas.filter((x) => !x.gratis && !esIntro(x) && !esFinal(x) && !soloExamen(x)).indexOf(t) + 1);
 const cabTema = (n, t) => `<div class="modulo-cab"><div class="modulo-num">${esFinal(t) ? "★" : numTema(n, t)}</div><div><h2>${esc(t.titulo)}</h2>${t.descripcion ? `<p>${esc(t.descripcion)}</p>` : ""}</div></div>`;
 
 const esFinal = (t) => /^Examen final/i.test(t.titulo);
+// Temas que solo son examen (ubicación/diagnóstico del nivel, 13 dic 2026): no tienen clase, van solo en Actividades.
+const soloExamen = (t) => /^\s*★?\s*examen/i.test(t.titulo) && !t.videos.length;
 
 function pestanaClase(n) {
   return conTemas(n, (t) => `<article class="modulo">${cabTema(n, t)}<ul class="items">
     ${t.videos.map((v) => `<li><a class="item" href="#/video/${v.id}"><span class="ico video">▶</span><span class="titulo">${esc(v.titulo)}</span><span class="meta">${v.minutos ? `${v.minutos} min` : "Clase"}</span></a></li>`).join("")
-      || `<li class="vacio" style="padding:14px 22px;text-align:left">La clase de este tema se sube muy pronto.</li>`}</ul></article>`, (t) => !esFinal(t));
+      || `<li class="vacio" style="padding:14px 22px;text-align:left">La clase de este tema se sube muy pronto.</li>`}</ul></article>`, (t) => !esFinal(t) && !soloExamen(t));
 }
 
 function pestanaActividades(n) {
@@ -242,7 +244,7 @@ function pestanaActividades(n) {
       <span class="ico ${l.tipo === "examen" ? "examen" : "leccion"}">${l.tipo === "examen" ? "★" : "✍"}</span>
       <span class="titulo">${esc(l.titulo)}</span>
       <span class="meta">${l.intentos ? `<span class="mejor ${colorNota(l.mejor)}">${l.mejor ?? "—"}${l.mejor != null ? "%" : ""}</span> · ${l.intentos} ${l.intentos === 1 ? "intento" : "intentos"}` : l.tipo === "examen" ? "Examen" : "Sin hacer"}</span>
-    </a></li>`).join("") || `<li class="vacio" style="padding:14px 22px;text-align:left">Las actividades de este tema se suben muy pronto.</li>`}</ul></article>`, (t) => !t.gratis);
+    </a></li>`).join("") || `<li class="vacio" style="padding:14px 22px;text-align:left">Las actividades de este tema se suben muy pronto.</li>`}</ul></article>`, (t) => !t.gratis || t.actividades.length > 0);
 }
 
 function pestanaManual(n) {

@@ -91,7 +91,15 @@ function formNuevoAlumno(pre = {}) {
       cerrar(); aviso("Alumno agregado ✓"); filtro = "todos"; cargarAlumnos();
       if (pre.correo) cargarProspectos();
       if (r.id) fichaAlumno(r.id); // directo a su ficha para darle su nivel
-    } catch (err) { aviso(err.message); }
+    } catch (err) {
+      // 14 dic 2026 (Diego): si ya se había registrado solo (entró con su correo), no es error: abrir su ficha para darle su nivel.
+      if (err.codigo === "duplicado") {
+        const lista = alumnos.length ? alumnos : (await api("/api/admin/alumnos")).alumnos;
+        const ya = lista.find((x) => String(x.correo).toLowerCase() === String(f.get("correo")).trim().toLowerCase());
+        if (ya) { cerrar(); aviso("Ya estaba registrado(a): aquí le das su nivel"); return fichaAlumno(ya.id); }
+      }
+      aviso(err.message);
+    }
   });
 }
 $("#nuevo-alumno").addEventListener("click", () => formNuevoAlumno());
@@ -626,6 +634,19 @@ async function cargarProspectos() {
         ${p.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/52${p.whatsapp}?text=${msg}">WhatsApp</a>` : `<a class="btn btn-claro btn-chico" href="mailto:${esc(p.correo)}?subject=${encodeURIComponent("Tu examen de ubicación · Teacher Diego")}&body=${msg}">Correo</a>`}</div>
     </div>`;
   }).join("") : `<div class="vacio">Todavía nadie hace el examen. Comparte teacherdiego.com/ubicacion en tus redes.</div>`;
+  // 14 dic 2026 (Diego): se registraron entrando con su correo, sin examen y sin comprar.
+  const regs = r.registrados || [];
+  $("#prospectos").insertAdjacentHTML("beforeend", regs.length ? `<h3 style="margin:22px 0 4px">Se registraron sin hacer el examen (${regs.length})</h3>
+    <p class="ayuda" style="margin:0 0 8px">Entraron con su correo pero no han comprado. Abre su ficha para darle su nivel (Registrar pago o Dar de cortesía).</p>
+    ${regs.map((a) => {
+      const msg = encodeURIComponent(`¡Hola ${String(a.nombre || "").split(" ")[0]}! Soy Teacher Diego. Vi que te registraste en la plataforma 🙌 ¿Ya hiciste tu examen de ubicación? Es gratis y en minutos te dice qué nivel te toca: teacherdiego.com/ubicacion`);
+      return `<div class="fila">
+        <div><div class="nom">${esc(a.nombre)}</div><div class="sub">${esc(a.correo)}${a.whatsapp ? ` · ${esc(a.whatsapp)}` : ""} · ${fechaCorta(a.fecha)}</div></div>
+        <div><span class="pill gracia">Sin examen</span></div>
+        <div><button type="button" class="btn btn-claro btn-chico" data-ver-alumno="${a.alumno_id}">Ver alumno</button>
+          ${a.whatsapp ? `<a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/52${a.whatsapp}?text=${msg}">WhatsApp</a>` : ""}</div>
+      </div>`;
+    }).join("")}` : "");
 }
 // Detalle del examen: cada pregunta, lo que contestó y la correcta (solo Diego la ve).
 $("#prospectos").addEventListener("click", async (ev) => {
