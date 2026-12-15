@@ -125,6 +125,9 @@ const MIGRACIONES = [
   { nombre: "mig_avisos", sql: "CREATE TABLE IF NOT EXISTS avisos (id INTEGER PRIMARY KEY AUTOINCREMENT, titulo TEXT NOT NULL, texto TEXT, boton TEXT, accion TEXT, liga TEXT, imagen BLOB, imagen_tipo TEXT, color TEXT, orden INTEGER NOT NULL DEFAULT 0, activo INTEGER NOT NULL DEFAULT 1, hasta TEXT, actualizado TEXT, creado TEXT NOT NULL)" },
   // Asesorías grabadas (14 dic 2026, Diego): pestaña "Asesorías" solo para quien tiene la suscripción vigente.
   { nombre: "mig_grabaciones", sql: "CREATE TABLE IF NOT EXISTS grabaciones (id INTEGER PRIMARY KEY AUTOINCREMENT, nivel TEXT NOT NULL DEFAULT 'todos', titulo TEXT NOT NULL, descripcion TEXT, fecha TEXT NOT NULL, vimeo_id TEXT NOT NULL DEFAULT '', vimeo_h TEXT, stream_uid TEXT, stream_listo INTEGER NOT NULL DEFAULT 0, minutos INTEGER, publicado INTEGER NOT NULL DEFAULT 1, creado TEXT NOT NULL)" },
+  // Mensajitos Diego ↔ alumno (14 dic 2026): como correo dentro de la plataforma, no chat en vivo.
+  { nombre: "mig_mensajes", sql: "CREATE TABLE IF NOT EXISTS mensajes (id INTEGER PRIMARY KEY AUTOINCREMENT, alumno_id INTEGER NOT NULL, de TEXT NOT NULL, texto TEXT NOT NULL, creado TEXT NOT NULL, leido INTEGER NOT NULL DEFAULT 0)" },
+  { nombre: "mig_mensajes_idx", sql: "CREATE INDEX IF NOT EXISTS idx_mensajes_alumno ON mensajes (alumno_id, id)" },
   // Primer aviso de fábrica (Diego lo pidió así): la promoción de referidos con el botón Recomendar. Él lo edita o lo borra.
   { nombre: "mig_aviso_referidos", sql: "INSERT INTO avisos (titulo, texto, boton, accion, color, orden, activo, creado) VALUES ('🎁 Invita a un amigo y gana 1 mes GRATIS de asesorías', 'Por cada amigo que se inscriba con tu liga, te regalamos un mes de asesorías en vivo.', 'Recomendar', 'recomendar', 'azul', 0, 1, datetime('now'))" },
 ];

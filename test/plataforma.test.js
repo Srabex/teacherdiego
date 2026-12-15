@@ -845,3 +845,22 @@ test("14 dic 2026: asesorías grabadas solo con suscripción de asesorías vigen
   assert.ok((await llamar(`/api/grabacion/${lista[0].id}`, { cookie: diego })).j.src.includes("youtube"));
   assert.equal((await llamar("/api/admin/grabaciones", { cookie: sin })).status, 403);
 });
+
+test("14 dic 2026: mensajitos Diego ↔ alumno (como correo, no chat)", async () => {
+  const diego = await entrar("diego@demo.mx");
+  const al = await entrar("msj@demo.mx", { nombre: "Mensa Jero", whatsapp: "3311113333" });
+  const id = (await llamar("/api/admin/alumnos", { cookie: diego })).j.alumnos.find((x) => x.correo === "msj@demo.mx").id;
+  assert.equal((await llamar(`/api/admin/alumnos/${id}/mensajes`, { metodo: "POST", cookie: diego, datos: { texto: "¡Bien hecho! 👏", avisar: false } })).status, 200);
+  assert.equal((await llamar("/api/mensajes/sin-leer", { cookie: al })).j.sin_leer, 1);
+  const h = (await llamar("/api/mensajes", { cookie: al })).j.mensajes;
+  assert.equal(h[0].de, "diego"); assert.equal(h[0].texto, "¡Bien hecho! 👏");
+  assert.equal((await llamar("/api/mensajes/sin-leer", { cookie: al })).j.sin_leer, 0);
+  assert.equal((await llamar("/api/mensajes", { metodo: "POST", cookie: al, datos: { texto: "¡Gracias teacher!" } })).status, 200);
+  assert.equal((await llamar("/api/mensajes", { metodo: "POST", cookie: al, datos: { texto: "  " } })).status, 400);
+  const sl = (await llamar("/api/admin/mensajes/sin-leer", { cookie: diego })).j;
+  assert.equal(sl.por_alumno[id], 1);
+  const ha = (await llamar(`/api/admin/alumnos/${id}/mensajes`, { cookie: diego })).j.mensajes;
+  assert.equal(ha.length, 2); assert.equal(ha[0].leido, 1);
+  assert.equal((await llamar("/api/admin/mensajes/sin-leer", { cookie: diego })).j.total, 0);
+  assert.equal((await llamar(`/api/admin/alumnos/${id}/mensajes`, { cookie: al })).status, 403);
+});

@@ -40,6 +40,8 @@ async function iniciar() {
   await cargar();
   $("#cargando").hidden = true;
   cargarAvisos();
+  revisarMensajes();
+  if (location.hash === "#mensajes") abrirMensajes();
   // Viene de la landing con un nivel elegido: lo abrimos directo.
   const quiere = q.get("comprar") || sessionStorage.getItem("td_nivel");
   sessionStorage.removeItem("td_nivel");
@@ -578,3 +580,38 @@ async function cargarAvisos() {
   caja.onmouseleave = arrancar;
   arrancar();
 }
+
+// ---------- Mensajitos con Teacher Diego (14 dic 2026): como correo, no chat en vivo ----------
+async function revisarMensajes() {
+  try {
+    const { sin_leer } = await api("/api/mensajes/sin-leer");
+    const b = $("#badge-msj");
+    b.hidden = !sin_leer; b.textContent = sin_leer || "";
+    if (sin_leer) aviso(`✉️ Tienes ${sin_leer === 1 ? "un mensaje" : `${sin_leer} mensajes`} de Teacher Diego`, 5000);
+  } catch {}
+}
+const pintarHilo = (lista) => (lista.length ? lista.map((m) => `<div class="burbuja ${m.de === "diego" ? "de-diego" : "de-mi"}">
+    <div class="quien">${m.de === "diego" ? "Teacher Diego" : "Tú"} · ${fechaCorta(m.creado)}</div>${esc(m.texto)}</div>`).join("")
+  : `<p class="ayuda">Aquí verás los mensajes de Teacher Diego. También le puedes escribir tus dudas.</p>`);
+async function abrirMensajes() {
+  const d = $("#dlg-mensajes");
+  $("#hilo-msj").innerHTML = `<p class="ayuda">Cargando…</p>`;
+  d.showModal();
+  try {
+    const r = await api("/api/mensajes");
+    $("#hilo-msj").innerHTML = pintarHilo(r.mensajes);
+    $("#hilo-msj").scrollTop = 1e6;
+    $("#badge-msj").hidden = true;
+  } catch (e) { $("#hilo-msj").innerHTML = `<p>${esc(e.message)}</p>`; }
+}
+$("#btn-mensajes").addEventListener("click", abrirMensajes);
+$("#f-msj").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector("button"); btn.disabled = true;
+  try {
+    const r = await api("/api/mensajes", { metodo: "POST", datos: { texto: e.target.texto.value } });
+    e.target.reset();
+    $("#hilo-msj").innerHTML = pintarHilo(r.mensajes); $("#hilo-msj").scrollTop = 1e6;
+    aviso("Mensaje enviado ✓");
+  } catch (err) { aviso(err.message); } finally { btn.disabled = false; }
+});

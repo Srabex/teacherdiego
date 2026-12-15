@@ -303,3 +303,18 @@ body:has(#reloj-ex) .vista, body:has(#reloj-ex) #vista { padding-bottom: 70px; }
   .pestanas.alumno { gap: 0; }
   .pestanas a.tab { padding: 10px 9px; font-size: .84rem; }
 }
+
+/* Mensajitos (14 dic 2026) */
+.btn-msj { position: relative; }
+.badge-msj { position: absolute; top: -6px; right: -6px; background: var(--rojo); color: #fff; font-size: .7rem; font-weight: 700; min-width: 18px; height: 18px; border-radius: 9px; display: grid; place-items: center; padding: 0 4px; }
+.badge-msj[hidden] { display: none; }
+.hilo { display: flex; flex-direction: column; gap: 10px; max-height: 50vh; overflow-y: auto; padding: 4px 2px 12px; }
+.burbuja { max-width: 85%; padding: 10px 14px; border-radius: 16px; white-space: pre-line; font-size: .95rem; line-height: 1.4; }
+.burbuja .quien { font-size: .72rem; font-weight: 600; opacity: .7; margin-bottom: 3px; }
+.burbuja.de-diego { align-self: flex-start; background: #E8EEFA; color: #13233F; border-bottom-left-radius: 4px; }
+.burbuja.de-mi { align-self: flex-end; background: #13233F; color: #fff; border-bottom-right-radius: 4px; }
+.responder textarea { width: 100%; }
+.dialogo-cuerpo { padding: 16px 22px 20px; }
+.pill.msj { background: var(--rojo); color: #fff; font-size: .72rem; }
+.txt-corto { display: none; }
+@media (max-width: 480px) { #btn-cuenta .txt-largo { display: none; } #btn-cuenta .txt-corto { display: inline; } }

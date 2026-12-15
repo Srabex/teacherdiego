@@ -17,8 +17,9 @@
   <div class="contenedor">
     <a class="logo" href="/clases" id="logo"></a>
     <div class="barra-der">
+            <button class="btn btn-claro btn-chico btn-msj" id="btn-mensajes" title="Mensajes con Teacher Diego">✉️<span class="badge-msj" id="badge-msj" hidden></span></button>
             <a class="btn btn-wa btn-chico" id="btn-recomendar" target="_blank" rel="noopener" hidden>💚 Recomendar</a>
-            <button class="btn btn-claro btn-chico" id="btn-cuenta">Mi cuenta</button>
+            <button class="btn btn-claro btn-chico" id="btn-cuenta" aria-label="Mi cuenta"><span class="txt-largo">Mi cuenta</span><span class="txt-corto" aria-hidden="true">👤</span></button>
     </div>
   </div>
 </header>
@@ -53,5 +54,14 @@
 </dialog>
 
 <script src="/s/clases.js" type="module"></script>
+  <dialog class="dialogo" id="dlg-mensajes" aria-labelledby="msj-tit">
+    <form method="dialog" class="dialogo-cab"><h2 id="msj-tit">Mensajes con Teacher Diego</h2><button class="cerrar" aria-label="Cerrar">×</button></form>
+    <div class="dialogo-cuerpo">
+      <div id="hilo-msj" class="hilo"></div>
+      <form id="f-msj" class="responder"><textarea name="texto" rows="3" maxlength="2000" required placeholder="Escríbele a Teacher Diego…"></textarea>
+        <p class="ayuda">No es chat en vivo: Teacher Diego te contesta en cuanto pueda y te llega un aviso a tu correo.</p>
+        <div class="fila-btns"><button class="btn btn-rojo btn-chico">Enviar</button></div></form>
+    </div>
+  </dialog>
 </body>
 </html>

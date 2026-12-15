@@ -2,6 +2,7 @@
 // asesorías en vivo, pagos y avisos de Mercado Pago. Solo correos de ADMIN_EMAILS (entran con el mismo código por correo).
 import { rutasAvisosAdmin } from "./avisos.js";
 import { rutasGrabacionesAdmin } from "./grabaciones.js";
+import { rutasMensajesAdmin } from "./mensajes.js";
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, iso, hoyLocal, esFecha } from "./util.js";
 import { NIVELES, TIPOS, esNivel, nivelesDe, proximaAsesoria } from "./db.js";
 import { esAdmin } from "./auth.js";
@@ -26,6 +27,8 @@ export async function rutasAdmin(request, env, url, r) {
   if (av) return av;
   const gr = await rutasGrabacionesAdmin(request, env, url);
   if (gr) return gr;
+  const ms = await rutasMensajesAdmin(request, env, url);
+  if (ms) return ms;
   const { pathname } = url;
   const m = request.method;
   const hoy = hoyLocal();

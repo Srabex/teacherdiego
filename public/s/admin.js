@@ -30,17 +30,20 @@ document.addEventListener("click", (e) => {
 
 // ---------- Alumnos ----------
 let alumnos = [];
+let sinLeerMsj = {};
 let filtro = "con_nivel";
 
 async function cargarAlumnos() {
-  const r = await api("/api/admin/alumnos");
+  const [r, ms] = await Promise.all([api("/api/admin/alumnos"), api("/api/admin/mensajes/sin-leer").catch(() => ({ por_alumno: {}, total: 0 }))]);
   alumnos = r.alumnos;
+  sinLeerMsj = ms.por_alumno || {};
   const s = r.resumen;
   const cifras = [
     ["con_nivel", s.con_nivel, "Con algún nivel"], ["basico", s.basico, "Básico"], ["intermedio", s.intermedio, "Intermedio"], ["avanzado", s.avanzado, "Avanzado"],
     ["asesorias", s.asesorias, "Con asesorías vigentes"], ["falta_seg", alumnos.filter((a) => !a.baja && a.niveles.length && SEG_ALUMNO.some(([k]) => !a["seg_" + k])).length, "Falta bienvenida, grupo o tutorial"],
     ["sin_compra", s.sin_compra, "Registrados sin comprar"], ["todos", s.total, "Todos"],
   ];
+  if (ms.total) cifras.unshift(["mensajes", Object.keys(sinLeerMsj).length, `✉️ Te escribieron (${ms.total} sin leer)`]);
   $("#cifras").innerHTML = cifras.map(([k, n, t]) => `<button class="cifra" data-filtro="${k}" aria-pressed="${filtro === k}"><b>${n}</b><span>${t}</span></button>`).join("");
   pintarAlumnos();
 }
@@ -48,17 +51,18 @@ async function cargarAlumnos() {
 function pintarAlumnos() {
   const q = $("#buscar").value.trim().toLowerCase();
   const lista = alumnos.filter((a) => {
-    if (filtro !== "todos" && a.baja) return false;
+    if (filtro !== "todos" && filtro !== "mensajes" && a.baja) return false;
     if (filtro === "con_nivel" && !a.niveles.length) return false;
     if (filtro === "sin_compra" && a.niveles.length) return false;
     if (filtro === "asesorias" && !a.asesorias.length) return false;
+    if (filtro === "mensajes" && !sinLeerMsj[a.id]) return false;
     if (filtro === "falta_seg" && !(a.niveles.length && SEG_ALUMNO.some(([k]) => !a["seg_" + k]))) return false;
     if (NOMBRE[filtro] && !a.niveles.includes(filtro)) return false;
     return !q || `${a.nombre} ${a.correo} ${a.whatsapp || ""} ${a.notas || ""}`.toLowerCase().includes(q);
   });
   $("#lista-alumnos").innerHTML = lista.length ? lista.map((a) => `
     <div class="fila" data-alumno="${a.id}">
-      <div><div class="nom"><span class="semaforo" style="background:${a.baja ? "#9AA0AA" : a.asesorias.length ? "#1E7B4F" : a.niveles.length ? "#2148A0" : "#C8102E"}"></span>${esc(a.nombre)}</div>
+      <div><div class="nom"><span class="semaforo" style="background:${a.baja ? "#9AA0AA" : a.asesorias.length ? "#1E7B4F" : a.niveles.length ? "#2148A0" : "#C8102E"}"></span>${esc(a.nombre)}${sinLeerMsj[a.id] ? ` <span class="pill msj">✉️ ${sinLeerMsj[a.id]}</span>` : ""}</div>
         <div class="sub">${esc(a.correo)}${a.asesorias.length ? ` · asesorías: ${a.asesorias.map((n) => NOMBRE[n]).join(", ")}` : ""}</div>
         ${a.notas ? `<div class="nota-lista">📝 ${esc(a.notas)}</div>` : ""}
         <div class="segs">${SEG_ALUMNO.map(([k, t]) => `<button type="button" class="seg${a["seg_" + k] ? " hecho" : ""}" data-seg-alumno="${a.id}" data-campo="${k}" title="Toca para marcar o desmarcar">${a["seg_" + k] ? "✓" : "○"} ${t}</button>`).join("")}</div></div>
@@ -189,6 +193,14 @@ async function fichaAlumno(id) {
       <button class="btn btn-claro btn-chico" data-acc="revisar">Revisar en Mercado Pago</button>
       ${d.sesiones.length ? `<button class="btn btn-claro btn-chico" data-acc="sesion">Cerrar su sesión</button>` : ""}
     </div>
+    <h3 style="margin-top:18px">✉️ Mensajes</h3>
+    <div id="hilo-admin" class="hilo"><p class="ayuda">Cargando…</p></div>
+    <form id="f-msj-admin" class="responder">
+      <div class="segs" style="margin:0 0 6px">${["¡Bien hecho! 👏 Vas muy bien.", "¡Excelente trabajo! Sigue así 💪", "Te espero en la asesoría del miércoles 🙌", "Vi que no has entrado, ¿todo bien? ¿Te ayudo en algo?"].map((t) => `<button type="button" class="seg" data-rapido="${esc(t)}">${esc(t)}</button>`).join("")}</div>
+      <textarea name="texto" rows="3" maxlength="2000" required placeholder="Escríbele a ${esc(String(a.nombre || "").split(" ")[0])}…"></textarea>
+      <label class="check"><input type="checkbox" name="avisar" checked> Avisarle por correo que tiene un mensaje</label>
+      <div class="fila-btns"><button class="btn btn-rojo btn-chico">Enviar mensaje</button></div>
+    </form>
     <form id="f-alumno" style="margin-top:10px">
       <label>Nombre</label><input name="nombre" value="${esc(a.nombre)}" required>
       <label>WhatsApp</label><input name="whatsapp" value="${esc(a.whatsapp || "")}" inputmode="tel">
@@ -201,6 +213,18 @@ async function fichaAlumno(id) {
     ${d.pagos.length ? `<h3 style="margin-top:22px">Pagos</h3><div class="lista">${d.pagos.map((p) => `<div class="fila" style="cursor:default"><div>${fechaCorta(p.fecha)}<div class="sub">${concepto(p.concepto)}${p.nota ? ` · <i>“${esc(p.nota)}”</i>` : ""}</div></div><div>${p.monto ? pesos(p.monto) : "$0"}</div><div class="sub">${/^(manual|transf):/.test(String(p.mp_id)) ? `${esc(p.detalle || "manual")} ${botonCorregir(p)}` : "Mercado Pago"}</div></div>`).join("")}</div>` : ""}
     ${d.actividades.length ? `<h3 style="margin-top:22px">Actividades</h3><div class="lista">${d.actividades.map((l) => `<div class="fila" style="cursor:default"><div>${esc(l.titulo)}<div class="sub">${NOMBRE[l.nivel] || ""} · ${esc(l.tema)} · ${l.intentos} intento(s)</div></div><div>${l.mejor != null ? `${l.mejor}%` : "—"}</div><div class="sub">${fechaCorta(l.ultimo)}</div></div>`).join("")}</div>` : ""}
   `);
+  // Mensajitos (14 dic 2026): el hilo se carga aparte; al abrirlo quedan leídos los del alumno.
+  const pintarHiloAdmin = (lista) => { $("#hilo-admin").innerHTML = lista.length ? lista.map((m) => `<div class="burbuja ${m.de === "diego" ? "de-mi" : "de-diego"}"><div class="quien">${m.de === "diego" ? "Tú" : esc(a.nombre)} · ${fechaCorta(m.creado)}${m.de === "diego" ? (m.leido ? " · leído ✓" : " · sin leer") : ""}</div>${esc(m.texto)}</div>`).join("") : `<p class="ayuda">Sin mensajes todavía. Mándale uno: lo ve al entrar a su plataforma y te puede contestar.</p>`; $("#hilo-admin").scrollTop = 1e6; };
+  api(`/api/admin/alumnos/${id}/mensajes`).then((r) => { pintarHiloAdmin(r.mensajes); if (sinLeerMsj[id]) { sinLeerMsj[id] = 0; pintarAlumnos(); } }).catch(() => {});
+  $("#f-msj-admin").addEventListener("click", (e) => { const t = e.target.closest("[data-rapido]"); if (t) { e.currentTarget.texto.value = t.dataset.rapido; e.currentTarget.texto.focus(); } });
+  $("#f-msj-admin").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = e.target.querySelector("button.btn-rojo"); btn.disabled = true;
+    try {
+      const r = await api(`/api/admin/alumnos/${id}/mensajes`, { metodo: "POST", datos: { texto: e.target.texto.value, avisar: e.target.avisar.checked } });
+      e.target.texto.value = ""; pintarHiloAdmin(r.mensajes); aviso("Mensaje enviado ✓");
+    } catch (err) { aviso(err.message); } finally { btn.disabled = false; }
+  });
   $("#f-alumno").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);

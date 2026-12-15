@@ -3,6 +3,7 @@
 import { datosRef } from "./referidos.js";
 import { rutasAvisosAlumno } from "./avisos.js";
 import { rutasGrabacionesAlumno } from "./grabaciones.js";
+import { rutasMensajesAlumno } from "./mensajes.js";
 import { json, Publico, leerJson, iso, hoyLocal } from "./util.js";
 import { NIVELES, NOMBRE_NIVEL, proximaAsesoria } from "./db.js";
 import { publicoYo } from "./auth.js";
@@ -21,6 +22,8 @@ export async function rutasAlumno(request, env, url, r) {
   if (av) return av;
   const gr = await rutasGrabacionesAlumno(request, env, url, r);
   if (gr) return gr;
+  const ms = await rutasMensajesAlumno(request, env, url, r);
+  if (ms) return ms;
 
   if (pathname === "/api/yo" && m === "GET") {
     return json({ ...publicoYo(r), ref: await datosRef(env, r.a), precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: datosTransferencia(env) });
