@@ -557,6 +557,7 @@ $("#nuevo-modulo").addEventListener("click", () => formModulo());
 
 // ---------- Asesorías ----------
 async function cargarAsesorias() {
+  cargarGrabacionesAdmin();
   const r = await api("/api/admin/asesorias");
   $("#asesorias").innerHTML = r.asesorias.map((a) => `
     <section class="mod-admin">
@@ -1011,4 +1012,72 @@ $("#nuevo-aviso").addEventListener("click", () => formAviso());
 $("#avisos-admin").addEventListener("click", (e) => {
   const f = e.target.closest("[data-editar-aviso]");
   if (f) formAviso(avisosAdmin.find((x) => String(x.id) === f.dataset.editarAviso));
+});
+
+// ---------- Asesorías grabadas (14 dic 2026, Diego) ----------
+const NIVEL_GRAB = [["todos", "Todos los niveles"], ["basico", "Básico"], ["intermedio", "Intermedio"], ["avanzado", "Avanzado"]];
+let grabaciones = [], revisandoGrab = null;
+async function cargarGrabacionesAdmin() {
+  const rg = await api("/api/admin/grabaciones");
+  grabaciones = rg.grabaciones; streamActivo = !!rg.stream_listo;
+  $("#grabaciones-admin").innerHTML = grabaciones.length ? grabaciones.map((g) => `<div class="fila" data-editar-grab="${g.id}">
+      <div><div class="nom">${esc(g.titulo)}</div><div class="sub">${fechaCorta(g.fecha + "T12:00:00")} · ${NIVEL_GRAB.find(([k]) => k === g.nivel)?.[1] || ""}${g.minutos ? ` · ${g.minutos} min` : ""}</div></div>
+      <div>${g.stream_uid && !g.stream_listo ? `<span class="pill gracia" data-procesando-grab="${g.id}">Procesando…</span>` : ""}</div>
+      <div>${g.publicado ? `<span class="pill normal">Publicada</span>` : `<span class="pill gris">Oculta</span>`}</div>
+    </div>`).join("") : `<div class="vacio">Todavía no hay asesorías grabadas. Toca "+ Subir asesoría grabada".</div>`;
+  clearTimeout(revisandoGrab);
+  const pend = $$("[data-procesando-grab]");
+  if (pend.length) revisandoGrab = setTimeout(async () => {
+    let cambio = false;
+    for (const el of pend) { const e = await api(`/api/admin/grabaciones/${el.dataset.procesandoGrab}/estado`, { metodo: "POST" }).catch(() => null); if (e?.listo) cambio = true; }
+    if (cambio) aviso("Asesoría lista para tus alumnos ✓");
+    cargarGrabacionesAdmin();
+  }, 20000);
+}
+function formGrabacion(g = {}) {
+  const conLiga = !!g.vimeo_id && !g.stream_uid;
+  const campoLiga = `<input name="liga" value="${conLiga ? esc(ligaGuardada(g)) : ""}" placeholder="https://youtu.be/…" ${streamActivo ? "" : "required"}>
+    <p class="ayuda">En YouTube: súbela como <b>No listado</b>, dale <b>Compartir</b> → <b>Copiar</b> y pega aquí la liga.</p>`;
+  const hoy = new Date(Date.now() - 6 * 3600e3).toISOString().slice(0, 10);
+  dlg(g.id ? "Editar asesoría grabada" : "Subir asesoría grabada", `<form id="f-grab">
+    <label>Título</label><input name="titulo" required maxlength="160" value="${esc(g.titulo || "")}" placeholder="Asesoría · Repaso de presente simple">
+    <div class="dos"><div><label>Fecha de la asesoría</label><input type="date" name="fecha" value="${esc(g.fecha || hoy)}"></div>
+      <div><label>¿Para quién?</label><select name="nivel">${NIVEL_GRAB.map(([k, t]) => `<option value="${k}" ${k === (g.nivel || "todos") ? "selected" : ""}>${t}</option>`).join("")}</select></div></div>
+    ${streamActivo ? `<label>${g.stream_uid ? "Reemplazar archivo (opcional)" : "Archivo del video"}</label>
+      <input type="file" name="archivo" accept="video/*">
+      <div id="progreso" hidden><div style="height:10px;background:var(--perla2);border-radius:99px;overflow:hidden"><div id="barra" style="height:100%;width:0;background:var(--rojo);transition:width .3s"></div></div><p class="ayuda" id="progreso-txt"></p></div>
+      <details ${conLiga ? "open" : ""} style="margin-top:8px"><summary class="ayuda" style="cursor:pointer">O pega una liga de YouTube</summary>${campoLiga}</details>`
+      : `<label>Liga del video en YouTube</label>${campoLiga}`}
+    <label>Descripción (opcional)</label><textarea name="descripcion" rows="2" maxlength="600">${esc(g.descripcion || "")}</textarea>
+    <label>Minutos (opcional${streamActivo ? ", se llena solo" : ""})</label><input type="number" name="minutos" value="${g.minutos ?? ""}">
+    <label class="check"><input type="checkbox" name="publicado" ${g.publicado === 0 ? "" : "checked"}> Publicada</label>
+    <div class="fila-btns"><button class="btn btn-rojo btn-chico" id="guardar-grab">Guardar</button>${g.id ? `<button type="button" class="btn btn-claro btn-chico" id="borrar-grab">Borrar</button>` : ""}</div></form>`);
+  $("#f-grab").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const archivo = f.get("archivo");
+    const datos = { ...Object.fromEntries(f), publicado: f.get("publicado") === "on" };
+    delete datos.archivo;
+    const btn = $("#guardar-grab"); btn.disabled = true;
+    try {
+      if (archivo && archivo.size) {
+        $("#progreso").hidden = false;
+        datos.stream_uid = await subirAStream(archivo, f.get("titulo"), (pct) => {
+          $("#barra").style.width = `${pct}%`;
+          $("#progreso-txt").textContent = `Subiendo… ${pct}% (${(archivo.size / 1024 ** 2).toFixed(0)} MB)`;
+        });
+      }
+      await api(g.id ? `/api/admin/grabaciones/${g.id}` : "/api/admin/grabaciones", { metodo: g.id ? "PUT" : "POST", datos });
+      cerrar(); aviso(datos.stream_uid ? "Subida. En unos minutos queda lista." : "Asesoría guardada ✓"); cargarGrabacionesAdmin();
+    } catch (err) { aviso(err.message, 6000); } finally { btn.disabled = false; }
+  });
+  $("#borrar-grab")?.addEventListener("click", async (e) => {
+    if (e.currentTarget.dataset.seguro !== "1") { e.currentTarget.dataset.seguro = "1"; e.currentTarget.textContent = "Toca otra vez para borrar"; return; }
+    await api(`/api/admin/grabaciones/${g.id}`, { metodo: "DELETE" }); cerrar(); aviso("Asesoría borrada"); cargarGrabacionesAdmin();
+  });
+}
+$("#nueva-grabacion").addEventListener("click", () => formGrabacion());
+$("#grabaciones-admin").addEventListener("click", (e) => {
+  const f = e.target.closest("[data-editar-grab]");
+  if (f) formGrabacion(grabaciones.find((x) => String(x.id) === f.dataset.editarGrab));
 });

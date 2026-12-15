@@ -10,7 +10,7 @@ let niveles = [];
 
 export const DIAS = ["", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 const DIAS_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
-const PESTANAS = [["clase", "Clase"], ["actividades", "Actividades"], ["manual", "Libro digital"]];
+const PESTANAS = [["clase", "Clase"], ["actividades", "Actividades"], ["manual", "Libro digital"], ["asesorias", "Asesorías"]];
 const PARA = {
   basico: "Si empiezas de cero o se te olvidó todo.",
   intermedio: "Si ya te defiendes pero te trabas al hablar.",
@@ -78,13 +78,13 @@ let ultimoNivel = null;
 async function ruta() {
   clearInterval(moverMarca); clearInterval(relojLeccion); $("#reloj-ex")?.remove();
   const h = location.hash;
-  const v = /^#\/(video|actividad)\/(\d+)$/.exec(h);
+  const v = /^#\/(video|actividad|grabacion)\/(\d+)$/.exec(h);
   $("#inicio").hidden = !!v; $("#vista").hidden = !v;
   window.scrollTo(0, 0);
   if (v) {
     const cont = $("#vista-cont");
     cont.innerHTML = `<p class="ayuda" style="margin-top:16px">Cargando…</p>`;
-    try { await (v[1] === "video" ? verVideo(cont, v[2]) : verActividad(cont, v[2])); }
+    try { await (v[1] === "video" ? verVideo(cont, v[2]) : v[1] === "grabacion" ? verGrabacion(cont, v[2]) : verActividad(cont, v[2])); }
     catch (e) { cont.innerHTML = `<div class="tarjeta" style="margin-top:18px"><p>${esc(e.message)}</p></div>`; }
     return;
   }
@@ -177,7 +177,8 @@ function pintarNivel(n, pestana) {
     <nav class="pestanas alumno" role="tablist">${PESTANAS.map(([k, t]) => `<a role="tab" href="#/n/${n.nivel}/${k}" aria-selected="${k === pestana}" class="tab">${t}</a>`).join("")}</nav>
     ${n.vence ? `<p class="ayuda acceso-vence">Tu acceso al ${esc(n.nombre)} es hasta el <b>${fechaCorta(n.vence)}</b>.</p>` : ""}
     <div id="pestana"></div>`;
-  $("#pestana").innerHTML = { clase: pestanaClase, actividades: pestanaActividades, manual: pestanaManual }[pestana](n);
+  $("#pestana").innerHTML = { clase: pestanaClase, actividades: pestanaActividades, manual: pestanaManual, asesorias: pestanaAsesorias }[pestana](n);
+  if (pestana === "asesorias") cargarGrabaciones(n);
   pintarRelojes();
   const libro = $("#libro-digital");
   if (libro) abrirLibro(libro, { url: `/api/manual/${n.nivel}.pdf`, marca: marcaDeAgua(`${yo.nombre} · ${yo.correo}`), titulo: n.nombre });
@@ -250,6 +251,32 @@ function pestanaActividades(n) {
       <span class="meta">${l.intentos ? `<span class="mejor ${colorNota(l.mejor)}">${l.mejor ?? "—"}${l.mejor != null ? "%" : ""}</span> · ${l.intentos} ${l.intentos === 1 ? "intento" : "intentos"}` : l.tipo === "examen" ? "Examen" : "Sin hacer"}</span>
     </a></li>`).join("") || `<li class="vacio" style="padding:14px 22px;text-align:left">Las actividades de este tema se suben muy pronto.</li>`}</ul></article>`, (t) => !t.gratis || t.actividades.length > 0);
 }
+
+// Asesorías grabadas (14 dic 2026, Diego): solo para quien tiene la suscripción de asesorías vigente.
+function pestanaAsesorias() {
+  return `<div class="tarjeta" id="grabaciones"><p class="ayuda">Cargando las asesorías…</p></div>`;
+}
+async function cargarGrabaciones(n) {
+  const caja = $("#grabaciones");
+  let r;
+  try { r = await api(`/api/grabaciones?nivel=${n.nivel}`); } catch (e) { caja.innerHTML = `<p>${esc(e.message)}</p>`; return; }
+  if (!r.acceso) {
+    const boton = yo.precios?.asesorias
+      ? `<button class="btn btn-rojo btn-chico" data-pagar="asesorias" data-nivel="${n.nivel}">Suscribirme · ${pesos(yo.precios.asesorias)} al mes</button>`
+      : yo.whatsapp ? `<a class="btn btn-rojo btn-chico" target="_blank" rel="noopener" href="${ligaWA(yo.whatsapp, "Quiero suscribirme a las asesorías.")}">Quiero suscribirme</a>` : "";
+    caja.innerHTML = `<h2 style="margin-top:0">🔒 Asesorías grabadas</h2>
+      <p>${r.total ? `Hay <b>${r.total} asesoría${r.total === 1 ? "" : "s"}</b> grabada${r.total === 1 ? "" : "s"} esperándote.` : "Aquí van las asesorías en vivo ya grabadas."} Son para quien tiene la <b>suscripción de asesorías</b> vigente: además de entrar en vivo cada semana, puedes ver las que te perdiste cuando quieras.</p>
+      <div class="fila-btns">${boton}</div>`;
+    return;
+  }
+  caja.outerHTML = r.grabaciones.length ? `<div class="lista-grab">
+      <p class="ayuda">Las asesorías en vivo, grabadas para que las veas cuando quieras (o repases la que te perdiste).</p>
+      <ul class="items tarjeta" style="padding:0">${r.grabaciones.map((g) => `<li><a class="item" href="#/grabacion/${g.id}"><span class="ico video">▶</span>
+        <span class="titulo">${esc(g.titulo)}<small class="sub" style="display:block">${fechaCorta(g.fecha)}${g.nivel !== "todos" ? ` · ${esc(NOMBRE_N[g.nivel] || "")}` : ""}</small></span>
+        <span class="meta">${g.minutos ? `${g.minutos} min` : "Asesoría"}</span></a></li>`).join("")}</ul></div>`
+    : `<div class="tarjeta"><p>Todavía no hay asesorías grabadas. Teacher Diego las va subiendo después de cada asesoría en vivo.</p></div>`;
+}
+const NOMBRE_N = { basico: "Básico", intermedio: "Intermedio", avanzado: "Avanzado" };
 
 function pestanaManual(n) {
   const con = n.temas.filter((t) => t.manual);
@@ -357,6 +384,25 @@ async function verVideo(cont, id) {
       <a class="btn btn-claro btn-chico" href="#/n/${v.nivel}/clase">Volver a las clases</a>
       ${btnRecomendar()}</div>`;
   // El correo del alumno se mueve sobre el video: si alguien graba la pantalla, se sabe de qué cuenta salió.
+  const marca = cont.querySelector(".marca-video");
+  const mover = () => { marca.style.top = `${8 + Math.random() * 70}%`; marca.style.left = `${4 + Math.random() * 60}%`; };
+  mover(); moverMarca = setInterval(mover, 9000);
+}
+
+// ---------- Asesoría grabada ----------
+async function verGrabacion(cont, id) {
+  const g = await api(`/api/grabacion/${id}`);
+  const nivel = ultimoNivel || "basico";
+  cont.innerHTML = `
+    <h1 style="margin-top:18px;font-size:1.8rem">${esc(g.titulo)}</h1>
+    <p class="ayuda">Asesoría en vivo del ${fechaCorta(g.fecha)}</p>
+    <div class="reproductor protegido" oncontextmenu="return false">
+      <iframe src="${g.src}" allow="accelerometer; gyroscope; autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen title="${esc(g.titulo)}"></iframe>
+      <div class="marca-video" aria-hidden="true">${esc(yo.correo)}</div>
+    </div>
+    ${g.descripcion ? `<p>${esc(g.descripcion)}</p>` : ""}
+    <div class="fila-btns"><a class="btn btn-azul btn-chico" href="#/n/${nivel}/asesorias">Volver a las asesorías</a>
+      <a class="btn btn-claro btn-chico" href="/asesoria">Entrar a la asesoría en vivo</a>${btnRecomendar()}</div>`;
   const marca = cont.querySelector(".marca-video");
   const mover = () => { marca.style.top = `${8 + Math.random() * 70}%`; marca.style.left = `${4 + Math.random() * 60}%`; };
   mover(); moverMarca = setInterval(mover, 9000);

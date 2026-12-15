@@ -3,7 +3,7 @@
 // asesorías vigente (en cualquier nivel, porque la asesoría es una sola para todos) o cortesía/admin.
 // Cada grabación es "de todos los niveles" o de uno en particular.
 import { json, Publico, iso } from "./util.js";
-import { reproductor, estadoVideo, borrarVideo } from "./stream.js";
+import { reproductor, estadoVideo, borrarVideo, streamListo } from "./stream.js";
 import { videoDeLiga, srcDeLiga } from "./contenido.js";
 
 const NIVELES_G = ["todos", "basico", "intermedio", "avanzado"];
@@ -45,7 +45,7 @@ export async function rutasGrabacionesAdmin(request, env, url) {
   const m = request.method;
   if (pathname === "/api/admin/grabaciones" && m === "GET") {
     const { results } = await env.DB.prepare(`SELECT ${COLS} FROM grabaciones ORDER BY fecha DESC, id DESC`).all();
-    return json({ grabaciones: results });
+    return json({ grabaciones: results, stream_listo: streamListo(env) });
   }
   let mm;
   if ((mm = /^\/api\/admin\/grabaciones\/(\d+)\/estado$/.exec(pathname)) && m === "POST") {

@@ -298,3 +298,8 @@ a.item { text-decoration: none; }
   #btn-recomendar { padding: 7px 10px; }
 }
 body:has(#reloj-ex) .vista, body:has(#reloj-ex) #vista { padding-bottom: 70px; }
+/* 4 pestañas del alumno caben en celular (14 dic 2026: se agregó "Asesorías") */
+@media (max-width: 480px) {
+  .pestanas.alumno { gap: 0; }
+  .pestanas a.tab { padding: 10px 9px; font-size: .84rem; }
+}

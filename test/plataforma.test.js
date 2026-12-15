@@ -825,3 +825,23 @@ test("14 dic 2026: examen de ubicación de 36 (3 por tema), palomitas de alumnos
   assert.equal((await llamar("/api/admin/avisos", { cookie: ana })).status, 403);
   assert.equal((await llamar("/api/admin/avisos", { cookie: diego })).j.avisos.length, 3);
 });
+
+
+test("14 dic 2026: asesorías grabadas solo con suscripción de asesorías vigente", async () => {
+  const diego = await entrar("diego@demo.mx");
+  const sin = await entrar("sinases@demo.mx", { nombre: "Sin Asesorías", whatsapp: "3311112222" });
+  const r1 = await llamar("/api/admin/grabaciones", { metodo: "POST", cookie: diego, datos: { titulo: "Asesoría 1", fecha: "2026-12-09", liga: "https://youtu.be/dQw4w9WgXcQ" } });
+  assert.equal(r1.status, 200, JSON.stringify(r1.j));
+  assert.equal((await llamar("/api/admin/grabaciones", { metodo: "POST", cookie: diego, datos: { titulo: "Mala" } })).status, 400);
+  const lista = (await llamar("/api/admin/grabaciones", { cookie: diego })).j.grabaciones;
+  assert.equal(lista.length, 1);
+  // Sin suscripción: ve cuántas hay pero no los videos.
+  const v1 = (await llamar("/api/grabaciones?nivel=basico", { cookie: sin })).j;
+  assert.equal(v1.acceso, false); assert.equal(v1.total, 1); assert.equal(v1.grabaciones.length, 0);
+  assert.equal((await llamar(`/api/grabacion/${lista[0].id}`, { cookie: sin })).status, 403);
+  // Admin (o quien tiene asesorías vigentes) sí la ve.
+  const v2 = (await llamar("/api/grabaciones?nivel=intermedio", { cookie: diego })).j;
+  assert.equal(v2.acceso, true); assert.equal(v2.grabaciones[0].titulo, "Asesoría 1");
+  assert.ok((await llamar(`/api/grabacion/${lista[0].id}`, { cookie: diego })).j.src.includes("youtube"));
+  assert.equal((await llamar("/api/admin/grabaciones", { cookie: sin })).status, 403);
+});
