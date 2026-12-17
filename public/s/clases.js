@@ -15,7 +15,9 @@ const PARA = {
   basico: "Si empiezas de cero o se te olvidó todo.",
   intermedio: "Si ya te defiendes pero te trabas al hablar.",
   avanzado: "Para pulir tu inglés y comprobarlo.",
+  vocabulario: "Las palabras que más vas a usar, en 18 temas.",
 };
+const REGALO = "vocabulario"; // 17 dic 2026: de regalo con cualquier nivel, no se vende solo
 
 /** "8:00 a 9:00 pm" */
 export function horario(ini, fin) {
@@ -103,7 +105,7 @@ async function ruta() {
 
 function pintarTabs(actual) {
   $("#niveles-tabs").innerHTML = niveles.map((n) => `<a href="#/n/${n.nivel}/clase" aria-current="${n === actual}">
-    ${esc(n.nombre)} ${n.comprado ? "" : `<span class="comprar">${n.nivel === "avanzado" && !n.vencido ? "Pronto" : "Comprar"}</span>`}</a>`).join("");
+    ${n.nivel === REGALO ? "🎁 " : ""}${esc(n.nombre)} ${n.comprado ? "" : `<span class="comprar">${n.nivel === REGALO ? "Regalo" : n.nivel === "avanzado" && !n.vencido ? "Pronto" : "Comprar"}</span>`}</a>`).join("");
 }
 
 // ---------- Sin niveles: elegir el primero ----------
@@ -115,7 +117,7 @@ function pintarSinNiveles() {
       <h2>Elige tu nivel y paga solo ese</h2>
       <p class="ayuda">Un solo pago por nivel: las clases grabadas, las actividades, los exámenes y tu libro digital por un año. Las asesorías en vivo son una suscripción aparte.</p>
       <div class="planes" style="margin-top:18px">
-        ${niveles.map((n, i) => `<article class="plan ${i === 0 ? "vip" : ""}">
+        ${niveles.filter((n) => n.nivel !== REGALO).map((n, i) => `<article class="plan ${i === 0 ? "vip" : ""}">
           ${i === 0 ? `<span class="etiqueta">Empieza aquí</span>` : ""}
           <h3>${esc(n.nombre)}</h3>
           <div class="precio">${pesos(yo.precios.nivel)} <small>pago único</small></div>
@@ -123,12 +125,33 @@ function pintarSinNiveles() {
           <a class="btn ${i === 0 ? "btn-rojo" : "btn-azul"}" href="#/n/${n.nivel}/clase">Ver el ${esc(n.nombre)}</a>
         </article>`).join("")}
       </div>
+      <p class="regalo-nota">🎁 <b>De regalo con cualquier nivel:</b> el <b>Manual de Vocabulario</b> (18 temas con actividades y exámenes).</p>
       <p class="ayuda" style="margin-top:18px">¿No sabes en qué nivel estás? <a href="/ubicacion">Haz el examen de ubicación gratis</a> (10 minutos).</p>
     </div>`;
 }
 
 // ---------- Nivel sin comprar ----------
+// Vocabulario sin nivel comprado (17 dic 2026): se explica que es de regalo con cualquier nivel.
+function pintarRegalo(n) {
+  const temas = n.temas.filter((t) => !esFinal(t) && !soloExamen(t)).map((t) => t.titulo);
+  const basico = niveles.find((x) => x.nivel === "basico");
+  $("#nivel").innerHTML = `
+    <div class="comprar-nivel">
+      <span class="kicker">🎁 De regalo</span>
+      <h2>El Manual de Vocabulario es GRATIS con cualquier nivel</h2>
+      <p>Compra el Básico, el Intermedio o el Avanzado y se te abre solo, sin pagar nada más.</p>
+      <ul>
+        <li>${temas.length || 18} temas de vocabulario esencial (colores, comida, familia, trabajo, la casa, el clima, emociones…)</li>
+        <li>Examen de diagnóstico, 3 actividades por tema, examen de cada tema y examen final</li>
+        <li><b>Tu libro digital</b> de vocabulario para leer y rayar aquí mismo</li>
+      </ul>
+      <div class="fila-btns"><a class="btn btn-rojo" href="#/n/${basico?.comprado ? "intermedio" : "basico"}/clase">Ver el ${basico?.comprado ? "Intermedio" : "Básico"}</a></div>
+      ${temas.length ? `<div class="temas-previa"><b>Lo que vas a ver</b><ol>${temas.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>` : ""}
+    </div>`;
+}
+
 function pintarComprar(n) {
+  if (n.nivel === REGALO) return pintarRegalo(n);
   const a = n.asesoria;
   const temas = n.temas.filter((t) => !t.gratis && !esFinal(t) && !soloExamen(t)).map((t) => t.titulo);
   const basico = niveles.find((x) => x.nivel === "basico");
@@ -176,9 +199,11 @@ function pintarComprar(n) {
 // ---------- Nivel comprado ----------
 function pintarNivel(n, pestana) {
   $("#nivel").innerHTML = `${bandaAsesoria(n)}
-    <nav class="pestanas alumno" role="tablist">${PESTANAS.map(([k, t]) => `<a role="tab" href="#/n/${n.nivel}/${k}" aria-selected="${k === pestana}" class="tab">${t}</a>`).join("")}</nav>
-    ${n.vence ? `<p class="ayuda acceso-vence">Tu acceso al ${esc(n.nombre)} es hasta el <b>${fechaCorta(n.vence)}</b>.</p>` : ""}
+    <nav class="pestanas alumno" role="tablist">${PESTANAS.filter(([k]) => !(n.nivel === REGALO && k === "asesorias")).map(([k, t]) => `<a role="tab" href="#/n/${n.nivel}/${k}" aria-selected="${k === pestana}" class="tab">${t}</a>`).join("")}</nav>
+    ${n.nivel === REGALO ? `<p class="ayuda acceso-vence">🎁 De regalo con tu nivel${n.vence ? `: abierto hasta el <b>${fechaCorta(n.vence)}</b>` : ""}.</p>`
+      : n.vence ? `<p class="ayuda acceso-vence">Tu acceso al ${esc(n.nombre)} es hasta el <b>${fechaCorta(n.vence)}</b>.</p>` : ""}
     <div id="pestana"></div>`;
+  if (n.nivel === REGALO && pestana === "asesorias") pestana = "clase";
   $("#pestana").innerHTML = { clase: pestanaClase, actividades: pestanaActividades, manual: pestanaManual, asesorias: pestanaAsesorias }[pestana](n);
   if (pestana === "asesorias") cargarGrabaciones(n);
   pintarRelojes();

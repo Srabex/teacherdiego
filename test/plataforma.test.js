@@ -864,3 +864,31 @@ test("14 dic 2026: mensajitos Diego ↔ alumno (como correo, no chat)", async ()
   assert.equal((await llamar("/api/admin/mensajes/sin-leer", { cookie: diego })).j.total, 0);
   assert.equal((await llamar(`/api/admin/alumnos/${id}/mensajes`, { cookie: al })).status, 403);
 });
+
+test("17 dic 2026: Vocabulario de regalo con cualquier nivel (no se vende solo)", async () => {
+  const { VOCABULARIO, examenDiagnosticoVocabulario, examenFinalVocabulario } = await import("../worker/contenido-vocabulario.js");
+  assert.equal(VOCABULARIO.length, 18);
+  for (const t of VOCABULARIO) assert.equal(t.lecciones.length, 4, t.titulo);
+  assert.equal((examenDiagnosticoVocabulario().match(/^\? /gm) || []).length, 36);
+  delete env.SIN_CONTENIDO_BASICO;
+  const admin = await entrar("diego@demo.mx");
+  const mods = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos.filter((m) => m.nivel === "vocabulario");
+  assert.equal(mods.length, 20); // diagnóstico + 18 temas + final
+  const c = await entrar("voc@demo.mx", { nombre: "Voca Bulario", whatsapp: "3310001111" });
+  let cat = (await llamar("/api/catalogo", { cookie: c })).j.niveles;
+  let v = cat.find((n) => n.nivel === "vocabulario");
+  assert.equal(v.comprado, false);
+  assert.ok(v.manual_pdf);
+  const leccion = v.temas[1].actividades[0].id;
+  assert.equal((await llamar(`/api/leccion/${leccion}`, { cookie: c })).status, 403);
+  // No se puede comprar solo.
+  assert.notEqual((await llamar("/api/pago/transferencia", { metodo: "POST", cookie: c, datos: { concepto: "nivel", nivel: "vocabulario" } })).status, 200);
+  // Con el Básico se abre solo.
+  const id = (await llamar("/api/admin/alumnos", { cookie: admin })).j.alumnos.find((a) => a.correo === "voc@demo.mx").id;
+  assert.equal((await llamar(`/api/admin/alumnos/${id}/pago`, { metodo: "POST", cookie: admin, datos: { concepto: "nivel", nivel: "basico", monto: 400, metodo: "efectivo" } })).status, 200);
+  cat = (await llamar("/api/catalogo", { cookie: c })).j.niveles;
+  v = cat.find((n) => n.nivel === "vocabulario");
+  assert.equal(v.comprado, true);
+  assert.equal((await llamar(`/api/leccion/${leccion}`, { cookie: c })).status, 200);
+  assert.equal((await llamar("/api/manual/vocabulario.pdf", { cookie: c })).status, 200);
+});

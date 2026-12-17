@@ -2,6 +2,7 @@
 // Columnas nuevas: agregar un ALTER en MIGRACIONES con su nombre; se corre una vez y queda marcado en `meta`.
 import { hoyLocal, sumarDias } from "./util.js";
 import { BASICO, examenFinalBasico } from "./contenido-basico.js";
+import { VOCABULARIO, examenDiagnosticoVocabulario, examenFinalVocabulario } from "./contenido-vocabulario.js";
 import { INTERMEDIO, examenFinalIntermedio } from "./contenido-intermedio.js";
 
 const TABLAS = [
@@ -176,6 +177,7 @@ export async function asegurarTablas(env) {
   await cargarBasico(env);
   await cargarExamenFinal(env);
   await cargarIntermedio(env);
+  await cargarVocabulario(env);
   lista = true;
 }
 
@@ -232,6 +234,31 @@ export const EXAMEN_FINAL = "Examen final · Básico";
  * 12 temas con 3 actividades + examen y el examen final. Si ya había temas del Intermedio en la base
  * (Diego los creó a mano), no toca nada. Después Diego lo edita desde el panel.
  */
+/** Carga UNA vez el Vocabulario (17 dic 2026): diagnóstico + 18 temas + examen final. */
+async function cargarVocabulario(env) {
+  if (env.SIN_CONTENIDO_BASICO) return;
+  const ap = await env.DB.prepare("INSERT OR IGNORE INTO meta (clave, valor) VALUES ('vocabulario_v1', ?)").bind(new Date().toISOString()).run();
+  if (!(ap?.meta?.changes ?? ap?.changes)) return;
+  const hay = await env.DB.prepare("SELECT COUNT(*) AS n FROM modulos WHERE nivel = 'vocabulario'").first();
+  if (hay?.n) return;
+  const ahora = new Date().toISOString();
+  const temas = [
+    { titulo: "Examen de diagnóstico · Vocabulario", descripcion: "Descubre cuánto vocabulario ya sabes (10 minutos).", orden: 0,
+      lecciones: [{ titulo: "Examen de diagnóstico · Vocabulario", tipo: "examen", texto: examenDiagnosticoVocabulario() }] },
+    ...VOCABULARIO.map((t, i) => ({ ...t, orden: i + 1 })),
+    { titulo: "Examen final · Vocabulario", descripcion: "Repaso de los 18 temas.", orden: 100,
+      lecciones: [{ titulo: "Examen final · Vocabulario", tipo: "examen", texto: examenFinalVocabulario() }] },
+  ];
+  for (const t of temas) {
+    const r = await env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden, gratis) VALUES (?, ?, 'vocabulario', 'normal', ?, 0)")
+      .bind(t.titulo, t.descripcion, t.orden).run();
+    const id = r?.meta?.last_row_id ?? r?.lastInsertRowid;
+    await env.DB.batch(t.lecciones.map((l, j) =>
+      env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, plan_min, orden, actualizado) VALUES (?, ?, ?, ?, 'normal', ?, ?)")
+        .bind(id, l.titulo, l.texto, l.tipo, l.tipo === "examen" ? 9 : j + 1, ahora)));
+  }
+}
+
 async function cargarIntermedio(env) {
   if (env.SIN_CONTENIDO_BASICO) return;
   const ap = await env.DB.prepare("INSERT OR IGNORE INTO meta (clave, valor) VALUES ('intermedio_v1', ?)").bind(new Date().toISOString()).run();
@@ -272,7 +299,12 @@ export function _reiniciar() { lista = false; }
 // ---------- Niveles y acceso ----------
 
 export const NIVELES = ["basico", "intermedio", "avanzado"];
-export const NOMBRE_NIVEL = { basico: "Básico", intermedio: "Intermedio", avanzado: "Avanzado" };
+// 17 dic 2026 (Diego): Vocabulario es una sección de REGALO: no se vende sola; la tiene gratis quien tenga
+// cualquier nivel vigente (o cortesía/admin). Tiene temas como los demás, pero no compras ni asesorías.
+export const REGALO = "vocabulario";
+export const NIVELES_CONTENIDO = [...NIVELES, REGALO];
+export const NOMBRE_NIVEL = { basico: "Básico", intermedio: "Intermedio", avanzado: "Avanzado", vocabulario: "Vocabulario" };
+export const esNivelContenido = (n) => NIVELES_CONTENIDO.includes(n);
 export const TIPOS = ["actividad", "examen", "manual"];
 export const esNivel = (n) => NIVELES.includes(n);
 // 10 dic 2026 (Diego): las clases se pueden ver durante UN AÑO desde la compra (antes: para siempre).
@@ -286,8 +318,9 @@ export const venceNivel = (desde) => (desde ? sumarDias(desde, DIAS_ACCESO) : nu
  */
 export async function nivelesDe(env, a, admin = false, hoy = hoyLocal()) {
   const todo = (desde) => Object.fromEntries(NIVELES.map((n) => [n, { comprado: true, desde, asesorias_hasta: null, asesorias: true }]));
-  if (admin || (a.cortesia && !a.baja)) return todo(null);
+  if (admin || (a.cortesia && !a.baja)) return { ...todo(null), [REGALO]: { comprado: true, regalo: true, desde: null, asesorias: false } };
   const out = Object.fromEntries(NIVELES.map((n) => [n, { comprado: false, asesorias: false }]));
+  out[REGALO] = { comprado: false, regalo: true, asesorias: false };
   if (a.baja) return out;
   const { results } = await env.DB.prepare("SELECT nivel, desde, asesorias_hasta FROM compras WHERE alumno_id = ?").bind(a.id).all();
   for (const c of results) {
@@ -296,6 +329,9 @@ export async function nivelesDe(env, a, admin = false, hoy = hoyLocal()) {
     if (vence && vence < hoy) { out[c.nivel] = { comprado: false, vencido: true, desde: c.desde, vence, asesorias: false }; continue; }
     out[c.nivel] = { comprado: true, desde: c.desde, vence, asesorias_hasta: c.asesorias_hasta, asesorias: !!c.asesorias_hasta && c.asesorias_hasta >= hoy };
   }
+  // Vocabulario de regalo: mientras tenga algún nivel vigente (vence con el último que venza).
+  const vigentes = NIVELES.filter((n) => out[n].comprado);
+  if (vigentes.length) out[REGALO] = { comprado: true, regalo: true, vence: vigentes.map((n) => out[n].vence).filter(Boolean).sort().pop() || null, asesorias: false };
   return out;
 }
 

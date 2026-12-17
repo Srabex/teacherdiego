@@ -10,14 +10,15 @@ import { bajarTarjetaCortesia } from "./tarjeta-cortesia.js";
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Panel</small></span>`;
 
 const NIVELES = [["basico", "Básico"], ["intermedio", "Intermedio"], ["avanzado", "Avanzado"]];
-const NOMBRE = Object.fromEntries(NIVELES);
+const NIVELES_CONT = [...NIVELES, ["vocabulario", "🎁 Vocabulario"]]; // 17 dic 2026: temas del Vocabulario (regalo)
+const NOMBRE = Object.fromEntries(NIVELES_CONT);
 const DIAS = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const TIPO = { actividad: ["✍", "Actividad", "normal"], examen: ["★", "Examen", "vip"], manual: ["📖", "Manual", "cortesia"] };
 const pillNivel = (n, activo = true) => `<span class="pill ${activo ? "normal" : "gris"}">${NOMBRE[n]}</span>`;
 const dlg = (titulo, html, ancho = false) => { $("#dlg-titulo").textContent = titulo; $("#dlg-cont").innerHTML = html; $("#dlg").classList.toggle("ancho", ancho); if (!$("#dlg").open) $("#dlg").showModal(); };
 const cerrar = () => $("#dlg").close();
 const wa = (n) => (n ? `https://wa.me/52${n}` : "");
-const selNivel = (sel, nombre = "nivel") => `<select name="${nombre}">${NIVELES.map(([k, t]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+const selNivel = (sel, nombre = "nivel", lista = NIVELES) => `<select name="${nombre}">${lista.map(([k, t]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${t}</option>`).join("")}</select>`;
 
 // ---------- Pestañas ----------
 document.addEventListener("click", (e) => {
@@ -351,7 +352,7 @@ let nivelAdmin = "basico";
 async function cargarContenido() {
   const r = await api("/api/admin/contenido");
   modulos = r.modulos; streamActivo = r.stream_listo;
-  $("#nivel-admin").innerHTML = NIVELES.map(([k, t]) => `<a href="#" data-nivel-admin="${k}" aria-current="${k === nivelAdmin}">${t} <span class="candado">${modulos.filter((m) => m.nivel === k).length}</span></a>`).join("");
+  $("#nivel-admin").innerHTML = NIVELES_CONT.map(([k, t]) => `<a href="#" data-nivel-admin="${k}" aria-current="${k === nivelAdmin}">${t} <span class="candado">${modulos.filter((m) => m.nivel === k).length}</span></a>`).join("");
   const temas = modulos.filter((m) => m.nivel === nivelAdmin);
   $("#lista-modulos").innerHTML = temas.length ? temas.map((m, i) => `
     <section class="mod-admin">
@@ -403,7 +404,7 @@ function formModulo(m = {}) {
   dlg(m.id ? "Editar tema" : "Nuevo tema", `<form id="f-mod">
     <label>Título</label><input name="titulo" value="${esc(m.titulo || "")}" required placeholder="Tema ${n + 1} · Present simple">
     <label>Descripción corta</label><input name="descripcion" value="${esc(m.descripcion || "")}">
-    <div class="dos"><div><label>Nivel</label>${selNivel(m.nivel || nivelAdmin)}</div>
+    <div class="dos"><div><label>Nivel</label>${selNivel(m.nivel || nivelAdmin, "nivel", NIVELES_CONT)}</div>
       <div><label>Orden</label><input name="orden" type="number" value="${m.orden ?? n + 1}"></div></div>
     <label class="check"><input type="checkbox" name="publicado" ${m.publicado === 0 ? "" : "checked"}> Publicado</label>
     <label class="check"><input type="checkbox" name="gratis" ${m.gratis ? "checked" : ""}> Gratis: su clase la ve cualquiera, también en la página principal (como “Easy English”)</label>

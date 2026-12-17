@@ -318,3 +318,4 @@ body:has(#reloj-ex) .vista, body:has(#reloj-ex) #vista { padding-bottom: 70px; }
 .pill.msj { background: var(--rojo); color: #fff; font-size: .72rem; }
 .txt-corto { display: none; }
 @media (max-width: 480px) { #btn-cuenta .txt-largo { display: none; } #btn-cuenta .txt-corto { display: inline; } }
+.regalo-nota { margin-top: 16px; padding: 12px 16px; border-radius: 14px; background: #FFF3DC; border: 1px solid #F2D9A6; }

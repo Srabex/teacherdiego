@@ -326,3 +326,4 @@ textarea { min-height: 120px; resize: vertical; }
 .nivel .derecho { margin: 4px 0 6px; font-size: .92rem; }
 .nivel .acceso { font-size: .85rem; opacity: .85; margin: 8px 0 14px; }
 .nivel ul.siete { margin-bottom: 0; }
+.regalo-portada { margin: 18px 0 0; padding: 12px 16px; border-radius: 14px; background: #FFF3DC; border: 1px solid #F2D9A6; color: var(--marino); }

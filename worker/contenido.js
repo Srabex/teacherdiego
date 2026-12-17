@@ -5,7 +5,7 @@ import { rutasAvisosAlumno } from "./avisos.js";
 import { rutasGrabacionesAlumno } from "./grabaciones.js";
 import { rutasMensajesAlumno } from "./mensajes.js";
 import { json, Publico, leerJson, iso, hoyLocal } from "./util.js";
-import { NIVELES, NOMBRE_NIVEL, proximaAsesoria } from "./db.js";
+import { NIVELES_CONTENIDO, NOMBRE_NIVEL, proximaAsesoria } from "./db.js";
 import { publicoYo } from "./auth.js";
 import { precios, datosTransferencia } from "./mp.js";
 import { reproductor } from "./stream.js";
@@ -38,7 +38,7 @@ export async function rutasAlumno(request, env, url, r) {
       env.DB.prepare("SELECT * FROM asesorias").all(),
     ]);
     const avance = new Map(ints.results.map((x) => [x.leccion_id, { intentos: x.intentos, mejor: x.mejor == null ? null : Math.round(x.mejor) }]));
-    const niveles = NIVELES.map((nivel) => {
+    const niveles = NIVELES_CONTENIDO.map((nivel) => {
       const mio = r.niveles[nivel];
       const a = ases.results.find((x) => x.nivel === nivel);
       const temas = mods.results.filter((mo) => mo.nivel === nivel).map((mo) => {
@@ -109,7 +109,7 @@ export async function rutasAlumno(request, env, url, r) {
   // Manual PDF original de Diego con el nombre y correo del alumno al pie de cada hoja.
   if ((mm = /^\/api\/manual\/([a-z]+)\.pdf$/.exec(pathname)) && m === "GET") {
     const nivel = mm[1];
-    if (!NIVELES.includes(nivel)) throw new Publico("Ese nivel no existe.", 404);
+    if (!NIVELES_CONTENIDO.includes(nivel)) throw new Publico("Ese nivel no existe.", 404);
     exigirNivel(r, nivel);
     const pdf = manualPdf(nivel, r.a.nombre, r.a.correo);
     if (!pdf) throw new Publico("El manual de este nivel se sube muy pronto.", 404);
@@ -123,7 +123,7 @@ export async function rutasAlumno(request, env, url, r) {
   // Manual del nivel: todas las partes "manual" de sus temas, en orden, con el nombre del alumno para estamparlo.
   if ((mm = /^\/api\/manual\/([a-z]+)$/.exec(pathname)) && m === "GET") {
     const nivel = mm[1];
-    if (!NIVELES.includes(nivel)) throw new Publico("Ese nivel no existe.", 404);
+    if (!NIVELES_CONTENIDO.includes(nivel)) throw new Publico("Ese nivel no existe.", 404);
     exigirNivel(r, nivel);
     const { results } = await env.DB.prepare(
       `SELECT l.titulo, l.texto, mo.titulo AS tema FROM lecciones l JOIN modulos mo ON mo.id = l.modulo_id
@@ -141,7 +141,7 @@ export async function rutasAlumno(request, env, url, r) {
 }
 
 function exigirNivel(r, nivel) {
-  if (!r.niveles[nivel]?.comprado) throw new Publico(`Esto es parte del nivel ${NOMBRE_NIVEL[nivel] || ""}. Cómpralo para abrirlo.`, 403, "sin_nivel");
+  if (!r.niveles[nivel]?.comprado) throw new Publico(nivel === "vocabulario" ? "El Vocabulario es de regalo con cualquier nivel: compra el Básico, Intermedio o Avanzado para abrirlo." : `Esto es parte del nivel ${NOMBRE_NIVEL[nivel] || ""}. Cómpralo para abrirlo.`, 403, "sin_nivel");
 }
 
 async function leccionPermitida(env, r, id) {

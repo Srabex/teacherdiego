@@ -4,7 +4,7 @@ import { rutasAvisosAdmin } from "./avisos.js";
 import { rutasGrabacionesAdmin } from "./grabaciones.js";
 import { rutasMensajesAdmin } from "./mensajes.js";
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, iso, hoyLocal, esFecha } from "./util.js";
-import { NIVELES, TIPOS, esNivel, nivelesDe, proximaAsesoria } from "./db.js";
+import { NIVELES, TIPOS, esNivel, esNivelContenido, nivelesDe, proximaAsesoria } from "./db.js";
 import { esAdmin } from "./auth.js";
 import { revisarAlumno, registrarCompra, CONCEPTOS } from "./mp.js";
 import { videoDeLiga } from "./contenido.js";
@@ -15,7 +15,7 @@ import { plantillasDe } from "../public/s/seguimiento.js";
 
 const bit = (v) => (v ? 1 : 0);
 const num = (v, def = 0) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : def);
-const nivel = (v) => (esNivel(v) ? v : "basico");
+const nivel = (v) => (esNivelContenido(v) ? v : "basico"); // temas: incluye Vocabulario
 const tipo = (v) => (TIPOS.includes(v) ? v : "actividad");
 const hora = (v, def) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || "")) ? String(v) : def);
 
