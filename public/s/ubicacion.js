@@ -6,6 +6,12 @@ $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Inglés fácil y
 let preguntas = [];
 let publico = { whatsapp: "", pago_en_linea: false, precios: { nivel: 400, combo: 600 } };
 api("/api/publico").then((p) => { publico = p; }).catch(() => {});
+// 23 dic 2026: si ya entró con su correo, sus datos ya van llenos.
+api("/api/yo").then((y) => {
+  if ($("#ub-nombre") && !$("#ub-nombre").value) $("#ub-nombre").value = y.nombre_completo || "";
+  if ($("#ub-correo") && !$("#ub-correo").value) $("#ub-correo").value = y.correo || "";
+  if ($("#ub-wa") && !$("#ub-wa").value) $("#ub-wa").value = y.mi_whatsapp || "";
+}).catch(() => {});
 
 // 10 dic 2026 (Diego): para hacer el examen primero se registran (nombre, correo y WhatsApp obligatorios).
 let datos = null;

@@ -109,24 +109,51 @@ function pintarTabs(actual) {
 }
 
 // ---------- Sin niveles: elegir el primero ----------
+// 23 dic 2026 (Diego, posada): mucha gente entra por "Entrar" en vez del examen. Lo primero que ven es su examen
+// de ubicación (botón grande) y, si ya lo hicieron, su resultado con el nivel recomendado; después los paquetes.
+const REC = {
+  basico: { txt: "Te recomendamos empezar por el <b>Básico</b>.", nivel: "basico" },
+  basico_intermedio: { txt: "Te recomendamos el <b>Básico</b> para reforzar y luego el <b>Intermedio</b>.", nivel: "basico" },
+  intermedio: { txt: "¡Muy bien! Puedes entrar directo al <b>Intermedio</b>.", nivel: "intermedio" },
+};
+function bloqueExamen() {
+  const ex = yo.examen;
+  if (!ex) return `
+    <div class="examen-primero">
+      <span class="kicker">Paso 1 · Gratis</span>
+      <h2>¿Ya hiciste tu examen de ubicación?</h2>
+      <p>Antes de elegir, descubre en qué nivel estás. Son 36 preguntas, unos 10 minutos, y te decimos por dónde empezar.</p>
+      <a class="btn btn-rojo btn-grande" href="/ubicacion">Hacer mi examen de ubicación</a>
+    </div>`;
+  const r = REC[ex.nivel] || REC.basico;
+  return `
+    <div class="examen-primero hecho">
+      <span class="kicker">✓ Ya hiciste tu examen</span>
+      <h2>Sacaste ${ex.porcentaje}%</h2>
+      <p>${r.txt}</p>
+      <div class="fila-btns"><a class="btn btn-rojo" href="#/n/${r.nivel}/clase">Ver el ${r.nivel === "intermedio" ? "Intermedio" : "Básico"}</a><a class="btn btn-borde" href="/ubicacion">Repetir mi examen</a></div>
+    </div>`;
+}
+
 function pintarSinNiveles() {
   $("#niveles-tabs").innerHTML = "";
+  const rec = (REC[yo.examen?.nivel] || {}).nivel;
   $("#nivel").innerHTML = `
+    ${bloqueExamen()}
     <div class="comprar-nivel">
-      <span class="kicker">Empieza en tu nivel</span>
-      <h2>Elige tu nivel y paga solo ese</h2>
+      <span class="kicker">${yo.examen ? "Paso 2" : "Después"} · Empieza en tu nivel</span>
+      <h2>${yo.examen ? "Ya sabes tu nivel: compra tu paquete" : "Elige tu nivel y paga solo ese"}</h2>
       <p class="ayuda">Un solo pago por nivel: las clases grabadas, las actividades, los exámenes y tu libro digital por un año. Las asesorías en vivo son una suscripción aparte.</p>
       <div class="planes" style="margin-top:18px">
-        ${niveles.filter((n) => n.nivel !== REGALO).map((n, i) => `<article class="plan ${i === 0 ? "vip" : ""}">
-          ${i === 0 ? `<span class="etiqueta">Empieza aquí</span>` : ""}
+        ${niveles.filter((n) => n.nivel !== REGALO).map((n, i) => { const top = rec ? n.nivel === rec : i === 0; return `<article class="plan ${top ? "vip" : ""}">
+          ${top ? `<span class="etiqueta">${rec ? "Tu nivel" : "Empieza aquí"}</span>` : ""}
           <h3>${esc(n.nombre)}</h3>
           <div class="precio">${pesos(yo.precios.nivel)} <small>pago único</small></div>
           <div class="nota">${PARA[n.nivel]}</div>
-          <a class="btn ${i === 0 ? "btn-rojo" : "btn-azul"}" href="#/n/${n.nivel}/clase">Ver el ${esc(n.nombre)}</a>
-        </article>`).join("")}
+          <a class="btn ${top ? "btn-rojo" : "btn-azul"}" href="#/n/${n.nivel}/clase">Ver el ${esc(n.nombre)}</a>
+        </article>`; }).join("")}
       </div>
       <p class="regalo-nota">🎁 <b>De regalo con cualquier nivel:</b> el <b>Manual de Vocabulario</b> (18 temas con actividades y exámenes).</p>
-      <p class="ayuda" style="margin-top:18px">¿No sabes en qué nivel estás? <a href="/ubicacion">Haz el examen de ubicación gratis</a> (10 minutos).</p>
     </div>`;
 }
 

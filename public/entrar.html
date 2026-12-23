@@ -18,6 +18,11 @@
   .caja h1 { font-size: 1.7rem; text-align: center; }
   .caja .sub { text-align: center; color: var(--gris); margin-bottom: 8px; }
   .caja .btn { width: 100%; margin-top: 18px; }
+  .examen-atajo { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: center; margin-bottom: 16px; text-decoration: none; color: var(--marino); border: 2px solid var(--rojo); }
+  .examen-atajo > span { font-size: 1.8rem; grid-row: span 2; }
+  .examen-atajo b { display: block; font-size: 1.02rem; }
+  .examen-atajo small { color: var(--gris); }
+  .examen-atajo i { grid-column: 1 / -1; font-style: normal; text-align: center; background: var(--rojo); color: #fff; border-radius: 12px; padding: 12px; font-weight: 600; margin-top: 10px; }
   .enlace { background: none; border: 0; color: var(--azul); font: 500 .95rem "Poppins"; cursor: pointer; padding: 10px 0 0; width: 100%; text-decoration: underline; }
 </style>
 </head>
@@ -25,8 +30,15 @@
 <main class="caja">
   <a class="logo" href="/" id="logo"></a>
 
+  <!-- 23 dic 2026 (Diego): mucha gente llega aquí queriendo hacer el examen. Primero se les ofrece el examen. -->
+  <a class="tarjeta examen-atajo" id="atajo-examen" href="/ubicacion">
+    <span>📝</span>
+    <div><b>¿Vienes a hacer tu examen de ubicación?</b><small>Gratis · 10 minutos · sin comprar nada</small></div>
+    <i>Hacer mi examen →</i>
+  </a>
+
   <form class="tarjeta" id="paso-correo">
-    <h1>Entra a tu manual</h1>
+    <h1>¿Ya eres alumno? Entra</h1>
     <p class="sub">Te mandamos un código a tu correo. Sin contraseñas.</p>
     <label for="correo">Tu correo</label>
     <input id="correo" type="email" autocomplete="email" inputmode="email" required placeholder="tucorreo@gmail.com">
@@ -70,6 +82,7 @@ let correo = "";
 
 function ver(paso) {
   for (const id of ["correo", "registro", "codigo"]) $(`#paso-${id}`).hidden = id !== paso;
+  $("#atajo-examen").hidden = paso === "codigo" || !!sessionStorage.getItem("td_reg");
   const f = $(`#paso-${paso} input`); f && setTimeout(() => f.focus(), 50);
 }
 document.addEventListener("click", (e) => {

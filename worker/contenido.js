@@ -26,7 +26,10 @@ export async function rutasAlumno(request, env, url, r) {
   if (ms) return ms;
 
   if (pathname === "/api/yo" && m === "GET") {
-    return json({ ...publicoYo(r), ref: await datosRef(env, r.a), precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: datosTransferencia(env) });
+    // 23 dic 2026 (Diego): si ya hizo su examen de ubicación, lo mostramos arriba de los niveles con su recomendación.
+    const ex = await env.DB.prepare("SELECT aciertos, total, nivel, fecha FROM ubicacion WHERE correo = ? COLLATE NOCASE AND total > 0 ORDER BY id DESC LIMIT 1").bind(r.a.correo).first().catch(() => null);
+    const examen = ex ? { porcentaje: Math.round((100 * ex.aciertos) / ex.total), nivel: ex.nivel, fecha: ex.fecha } : null;
+    return json({ ...publicoYo(r), ref: await datosRef(env, r.a), precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: datosTransferencia(env), examen, mi_whatsapp: r.a.whatsapp || "" });
   }
 
   if (pathname === "/api/catalogo" && m === "GET") {

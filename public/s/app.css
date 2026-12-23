@@ -319,3 +319,17 @@ body:has(#reloj-ex) .vista, body:has(#reloj-ex) #vista { padding-bottom: 70px; }
 .txt-corto { display: none; }
 @media (max-width: 480px) { #btn-cuenta .txt-largo { display: none; } #btn-cuenta .txt-corto { display: inline; } }
 .regalo-nota { margin-top: 16px; padding: 12px 16px; border-radius: 14px; background: #FFF3DC; border: 1px solid #F2D9A6; }
+
+/* Examen de ubicación primero (23 dic 2026) */
+.examen-primero { text-align: center; background: var(--marino); color: #fff; border-radius: 22px; padding: clamp(22px, 4vw, 36px); margin: 18px 0 22px; box-shadow: var(--sombra); }
+.examen-primero .kicker { color: #FF8A9A; }
+.examen-primero h2 { color: #fff; margin: 6px 0 8px; }
+.examen-primero p { color: #D7DFEE; max-width: 520px; margin: 0 auto 18px; }
+.examen-primero .btn-grande { font-size: 1.12rem; padding: 16px 28px; width: min(420px, 100%); }
+.examen-primero .fila-btns { justify-content: center; }
+.examen-primero .btn-borde { color: #fff; border-color: rgba(255,255,255,.5); }
+.examen-primero.hecho { background: #fff; color: var(--marino); border: 2px solid #2E9E6A; }
+.examen-primero.hecho .kicker { color: #2E9E6A; }
+.examen-primero.hecho h2 { color: var(--marino); }
+.examen-primero.hecho p { color: var(--gris); }
+.examen-primero.hecho .btn-borde { color: var(--azul); border-color: var(--linea); }
