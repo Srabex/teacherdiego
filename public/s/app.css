@@ -340,3 +340,5 @@ body:has(#reloj-ex) .vista, body:has(#reloj-ex) #vista { padding-bottom: 70px; }
 .mp-cifras b { font-size: 1.25rem; color: var(--marino); }
 .mp-barra { height: 16px; border-radius: 999px; background: var(--linea); overflow: hidden; }
 .mp-barra span { display: block; height: 100%; background: linear-gradient(90deg, var(--azul), #17804A); border-radius: 999px; }
+.zip-comp { margin: 10px 0 0; align-items: center; }
+.zip-comp select { width: auto; font: inherit; padding: 8px 10px; border: 1.5px solid var(--linea); border-radius: 12px; }

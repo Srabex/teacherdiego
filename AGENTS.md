@@ -209,3 +209,6 @@ En una posada, la gente entraba por "Entrar" en vez del examen y solo veía los 
 
 ## Abonos a la plataforma (23 dic 2026, pedido de Diego)
 Panel → Pagos → bloque "💳 Tu plataforma" (`miPlataforma` en admin.js), arriba del estado de cuenta: barra de avance, "Llevas / Te faltan", botón "+ Subir abono con comprobante" (abre el mismo diálogo de salidas con concepto `plataforma` fijo) y lista de abonos con candado. Usa `pagos_asesor` y `PLATAFORMA_TOTAL` / `PLATAFORMA_PAGADO_PREVIO` (=400: los 2 abonos de antes; Diego dice que lleva 3, el tercero lo sube con comprobante). No depende de alumnos.
+
+## Comprobantes en .zip (23 dic 2026, para Sebas)
+`GET /api/admin/pagos-asesor/zip?mes=YYYY-MM` (sin `mes` = todos): junta en un .zip los comprobantes de `comision` y `plataforma`, nombrados "fecha concepto $monto #id.ext". Zip sin compresión hecho a mano en `worker/zip.js` (sin librerías). Botón con selector de mes en Pagos → Salidas de dinero.

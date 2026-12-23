@@ -12,6 +12,7 @@ import { PREGUNTAS, AREAS, TEMA_DE_AREA } from "./ubicacion.js";
 import { crearSubida, estadoVideo, borrarVideo, streamListo } from "./stream.js";
 import { parsear } from "../public/s/formato.js";
 import { plantillasDe } from "../public/s/seguimiento.js";
+import { armarZip } from "./zip.js";
 import { bienvenidaDe, CLAVES_BIENVENIDA } from "../public/s/bienvenida.js";
 
 const bit = (v) => (v ? 1 : 0);
@@ -462,6 +463,17 @@ export async function rutasAdmin(request, env, url, r) {
     if (p.concepto === "comision" || p.concepto === "plataforma") throw new Publico("Los pagos a Asesor Sebas tienen candado: no se pueden quitar.", 403, "candado");
     await env.DB.prepare("DELETE FROM pagos_asesor WHERE id = ?").bind(mm[1]).run();
     return json({ ok: true });
+  }
+  // Todos los comprobantes de pagos a Asesor Sebas (10% y abonos) en un .zip, por mes (23 dic 2026, para Claridad/Brigthon).
+  if (pathname === "/api/admin/pagos-asesor/zip" && m === "GET") {
+    const mes = /^\d{4}-\d{2}$/.test(url.searchParams.get("mes") || "") ? url.searchParams.get("mes") : null;
+    const { results } = await env.DB.prepare(`SELECT id, fecha, concepto, monto, archivo, archivo_tipo FROM pagos_asesor WHERE concepto IN ('comision','plataforma') AND archivo IS NOT NULL ${mes ? "AND substr(fecha, 1, 7) = ?" : ""} ORDER BY fecha, id`).bind(...(mes ? [mes] : [])).all();
+    if (!results.length) throw new Publico(mes ? "Ese mes no tiene comprobantes." : "Todavía no hay comprobantes.", 404);
+    const zip = armarZip(results.map((p) => ({
+      nombre: `${String(p.fecha).slice(0, 10)} ${p.concepto === "comision" ? "Comision 10%" : "Abono plataforma"} $${p.monto} #${p.id}${p.archivo_tipo === "application/pdf" ? ".pdf" : p.archivo_tipo === "image/png" ? ".png" : ".jpg"}`,
+      datos: p.archivo instanceof Uint8Array ? p.archivo : new Uint8Array(p.archivo),
+    })));
+    return new Response(zip, { headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="Teacher Diego - comprobantes ${mes || "todos"}.zip"`, "Cache-Control": "private, no-store" } });
   }
   if ((mm = /^\/api\/admin\/pagos-asesor\/(\d+)\/comprobante$/.exec(pathname)) && m === "GET") {
     const p = await env.DB.prepare("SELECT archivo, archivo_tipo, archivo_nombre FROM pagos_asesor WHERE id = ?").bind(mm[1]).first();

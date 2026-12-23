@@ -913,3 +913,12 @@ test("23 dic 2026: bienvenida editable, aviso a todos y examen en /api/yo", asyn
   // /api/yo trae su examen si ya lo hizo (null si no).
   assert.equal((await llamar("/api/yo", { cookie: a1 })).j.examen, null);
 });
+
+test("23 dic 2026: comprobantes de Asesor Sebas en .zip por mes", async () => {
+  const { armarZip, crc32 } = await import("../worker/zip.js");
+  assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
+  const z = armarZip([{ nombre: "a.txt", datos: new TextEncoder().encode("hola") }]);
+  assert.equal(new DataView(z.buffer).getUint32(0, true), 0x04034b50);
+  const diego = await entrar("diego@demo.mx");
+  assert.equal((await llamar("/api/admin/pagos-asesor/zip?mes=2026-12", { cookie: diego })).status, 404);
+});

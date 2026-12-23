@@ -939,6 +939,15 @@ function miPlataforma(a) {
   </div>`;
 }
 
+// Descargar en .zip los comprobantes de pagos a Asesor Sebas de un mes (23 dic 2026, para Claridad/Brigthon).
+function zipComprobantes(a) {
+  const meses = [...new Set(a.pagos.filter((p) => CANDADO[p.concepto] && p.archivo_tipo).map((p) => String(p.fecha).slice(0, 7)))].sort().reverse();
+  if (!meses.length) return "";
+  return `<div class="fila-btns zip-comp"><select id="zip-mes">${meses.map((m) => `<option value="${m}">${mesLargo(m)}</option>`).join("")}<option value="">Todos los meses</option></select>
+    <a class="btn btn-azul btn-chico" id="zip-bajar" href="/api/admin/pagos-asesor/zip?mes=${meses[0]}">⬇ Descargar comprobantes (.zip)</a></div>`;
+}
+document.addEventListener("change", (e) => { if (e.target.id === "zip-mes") $("#zip-bajar").href = `/api/admin/pagos-asesor/zip${e.target.value ? `?mes=${e.target.value}` : ""}`; });
+
 function seccionAsesor(a) {
   if (!a) return "";
   return `<h3>Salidas de dinero</h3>
@@ -948,6 +957,7 @@ function seccionAsesor(a) {
       <div class="cifra"><b>${p0(a.comision.pagado)}</b><span>Comisión pagada</span></div>
       <div class="cifra"><b>${p0(a.plataforma.restante)}</b><span>Falta de la plataforma (llevas ${p0(a.plataforma.abonado)} de ${p0(a.plataforma.total)})</span></div>
     </div>
+    ${zipComprobantes(a)}
     <div class="fila-btns" style="margin:10px 0 12px"><button class="btn btn-rojo btn-chico" id="pago-asesor" data-com="${a.comision.pendiente}" data-plat="${a.plataforma.restante}">+ Anotar salida de dinero</button></div>
     <div class="lista" style="margin-bottom:22px">${a.pagos.length ? a.pagos.map((p) => `<div class="fila" style="cursor:default">
       <div><div class="nom">${CANDADO[p.concepto] ? "🔒 " : ""}${SALIDA[p.concepto] || p.concepto} · ${p0(p.monto)}</div><div class="sub">${fechaCorta(p.fecha)}${p.referencia ? ` · ${esc(p.referencia)}` : ""}</div></div>
