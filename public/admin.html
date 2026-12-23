@@ -38,6 +38,47 @@
       <input id="buscar" type="search" placeholder="Buscar por nombre, correo o WhatsApp">
       <button class="btn btn-azul btn-chico" id="nuevo-alumno">+ Alumno</button>
     </div>
+    <!-- 23 dic 2026 (Diego): editar la bienvenida y mandar avisos a todos, igual que en Prospectos. -->
+    <details class="tarjeta seguimiento" id="bien">
+      <summary><b>✏️ Mensajes de WhatsApp para alumnos</b> <span class="sub">La bienvenida y la cortesía que se escriben solas en la ficha. Cámbialas cuando quieras.</span></summary>
+      <form id="bien-form">
+        <p class="ayuda">Etiquetas que se cambian solas: <code>{nombre}</code> <code>{correo}</code> <code>{niveles}</code> (ej. "al nivel Básico") <code>{liga}</code> (teacherdiego.com/entrar).</p>
+        <div class="seg-rango"><b>Bienvenida</b> · cuando compró un nivel</div>
+        <textarea name="bienvenida" rows="6" maxlength="1500"></textarea>
+        <p class="seg-vista" data-bvista="bienvenida"></p>
+        <div class="seg-rango"><b>Cortesía</b> · cuando se lo regalaste</div>
+        <textarea name="cortesia" rows="6" maxlength="1500"></textarea>
+        <p class="seg-vista" data-bvista="cortesia"></p>
+        <div class="fila-btns">
+          <button class="btn btn-rojo btn-chico" type="submit">Guardar mensajes</button>
+          <button class="btn btn-claro btn-chico" type="button" id="bien-restaurar">Regresar a los originales</button>
+        </div>
+      </form>
+    </details>
+    <details class="tarjeta seguimiento" id="aviso-todos">
+      <summary><b>📣 Mandar un aviso a todos</b> <span class="sub">Ej. "Hoy hay clase especial a las 8". Por la plataforma de un jalón, o por WhatsApp.</span></summary>
+      <form id="at-form">
+        <label>¿A quién?</label>
+        <select name="quien">
+          <option value="con_nivel">Todos los que tienen algún nivel</option>
+          <option value="asesorias">Solo con asesorías vigentes</option>
+          <option value="basico">Solo Básico</option>
+          <option value="intermedio">Solo Intermedio</option>
+          <option value="sin_compra">Registrados sin comprar</option>
+          <option value="todos">Todos (con y sin nivel)</option>
+        </select>
+        <label>Aviso <span class="sub">(puedes usar <code>{nombre}</code>)</span></label>
+        <textarea name="texto" rows="4" maxlength="2000" placeholder="¡Hola {nombre}! 🎉 Hoy a las 8 pm tenemos clase especial. Te espero aquí: teacherdiego.com/asesoria"></textarea>
+        <p class="ayuda" id="at-cuantos"></p>
+        <div class="fila-btns">
+          <button class="btn btn-rojo btn-chico" type="submit">📣 Mandar por la plataforma a todos</button>
+          <button class="btn btn-claro btn-chico" type="button" id="at-copiar">Copiar el aviso (para tu grupo o lista de difusión)</button>
+          <button class="btn btn-wa btn-chico" type="button" id="at-wa">Mandar por WhatsApp uno por uno</button>
+        </div>
+        <label class="check"><input type="checkbox" name="avisar" checked> Avisarles por correo que tienen un aviso</label>
+        <div id="at-lista" class="lista" style="margin-top:10px"></div>
+      </form>
+    </details>
     <div class="lista" id="lista-alumnos"></div>
   </section>
 

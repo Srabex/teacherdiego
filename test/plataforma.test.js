@@ -892,3 +892,24 @@ test("17 dic 2026: Vocabulario de regalo con cualquier nivel (no se vende solo)"
   assert.equal((await llamar(`/api/leccion/${leccion}`, { cookie: c })).status, 200);
   assert.equal((await llamar("/api/manual/vocabulario.pdf", { cookie: c })).status, 200);
 });
+
+test("23 dic 2026: bienvenida editable, aviso a todos y examen en /api/yo", async () => {
+  const { armarMensaje, textoNiveles, bienvenidaDe } = await import("../public/s/bienvenida.js");
+  assert.equal(textoNiveles(["Básico", "Intermedio"]), "a los niveles Básico e Intermedio");
+  assert.ok(armarMensaje("¡Hola {nombre}! {niveles} {correo}", { nombre: "Ana López", correo: "a@b.mx", niveles: "al nivel Básico" }).startsWith("¡Hola Ana! al nivel Básico a@b.mx"));
+  const diego = await entrar("diego@demo.mx");
+  assert.equal((await llamar("/api/admin/bienvenida", { metodo: "PUT", cookie: diego, datos: { bienvenida: "", cortesia: "x" } })).status, 400);
+  const g = (await llamar("/api/admin/bienvenida", { metodo: "PUT", cookie: diego, datos: { bienvenida: "Hola {nombre} 🎉🎉", cortesia: "Regalo {nombre}" } })).j;
+  assert.equal(g.plantillas.bienvenida, "Hola {nombre} 🎉🎉");
+  assert.equal((await llamar("/api/admin/bienvenida", { cookie: diego })).j.editado, true);
+  assert.deepEqual((await llamar("/api/admin/bienvenida", { metodo: "PUT", cookie: diego, datos: { restaurar: true } })).j.plantillas, bienvenidaDe(null));
+  const a1 = await entrar("av1@demo.mx", { nombre: "Uno Prueba", whatsapp: "3311110001" });
+  const a2 = await entrar("av2@demo.mx", { nombre: "Dos Prueba", whatsapp: "3311110002" });
+  assert.equal((await llamar("/api/admin/mensajes/todos", { metodo: "POST", cookie: a1, datos: { texto: "x", ids: [1] } })).status, 403);
+  const ids = (await llamar("/api/admin/alumnos", { cookie: diego })).j.alumnos.filter((x) => /^av\d@/.test(x.correo)).map((x) => x.id);
+  const r = (await llamar("/api/admin/mensajes/todos", { metodo: "POST", cookie: diego, datos: { texto: "¡Hola {nombre}! Clase especial a las 8", ids, avisar: false } })).j;
+  assert.equal(r.mensajes, 2);
+  assert.equal((await llamar("/api/mensajes", { cookie: a2 })).j.mensajes[0].texto, "¡Hola Dos! Clase especial a las 8");
+  // /api/yo trae su examen si ya lo hizo (null si no).
+  assert.equal((await llamar("/api/yo", { cookie: a1 })).j.examen, null);
+});

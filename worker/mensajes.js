@@ -2,7 +2,7 @@
 // Diego le escribe a un alumno desde su ficha ("¡Bien hecho!"), el alumno lo ve en la plataforma y le contesta cuando pueda.
 // A cada lado le llega un correo corto avisando que hay mensaje nuevo (sin el texto completo, para que entren a leerlo).
 import { json, Publico, iso } from "./util.js";
-import { enviarCorreo } from "./correo.js";
+import { enviarCorreo, enviarLote } from "./correo.js";
 
 const MAX = 2000;
 const limpiar = (v) => String(v ?? "").trim().slice(0, MAX);
@@ -64,6 +64,34 @@ export async function rutasMensajesAdmin(request, env, url) {
   if (pathname === "/api/admin/mensajes/sin-leer" && m === "GET") {
     const { results } = await env.DB.prepare("SELECT alumno_id, COUNT(*) AS n FROM mensajes WHERE de = 'alumno' AND leido = 0 GROUP BY alumno_id").all();
     return json({ por_alumno: Object.fromEntries(results.map((x) => [x.alumno_id, x.n])), total: results.reduce((s, x) => s + x.n, 0) });
+  }
+  // Aviso a varios alumnos de un jalón (23 dic 2026, Diego: "hoy hay clase especial a las 8"). {nombre} se cambia solo.
+  if (pathname === "/api/admin/mensajes/todos" && m === "POST") {
+    const b = await request.json().catch(() => ({}));
+    const texto = limpiar(b.texto);
+    if (!texto) throw new Publico("Escribe el aviso.");
+    const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 1000);
+    if (!ids.length) throw new Publico("No hay alumnos en esa lista.");
+    const lista = [];
+    for (let i = 0; i < ids.length; i += 90) {
+      const parte = ids.slice(i, i + 90);
+      const { results } = await env.DB.prepare(`SELECT id, nombre, correo FROM alumnos WHERE baja = 0 AND id IN (${parte.map(() => "?").join(",")})`).bind(...parte).all();
+      lista.push(...results);
+    }
+    const ahora = iso();
+    const primer = (a) => String(a.nombre || "").trim().split(/\s+/)[0] || "";
+    const stmts = lista.map((a) => env.DB.prepare("INSERT INTO mensajes (alumno_id, de, texto, creado, leido) VALUES (?, 'diego', ?, ?, 0)").bind(a.id, texto.replace(/\{nombre\}/gi, primer(a)), ahora));
+    for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+    let correos = 0;
+    if (b.avisar !== false) {
+      const r = await enviarLote(env, lista.filter((a) => a.correo).map((a) => ({
+        para: a.correo,
+        asunto: "📣 Aviso de Teacher Diego",
+        html: correoAviso(`Hi ${primer(a)}! Teacher Diego te dejó un aviso.`, "Entra a la plataforma para leerlo; ahí mismo le puedes contestar.", `${dominio(env)}/clases#mensajes`, "Leer el aviso"),
+      }))).catch(() => ({ enviados: 0 }));
+      correos = r.enviados || 0;
+    }
+    return json({ ok: true, mensajes: lista.length, correos });
   }
   const mm = /^\/api\/admin\/alumnos\/(\d+)\/mensajes$/.exec(pathname);
   if (!mm) return null;

@@ -12,6 +12,7 @@ import { PREGUNTAS, AREAS, TEMA_DE_AREA } from "./ubicacion.js";
 import { crearSubida, estadoVideo, borrarVideo, streamListo } from "./stream.js";
 import { parsear } from "../public/s/formato.js";
 import { plantillasDe } from "../public/s/seguimiento.js";
+import { bienvenidaDe, CLAVES_BIENVENIDA } from "../public/s/bienvenida.js";
 
 const bit = (v) => (v ? 1 : 0);
 const num = (v, def = 0) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : def);
@@ -153,6 +154,30 @@ export async function rutasAdmin(request, env, url, r) {
       alumno: a, niveles: await nivelesDe(env, a, false, hoy), compras: compras.results,
       pagos: pagos.results, actividades: acts.results.map((x) => ({ ...x, mejor: x.mejor == null ? null : Math.round(x.mejor) })), sesiones: ses.results,
     });
+  }
+
+  // Mensajes de WhatsApp para alumnos (23 dic 2026): bienvenida y cortesía, Diego los edita en panel → Alumnos.
+  if (pathname === "/api/admin/bienvenida" && m === "GET") {
+    const fila = await env.DB.prepare("SELECT valor FROM meta WHERE clave = 'bienvenida'").first();
+    let g = null;
+    try { g = fila ? JSON.parse(fila.valor) : null; } catch { g = null; }
+    return json({ plantillas: bienvenidaDe(g), editado: !!g });
+  }
+  if (pathname === "/api/admin/bienvenida" && m === "PUT") {
+    const b = await leerJson(request);
+    if (b?.restaurar) {
+      await env.DB.prepare("DELETE FROM meta WHERE clave = 'bienvenida'").run();
+      return json({ ok: true, plantillas: bienvenidaDe(null) });
+    }
+    const out = {};
+    for (const k of CLAVES_BIENVENIDA) {
+      const t = String(b?.[k] ?? "").replace(/\r/g, "").trim();
+      if (!t) throw new Publico("Ningún mensaje puede quedar vacío.");
+      if (t.length > 1500) throw new Publico("Cada mensaje puede tener hasta 1,500 letras.");
+      out[k] = t;
+    }
+    await env.DB.prepare("INSERT OR REPLACE INTO meta (clave, valor) VALUES ('bienvenida', ?)").bind(JSON.stringify(out)).run();
+    return json({ ok: true, plantillas: bienvenidaDe(out) });
   }
 
   // ---------- Prospectos (examen de ubicación) ----------

@@ -4,6 +4,7 @@ import { $, $$, api, esc, aviso, pesos, fechaCorta, LOGO } from "./comun.js";
 import { parsear, sinRespuestas } from "./formato.js";
 import { pintarHoja } from "./hoja.js";
 import { mensajeSeguimiento, plantillasDe } from "./seguimiento.js";
+import { bienvenidaDe, textoNiveles, armarMensaje } from "./bienvenida.js";
 import { bajarTarjeta } from "./tarjeta-ubicacion.js";
 import { bajarTarjetaCortesia } from "./tarjeta-cortesia.js";
 
@@ -45,6 +46,7 @@ async function cargarAlumnos() {
     ["sin_compra", s.sin_compra, "Registrados sin comprar"], ["todos", s.total, "Todos"],
   ];
   if (ms.total) cifras.unshift(["mensajes", Object.keys(sinLeerMsj).length, `✉️ Te escribieron (${ms.total} sin leer)`]);
+  pintarAvisoTodos();
   $("#cifras").innerHTML = cifras.map(([k, n, t]) => `<button class="cifra" data-filtro="${k}" aria-pressed="${filtro === k}"><b>${n}</b><span>${t}</span></button>`).join("");
   pintarAlumnos();
 }
@@ -144,21 +146,97 @@ function nivelesCortesia(a, compras, pagos) {
 
 /** Mensaje de WhatsApp de la ficha (12 dic 2026, idea de Sebas): si ya tiene acceso (cortesía o nivel), se lo avisa
  *  con cómo entrar; si no, solo el saludo. Diego lo revisa antes de mandarlo. */
+// 23 dic 2026: los textos de bienvenida y cortesía ya los edita Diego (panel → Alumnos → Mensajes de WhatsApp).
+let bienv = bienvenidaDe(null);
+api("/api/admin/bienvenida").then((r) => { bienv = bienvenidaDe(r.plantillas); }).catch(() => {});
 function mensajeAcceso(a, compras, pagos = []) {
   const nombre = String(a.nombre || "").trim().split(/\s+/)[0] || "";
-  const hola = `¡Hola${nombre ? ` ${nombre}` : ""}!`;
-  const entrar = `Entra a teacherdiego.com/entrar con tu correo ${a.correo} y te llega un código para entrar (revisa también spam o promociones).`;
-  if (a.cortesia) return `${hola} 🎉 Felicidades: te acabas de ganar una cortesía de parte de Teacher Diego. Ya tienes acceso completo a la plataforma: Básico, Intermedio y Avanzado.\n\n${entrar}\n\n¡Bienvenido(a), nos vemos adentro!`;
+  const datos = { nombre: a.nombre, correo: a.correo };
+  if (a.cortesia) return armarMensaje(bienv.cortesia, { ...datos, niveles: textoNiveles([], true) });
   if (compras.length) {
     const cort = nivelesCortesia(a, compras, pagos);
     const nombres = NIVELES.filter(([n]) => compras.some((c) => c.nivel === n)).map(([, t]) => t);
-    const ultimo = nombres.at(-1), y = /^[iI]/.test(ultimo) ? "e" : "y";
-    const lista = nombres.length > 1 ? `a los niveles ${nombres.slice(0, -1).join(", ")} ${y} ${ultimo}` : `al nivel ${ultimo}`;
-    if (cort.length === compras.length) return `${hola} 🎉 Felicidades: te acabas de ganar una cortesía de parte de Teacher Diego. Ya tienes acceso ${lista}: clases grabadas, actividades, exámenes y tu manual digital.\n\n${entrar}\n\n¡Te esperamos pronto!`;
-    return `${hola} 🎉 Ya tienes acceso ${lista} de Teacher Diego: clases grabadas, actividades, exámenes y tu manual digital.\n\n${entrar}\n\n¡Bienvenido(a), nos vemos adentro!`;
+    return armarMensaje(cort.length === compras.length ? bienv.cortesia : bienv.bienvenida, { ...datos, niveles: textoNiveles(nombres) });
   }
-  return `${hola} Soy Teacher Diego.`;
+  return `¡Hola${nombre ? ` ${nombre}` : ""}! Soy Teacher Diego.`;
 }
+
+// ---------- Editar la bienvenida (23 dic 2026) ----------
+function llenarBienvenida() {
+  const f = $("#bien-form");
+  if (!f) return;
+  if (!f.dataset.lleno) { f.elements.bienvenida.value = bienv.bienvenida; f.elements.cortesia.value = bienv.cortesia; f.dataset.lleno = "1"; }
+  pintarVistasBien();
+}
+function pintarVistasBien() {
+  const f = $("#bien-form");
+  const ej = { nombre: "Ana López", correo: "ana@gmail.com" };
+  $("[data-bvista='bienvenida']").textContent = `Así se ve: ${armarMensaje(f.elements.bienvenida.value || " ", { ...ej, niveles: textoNiveles(["Básico"]) })}`;
+  $("[data-bvista='cortesia']").textContent = `Así se ve: ${armarMensaje(f.elements.cortesia.value || " ", { ...ej, niveles: textoNiveles(["Básico", "Intermedio"]) })}`;
+}
+$("#bien")?.addEventListener("toggle", async (e) => { if (e.target.open) { try { bienv = bienvenidaDe((await api("/api/admin/bienvenida")).plantillas); } catch {} llenarBienvenida(); } });
+$("#bien-form")?.addEventListener("input", pintarVistasBien);
+$("#bien-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try { bienv = bienvenidaDe((await api("/api/admin/bienvenida", { metodo: "PUT", datos: { bienvenida: e.target.bienvenida.value, cortesia: e.target.cortesia.value } })).plantillas); aviso("Mensajes guardados ✓"); }
+  catch (err) { aviso(err.message); }
+});
+$("#bien-restaurar")?.addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  if (!b.dataset.seguro) { b.dataset.seguro = "1"; b.textContent = "¿Seguro? Toca otra vez"; setTimeout(() => { delete b.dataset.seguro; b.textContent = "Regresar a los originales"; }, 4000); return; }
+  delete b.dataset.seguro; b.textContent = "Regresar a los originales";
+  try { bienv = bienvenidaDe((await api("/api/admin/bienvenida", { metodo: "PUT", datos: { restaurar: true } })).plantillas); delete $("#bien-form").dataset.lleno; llenarBienvenida(); aviso("Listo: volvieron los mensajes originales"); }
+  catch (err) { aviso(err.message); }
+});
+
+// ---------- Aviso a todos (23 dic 2026, Diego: "hoy hay clase especial a las 8") ----------
+const enviadosWA = new Set();
+function destinatarios() {
+  const q = $("#at-form").elements.quien.value;
+  return alumnos.filter((a) => !a.baja && (q === "todos" || (q === "con_nivel" && a.niveles.length) || (q === "sin_compra" && !a.niveles.length)
+    || (q === "asesorias" && a.asesorias.length) || (NOMBRE[q] && a.niveles.includes(q))));
+}
+const textoAviso = (a) => $("#at-form").elements.texto.value.replace(/\{nombre\}/gi, String(a?.nombre || "").trim().split(/\s+/)[0] || "");
+function pintarAvisoTodos() {
+  const f = $("#at-form");
+  if (!f) return;
+  const d = destinatarios();
+  $("#at-cuantos").textContent = `Le llega a ${d.length} alumno${d.length === 1 ? "" : "s"}${d.length ? ` · ${d.filter((a) => a.whatsapp).length} con WhatsApp` : ""}.`;
+  if ($("#at-lista").dataset.abierta) pintarListaWA();
+}
+function pintarListaWA() {
+  const d = destinatarios().filter((a) => a.whatsapp);
+  $("#at-lista").innerHTML = d.length ? `<p class="ayuda" style="margin:0 0 6px">Toca cada botón verde: se abre WhatsApp con el aviso ya escrito, solo le das enviar y regresas. Se van palomeando.</p>` + d.map((a) => `
+    <div class="fila" style="cursor:default"><div><div class="nom">${enviadosWA.has(a.id) ? "✓ " : ""}${esc(a.nombre)}</div><div class="sub">${esc(a.whatsapp)}</div></div>
+    <div></div><div><a class="btn ${enviadosWA.has(a.id) ? "btn-claro" : "btn-wa"} btn-chico" target="_blank" rel="noopener" data-wa-aviso="${a.id}" href="${wa(a.whatsapp)}?text=${encodeURIComponent(textoAviso(a))}">${enviadosWA.has(a.id) ? "Enviado ✓" : "WhatsApp"}</a></div></div>`).join("")
+    : `<div class="vacio">Nadie de esta lista tiene WhatsApp guardado.</div>`;
+}
+$("#aviso-todos")?.addEventListener("toggle", (e) => { if (e.target.open) pintarAvisoTodos(); });
+$("#at-form")?.addEventListener("input", pintarAvisoTodos);
+$("#at-form")?.addEventListener("change", pintarAvisoTodos);
+$("#at-wa")?.addEventListener("click", () => {
+  if (!$("#at-form").elements.texto.value.trim()) return aviso("Primero escribe el aviso.");
+  $("#at-lista").dataset.abierta = "1"; pintarListaWA();
+});
+$("#at-lista")?.addEventListener("click", (e) => { const b = e.target.closest("[data-wa-aviso]"); if (b) setTimeout(() => { enviadosWA.add(Number(b.dataset.waAviso)); pintarListaWA(); }, 300); });
+$("#at-copiar")?.addEventListener("click", async () => {
+  const t = $("#at-form").elements.texto.value.replace(/\{nombre\}\s*/gi, "").replace(/¡Hola\s*!/g, "¡Hola!").trim();
+  if (!t) return aviso("Primero escribe el aviso.");
+  try { await navigator.clipboard.writeText(t); aviso("Aviso copiado ✓ Pégalo en tu grupo o lista de difusión"); } catch { aviso("No se pudo copiar; selecciónalo y cópialo a mano."); }
+});
+$("#at-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, d = destinatarios(), btn = f.querySelector("button[type=submit]");
+  if (!f.texto.value.trim()) return aviso("Primero escribe el aviso.");
+  if (!d.length) return aviso("No hay alumnos en esa lista.");
+  if (!btn.dataset.seguro) { btn.dataset.seguro = "1"; btn.textContent = `¿Seguro? Se manda a ${d.length}. Toca otra vez`; setTimeout(() => { delete btn.dataset.seguro; btn.textContent = "📣 Mandar por la plataforma a todos"; }, 5000); return; }
+  delete btn.dataset.seguro; btn.textContent = "Mandando…"; btn.disabled = true;
+  try {
+    const r = await api("/api/admin/mensajes/todos", { metodo: "POST", datos: { texto: f.texto.value, ids: d.map((a) => a.id), avisar: f.avisar.checked } });
+    aviso(`Listo ✓ Aviso enviado a ${r.mensajes} alumno${r.mensajes === 1 ? "" : "s"}${r.correos ? ` y ${r.correos} correo${r.correos === 1 ? "" : "s"}` : ""}`, 6000);
+  } catch (err) { aviso(err.message); }
+  finally { btn.disabled = false; btn.textContent = "📣 Mandar por la plataforma a todos"; }
+});
 
 async function fichaAlumno(id) {
   const d = await api(`/api/admin/alumnos/${id}/detalle`);
