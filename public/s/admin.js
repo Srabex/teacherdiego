@@ -227,12 +227,13 @@ $("#at-copiar")?.addEventListener("click", async () => {
 $("#at-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target, d = destinatarios(), btn = f.querySelector("button[type=submit]");
-  if (!f.texto.value.trim()) return aviso("Primero escribe el aviso.");
+  if (!f.texto.value.trim() && !f.imagen.files[0]) return aviso("Primero escribe el aviso.");
   if (!d.length) return aviso("No hay alumnos en esa lista.");
   if (!btn.dataset.seguro) { btn.dataset.seguro = "1"; btn.textContent = `¿Seguro? Se manda a ${d.length}. Toca otra vez`; setTimeout(() => { delete btn.dataset.seguro; btn.textContent = "📣 Mandar por la plataforma a todos"; }, 5000); return; }
   delete btn.dataset.seguro; btn.textContent = "Mandando…"; btn.disabled = true;
   try {
-    const r = await api("/api/admin/mensajes/todos", { metodo: "POST", datos: { texto: f.texto.value, ids: d.map((a) => a.id), avisar: f.avisar.checked } });
+    const r = await mandarMensaje("/api/admin/mensajes/todos", { texto: f.texto.value, ids: d.map((a) => a.id), avisar: f.avisar.checked }, f.imagen.files[0]);
+    f.imagen.value = "";
     aviso(`Listo ✓ Aviso enviado a ${r.mensajes} alumno${r.mensajes === 1 ? "" : "s"}${r.correos ? ` y ${r.correos} correo${r.correos === 1 ? "" : "s"}` : ""}`, 6000);
   } catch (err) { aviso(err.message); }
   finally { btn.disabled = false; btn.textContent = "📣 Mandar por la plataforma a todos"; }
@@ -276,7 +277,8 @@ async function fichaAlumno(id) {
     <div id="hilo-admin" class="hilo"><p class="ayuda">Cargando…</p></div>
     <form id="f-msj-admin" class="responder">
       <div class="segs" style="margin:0 0 6px">${["¡Bien hecho! 👏 Vas muy bien.", "¡Excelente trabajo! Sigue así 💪", "Te espero en la asesoría del miércoles 🙌", "Vi que no has entrado, ¿todo bien? ¿Te ayudo en algo?"].map((t) => `<button type="button" class="seg" data-rapido="${esc(t)}">${esc(t)}</button>`).join("")}</div>
-      <textarea name="texto" rows="3" maxlength="2000" required placeholder="Escríbele a ${esc(String(a.nombre || "").split(" ")[0])}…"></textarea>
+      <textarea name="texto" rows="3" maxlength="2000" placeholder="Escríbele a ${esc(String(a.nombre || "").split(" ")[0])}…"></textarea>
+      <label class="adjuntar">🖼 Imagen de apoyo (opcional) <input type="file" name="imagen" accept="image/*"></label>
       <label class="check"><input type="checkbox" name="avisar" checked> Avisarle por correo que tiene un mensaje</label>
       <div class="fila-btns"><button class="btn btn-rojo btn-chico">Enviar mensaje</button></div>
     </form>
@@ -293,15 +295,15 @@ async function fichaAlumno(id) {
     ${d.actividades.length ? `<h3 style="margin-top:22px">Actividades</h3><div class="lista">${d.actividades.map((l) => `<div class="fila" style="cursor:default"><div>${esc(l.titulo)}<div class="sub">${NOMBRE[l.nivel] || ""} · ${esc(l.tema)} · ${l.intentos} intento(s)</div></div><div>${l.mejor != null ? `${l.mejor}%` : "—"}</div><div class="sub">${fechaCorta(l.ultimo)}</div></div>`).join("")}</div>` : ""}
   `);
   // Mensajitos (14 dic 2026): el hilo se carga aparte; al abrirlo quedan leídos los del alumno.
-  const pintarHiloAdmin = (lista) => { $("#hilo-admin").innerHTML = lista.length ? lista.map((m) => `<div class="burbuja ${m.de === "diego" ? "de-mi" : "de-diego"}"><div class="quien">${m.de === "diego" ? "Tú" : esc(a.nombre)} · ${fechaCorta(m.creado)}${m.de === "diego" ? (m.leido ? " · leído ✓" : " · sin leer") : ""}</div>${esc(m.texto)}</div>`).join("") : `<p class="ayuda">Sin mensajes todavía. Mándale uno: lo ve al entrar a su plataforma y te puede contestar.</p>`; $("#hilo-admin").scrollTop = 1e6; };
+  const pintarHiloAdmin = (lista) => { $("#hilo-admin").innerHTML = lista.length ? lista.map((m) => `<div class="burbuja ${m.de === "diego" ? "de-mi" : "de-diego"}"><div class="quien">${m.de === "diego" ? "Tú" : esc(a.nombre)} · ${fechaCorta(m.creado)}${m.de === "diego" ? (m.leido ? " · leído ✓" : " · sin leer") : ""}</div>${m.imagen_id ? `<img class="msj-img" src="/api/mensajes/imagen/${m.imagen_id}" alt="" loading="lazy">` : ""}${esc(m.texto)}</div>`).join("") : `<p class="ayuda">Sin mensajes todavía. Mándale uno: lo ve al entrar a su plataforma y te puede contestar.</p>`; $("#hilo-admin").scrollTop = 1e6; };
   api(`/api/admin/alumnos/${id}/mensajes`).then((r) => { pintarHiloAdmin(r.mensajes); if (sinLeerMsj[id]) { sinLeerMsj[id] = 0; pintarAlumnos(); } }).catch(() => {});
   $("#f-msj-admin").addEventListener("click", (e) => { const t = e.target.closest("[data-rapido]"); if (t) { e.currentTarget.texto.value = t.dataset.rapido; e.currentTarget.texto.focus(); } });
   $("#f-msj-admin").addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector("button.btn-rojo"); btn.disabled = true;
     try {
-      const r = await api(`/api/admin/alumnos/${id}/mensajes`, { metodo: "POST", datos: { texto: e.target.texto.value, avisar: e.target.avisar.checked } });
-      e.target.texto.value = ""; pintarHiloAdmin(r.mensajes); aviso("Mensaje enviado ✓");
+      const r = await mandarMensaje(`/api/admin/alumnos/${id}/mensajes`, { texto: e.target.texto.value, avisar: e.target.avisar.checked }, e.target.imagen.files[0]);
+      e.target.texto.value = ""; e.target.imagen.value = ""; pintarHiloAdmin(r.mensajes); aviso("Mensaje enviado ✓");
     } catch (err) { aviso(err.message); } finally { btn.disabled = false; }
   });
   $("#f-alumno").addEventListener("submit", async (e) => {
@@ -1001,6 +1003,18 @@ document.addEventListener("click", (e) => {
     } catch (err) { aviso(err.message); btn.disabled = false; btn.textContent = "Guardar"; }
   });
 });
+/** Mensajito con imagen de apoyo opcional (23 dic 2026): con imagen va como multipart, si no como JSON. */
+async function mandarMensaje(ruta, datos, imagen) {
+  if (!imagen) return api(ruta, { metodo: "POST", datos });
+  const fd = new FormData();
+  fd.set("texto", datos.texto || ""); fd.set("avisar", datos.avisar ? "1" : "0");
+  if (datos.ids) fd.set("ids", JSON.stringify(datos.ids));
+  fd.set("imagen", /gif/.test(imagen.type) ? imagen : await achicarImagen(imagen), /gif/.test(imagen.type) ? imagen.name : "imagen.jpg");
+  const res = await fetch(ruta, { method: "POST", body: fd, credentials: "same-origin" });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.error || "No se pudo mandar.");
+  return j;
+}
 /** Fotos del celular: se achican a 1600 px en JPEG para que pesen poco. */
 async function achicarImagen(archivo) {
   const img = await createImageBitmap(archivo).catch(() => null);

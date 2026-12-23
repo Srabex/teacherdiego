@@ -212,3 +212,6 @@ Panel → Pagos → bloque "💳 Tu plataforma" (`miPlataforma` en admin.js), ar
 
 ## Comprobantes en .zip (23 dic 2026, para Sebas)
 `GET /api/admin/pagos-asesor/zip?mes=YYYY-MM` (sin `mes` = todos): junta en un .zip los comprobantes de `comision` y `plataforma`, nombrados "fecha concepto $monto #id.ext". Zip sin compresión hecho a mano en `worker/zip.js` (sin librerías). Botón con selector de mes en Pagos → Salidas de dinero.
+
+## Imagen de apoyo en mensajitos (23 dic 2026, pedido de Diego)
+Tabla `mensaje_imagenes` (una sola copia aunque vaya a todos) y columna `mensajes.imagen_id`. Diego adjunta "🖼 Imagen de apoyo (opcional)" en el aviso a todos y en la ficha del alumno; con imagen se manda como multipart (`leerEnvio` en mensajes.js), sin imagen sigue en JSON. El navegador la achica a 1600 px JPEG (GIF tal cual), máx. 2 MB. Se ve con `GET /api/mensajes/imagen/:id` (solo el alumno que la recibió, o Diego).

@@ -342,3 +342,8 @@ body:has(#reloj-ex) .vista, body:has(#reloj-ex) #vista { padding-bottom: 70px; }
 .mp-barra span { display: block; height: 100%; background: linear-gradient(90deg, var(--azul), #17804A); border-radius: 999px; }
 .zip-comp { margin: 10px 0 0; align-items: center; }
 .zip-comp select { width: auto; font: inherit; padding: 8px 10px; border: 1.5px solid var(--linea); border-radius: 12px; }
+
+/* Imagen de apoyo en mensajitos (23 dic 2026) */
+.msj-img { display: block; max-width: 100%; max-height: 320px; border-radius: 12px; margin: 6px 0; }
+.adjuntar { display: block; margin: 8px 0; font-weight: 600; font-size: .92rem; }
+.adjuntar input { display: block; margin-top: 4px; font: inherit; font-weight: 400; }

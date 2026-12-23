@@ -922,3 +922,24 @@ test("23 dic 2026: comprobantes de Asesor Sebas en .zip por mes", async () => {
   const diego = await entrar("diego@demo.mx");
   assert.equal((await llamar("/api/admin/pagos-asesor/zip?mes=2026-12", { cookie: diego })).status, 404);
 });
+
+test("23 dic 2026: mensajito con imagen de apoyo (a todos y a uno)", async () => {
+  const diego = await entrar("diego@demo.mx");
+  const a1 = await entrar("img1@demo.mx", { nombre: "Ima Uno", whatsapp: "3311119001" });
+  const a2 = await entrar("img2@demo.mx", { nombre: "Ima Dos", whatsapp: "3311119002" });
+  const al = (await llamar("/api/admin/alumnos", { cookie: diego })).j.alumnos;
+  const id1 = al.find((x) => x.correo === "img1@demo.mx").id;
+  const fd = new FormData();
+  fd.set("texto", "¡Hola {nombre}! Clase a las 8"); fd.set("avisar", "0"); fd.set("ids", JSON.stringify([id1]));
+  fd.set("imagen", new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" }), "x.jpg");
+  const res = await worker.fetch(new Request("http://localhost/api/admin/mensajes/todos", { method: "POST", body: fd, headers: { Cookie: diego } }), env);
+  assert.equal(res.status, 200);
+  const m = (await llamar("/api/mensajes", { cookie: a1 })).j.mensajes[0];
+  assert.equal(m.texto, "¡Hola Ima! Clase a las 8"); assert.ok(m.imagen_id);
+  const ver = (c) => worker.fetch(new Request(`http://localhost/api/mensajes/imagen/${m.imagen_id}`, { headers: { Cookie: c } }), env);
+  assert.equal((await ver(a1)).headers.get("Content-Type"), "image/jpeg");
+  assert.equal((await ver(a2)).status, 404);
+  assert.equal((await ver(diego)).status, 200);
+  // Sin imagen sigue funcionando con JSON.
+  assert.equal((await llamar(`/api/admin/alumnos/${id1}/mensajes`, { metodo: "POST", cookie: diego, datos: { texto: "Hola", avisar: false } })).status, 200);
+});

@@ -129,6 +129,9 @@ const MIGRACIONES = [
   // Mensajitos Diego ↔ alumno (14 dic 2026): como correo dentro de la plataforma, no chat en vivo.
   { nombre: "mig_mensajes", sql: "CREATE TABLE IF NOT EXISTS mensajes (id INTEGER PRIMARY KEY AUTOINCREMENT, alumno_id INTEGER NOT NULL, de TEXT NOT NULL, texto TEXT NOT NULL, creado TEXT NOT NULL, leido INTEGER NOT NULL DEFAULT 0)" },
   { nombre: "mig_mensajes_idx", sql: "CREATE INDEX IF NOT EXISTS idx_mensajes_alumno ON mensajes (alumno_id, id)" },
+  // Imagen de apoyo en los mensajitos (23 dic 2026, Diego): una sola copia aunque se mande a todos.
+  { nombre: "mig_msj_imagenes", sql: "CREATE TABLE IF NOT EXISTS mensaje_imagenes (id INTEGER PRIMARY KEY AUTOINCREMENT, datos BLOB NOT NULL, tipo TEXT NOT NULL, creado TEXT NOT NULL)" },
+  { nombre: "mig_msj_imagen_id", sql: "ALTER TABLE mensajes ADD COLUMN imagen_id INTEGER" },
   // Primer aviso de fábrica (Diego lo pidió así): la promoción de referidos con el botón Recomendar. Él lo edita o lo borra.
   { nombre: "mig_aviso_referidos", sql: "INSERT INTO avisos (titulo, texto, boton, accion, color, orden, activo, creado) VALUES ('🎁 Invita a un amigo y gana 1 mes GRATIS de asesorías', 'Por cada amigo que se inscriba con tu liga, te regalamos un mes de asesorías en vivo.', 'Recomendar', 'recomendar', 'azul', 0, 1, datetime('now'))" },
 ];

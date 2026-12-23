@@ -9,7 +9,7 @@ const limpiar = (v) => String(v ?? "").trim().slice(0, MAX);
 const dominio = (env) => `https://${env.DOMINIO || "teacherdiego.com"}`;
 
 async function hilo(env, alumnoId) {
-  const { results } = await env.DB.prepare("SELECT id, de, texto, creado, leido FROM mensajes WHERE alumno_id = ? ORDER BY id").bind(alumnoId).all();
+  const { results } = await env.DB.prepare("SELECT id, de, texto, creado, leido, imagen_id FROM mensajes WHERE alumno_id = ? ORDER BY id").bind(alumnoId).all();
   return results;
 }
 
@@ -22,6 +22,28 @@ function correoAviso(titulo, cuerpo, liga, boton) {
   </div>`;
 }
 
+/** Lo que manda Diego: JSON o, si trae imagen, multipart (texto, avisar, ids, imagen). */
+async function leerEnvio(request, env) {
+  if (!/multipart\/form-data/i.test(request.headers.get("Content-Type") || "")) {
+    const b = await request.json().catch(() => ({}));
+    return { texto: limpiar(b.texto), avisar: b.avisar !== false, ids: b.ids, imagenId: null };
+  }
+  if (Number(request.headers.get("Content-Length") || 0) > 3_000_000) throw new Publico("La imagen pesa demasiado (máx. 2 MB).");
+  let f;
+  try { f = await request.formData(); } catch { throw new Publico("Datos inválidos."); }
+  let ids = [];
+  try { ids = JSON.parse(f.get("ids") || "[]"); } catch { ids = []; }
+  const img = f.get("imagen");
+  let imagenId = null;
+  if (img && typeof img !== "string" && img.size) {
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(img.type || "")) throw new Publico("La imagen debe ser JPG, PNG, WEBP o GIF.");
+    if (img.size > 2_000_000) throw new Publico("La imagen pesa demasiado (máx. 2 MB).");
+    const r = await env.DB.prepare("INSERT INTO mensaje_imagenes (datos, tipo, creado) VALUES (?, ?, ?)").bind(new Uint8Array(await img.arrayBuffer()), img.type, iso()).run();
+    imagenId = r?.meta?.last_row_id ?? r?.lastInsertRowid ?? null;
+  }
+  return { texto: limpiar(f.get("texto")), avisar: f.get("avisar") !== "0", ids, imagenId };
+}
+
 /** Alumno: ver sus mensajes y contestar. */
 export async function rutasMensajesAlumno(request, env, url, r) {
   const { pathname } = url;
@@ -31,6 +53,17 @@ export async function rutasMensajesAlumno(request, env, url, r) {
     // Al abrirlos, los de Diego quedan leídos.
     await env.DB.prepare("UPDATE mensajes SET leido = 1 WHERE alumno_id = ? AND de = 'diego' AND leido = 0").bind(r.a.id).run();
     return json({ mensajes: lista });
+  }
+  // Imagen de un mensajito: la ve el alumno al que se la mandaron (o Diego).
+  const im = /^\/api\/mensajes\/imagen\/(\d+)$/.exec(pathname);
+  if (im && m === "GET") {
+    if (!r.admin) {
+      const mio = await env.DB.prepare("SELECT 1 FROM mensajes WHERE alumno_id = ? AND imagen_id = ? LIMIT 1").bind(r.a.id, im[1]).first();
+      if (!mio) throw new Publico("No encontrada.", 404);
+    }
+    const x = await env.DB.prepare("SELECT datos, tipo FROM mensaje_imagenes WHERE id = ?").bind(im[1]).first();
+    if (!x) throw new Publico("No encontrada.", 404);
+    return new Response(x.datos instanceof Uint8Array ? x.datos : new Uint8Array(x.datos), { headers: { "Content-Type": x.tipo, "Cache-Control": "private, max-age=86400" } });
   }
   if (pathname === "/api/mensajes/sin-leer" && m === "GET") {
     const x = await env.DB.prepare("SELECT COUNT(*) AS n FROM mensajes WHERE alumno_id = ? AND de = 'diego' AND leido = 0").bind(r.a.id).first();
@@ -67,9 +100,9 @@ export async function rutasMensajesAdmin(request, env, url) {
   }
   // Aviso a varios alumnos de un jalón (23 dic 2026, Diego: "hoy hay clase especial a las 8"). {nombre} se cambia solo.
   if (pathname === "/api/admin/mensajes/todos" && m === "POST") {
-    const b = await request.json().catch(() => ({}));
-    const texto = limpiar(b.texto);
-    if (!texto) throw new Publico("Escribe el aviso.");
+    const b = await leerEnvio(request, env);
+    const texto = b.texto;
+    if (!texto && !b.imagenId) throw new Publico("Escribe el aviso.");
     const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 1000);
     if (!ids.length) throw new Publico("No hay alumnos en esa lista.");
     const lista = [];
@@ -80,10 +113,10 @@ export async function rutasMensajesAdmin(request, env, url) {
     }
     const ahora = iso();
     const primer = (a) => String(a.nombre || "").trim().split(/\s+/)[0] || "";
-    const stmts = lista.map((a) => env.DB.prepare("INSERT INTO mensajes (alumno_id, de, texto, creado, leido) VALUES (?, 'diego', ?, ?, 0)").bind(a.id, texto.replace(/\{nombre\}/gi, primer(a)), ahora));
+    const stmts = lista.map((a) => env.DB.prepare("INSERT INTO mensajes (alumno_id, de, texto, creado, leido, imagen_id) VALUES (?, 'diego', ?, ?, 0, ?)").bind(a.id, texto.replace(/\{nombre\}/gi, primer(a)), ahora, b.imagenId));
     for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
     let correos = 0;
-    if (b.avisar !== false) {
+    if (b.avisar) {
       const r = await enviarLote(env, lista.filter((a) => a.correo).map((a) => ({
         para: a.correo,
         asunto: "📣 Aviso de Teacher Diego",
@@ -104,11 +137,11 @@ export async function rutasMensajesAdmin(request, env, url) {
     return json({ mensajes: lista });
   }
   if (m === "POST") {
-    const b = await request.json().catch(() => ({}));
-    const texto = limpiar(b.texto);
-    if (!texto) throw new Publico("Escribe el mensaje.");
-    await env.DB.prepare("INSERT INTO mensajes (alumno_id, de, texto, creado, leido) VALUES (?, 'diego', ?, ?, 0)").bind(id, texto, iso()).run();
-    if (b.avisar !== false) {
+    const b = await leerEnvio(request, env);
+    const texto = b.texto;
+    if (!texto && !b.imagenId) throw new Publico("Escribe el mensaje.");
+    await env.DB.prepare("INSERT INTO mensajes (alumno_id, de, texto, creado, leido, imagen_id) VALUES (?, 'diego', ?, ?, 0, ?)").bind(id, texto, iso(), b.imagenId).run();
+    if (b.avisar) {
       const n = String(a.nombre || "").split(" ")[0];
       await enviarCorreo(env, {
         para: a.correo,

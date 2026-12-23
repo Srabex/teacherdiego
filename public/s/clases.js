@@ -643,7 +643,7 @@ async function revisarMensajes() {
   } catch {}
 }
 const pintarHilo = (lista) => (lista.length ? lista.map((m) => `<div class="burbuja ${m.de === "diego" ? "de-diego" : "de-mi"}">
-    <div class="quien">${m.de === "diego" ? "Teacher Diego" : "Tú"} · ${fechaCorta(m.creado)}</div>${esc(m.texto)}</div>`).join("")
+    <div class="quien">${m.de === "diego" ? "Teacher Diego" : "Tú"} · ${fechaCorta(m.creado)}</div>${m.imagen_id ? `<a href="/api/mensajes/imagen/${m.imagen_id}" target="_blank" rel="noopener"><img class="msj-img" src="/api/mensajes/imagen/${m.imagen_id}" alt="Imagen de Teacher Diego" loading="lazy"></a>` : ""}${esc(m.texto)}</div>`).join("")
   : `<p class="ayuda">Aquí verás los mensajes de Teacher Diego. También le puedes escribir tus dudas.</p>`);
 async function abrirMensajes() {
   const d = $("#dlg-mensajes");
