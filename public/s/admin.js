@@ -513,7 +513,7 @@ function formVideo(v = {}) {
     <label>Título</label><input name="titulo" value="${esc(v.titulo || "")}" required placeholder="Clase · Present simple">
     ${streamActivo ? `
       <label>${v.stream_uid ? "Reemplazar archivo (opcional)" : "Archivo del video"}</label>
-      <input type="file" name="archivo" accept="video/*" ${v.id ? "" : "required"}>
+      <input type="file" name="archivo" accept="video/*">
       <p class="ayuda">MP4 o MOV, idealmente en 1080p. Puedes subirlo desde el celular; no cierres esta ventana hasta que termine.</p>
       <div id="progreso" hidden><div style="height:10px;background:var(--perla2);border-radius:99px;overflow:hidden"><div id="barra" style="height:100%;width:0;background:var(--rojo);transition:width .3s"></div></div><p class="ayuda" id="progreso-txt"></p></div>` : ""}
     ${streamActivo ? `<details ${conVimeo ? "open" : ""} style="margin-top:8px"><summary class="ayuda" style="cursor:pointer">O pega una liga de YouTube</summary>
@@ -529,6 +529,8 @@ function formVideo(v = {}) {
     const archivo = f.get("archivo");
     const datos = { ...Object.fromEntries(f), publicado: f.get("publicado") === "on" };
     delete datos.archivo;
+    // 23 dic 2026 (Diego): el archivo ya no es obligatorio; basta el archivo O la liga de YouTube.
+    if (!v.id && !(archivo && archivo.size) && !String(f.get("liga") || "").trim()) return aviso("Sube el archivo del video o pega la liga de YouTube.", 5000);
     const btn = $("#guardar-video");
     btn.disabled = true;
     try {
