@@ -202,3 +202,7 @@ En una posada, la gente entraba por "Entrar" en vez del examen y solo veía los 
 - **/api/yo** trae `examen` (último de la tabla `ubicacion` por correo: porcentaje, nivel, fecha) y `mi_whatsapp`.
 - **/clases sin nivel** (`pintarSinNiveles` + `bloqueExamen`): sin examen → bloque marino "Paso 1 · Gratis" con botón grande al examen; con examen → "Sacaste X%" + nivel recomendado (`REC`), y el plan recomendado sale como "Tu nivel". Se quitó la liga chiquita de abajo.
 - **/ubicacion** rellena nombre, correo y WhatsApp si ya hay sesión.
+
+## Mensajes para alumnos y aviso a todos (23 dic 2026, pedido de Diego)
+- **Bienvenida editable** (panel → Alumnos → "✏️ Mensajes de WhatsApp para alumnos"): plantillas `bienvenida` y `cortesia` en `meta.bienvenida`, rutas `GET/PUT /api/admin/bienvenida` (`restaurar: true` vuelve a las de fábrica). Lógica compartida en `public/s/bienvenida.js` (etiquetas {nombre} {correo} {niveles} {liga}). `mensajeAcceso` de la ficha ya las usa.
+- **Aviso a todos** ("📣 Mandar un aviso a todos"): filtro (con nivel, asesorías, Básico, Intermedio, sin compra, todos) + texto con {nombre}. Tres formas: `POST /api/admin/mensajes/todos {texto, ids, avisar}` lo deja como mensajito a cada uno y manda correo con Resend batch (`enviarLote` en correo.js, 100 por llamada); "Copiar" para su grupo/lista de difusión; lista con botón de WhatsApp por alumno que se va palomeando (en memoria).
