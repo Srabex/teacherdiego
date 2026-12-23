@@ -919,6 +919,26 @@ document.addEventListener("click", async (e) => {
   try { await api(`/api/admin/pagos-asesor/${b.dataset.borrarSalida}`, { metodo: "DELETE" }); aviso("Borrada"); cargarPagos(); } catch (err) { aviso(err.message); }
 });
 
+// Abonos a la plataforma (23 dic 2026, Diego): bloque propio arriba en Pagos para subir el comprobante de cada abono
+// a los $5,000 y ver cuánto falta. No tiene que ver con los alumnos: abona lo que quiera, cuando quiera.
+function miPlataforma(a) {
+  if (!a) return "";
+  const p = a.plataforma, pct = Math.min(100, Math.round((100 * p.abonado) / (p.total || 1)));
+  const abonos = a.pagos.filter((x) => x.concepto === "plataforma");
+  return `<div class="tarjeta mi-plataforma">
+    <h3 style="margin-top:0">💳 Tu plataforma · ${p0(p.total)}</h3>
+    ${p.restante ? `<p class="mp-cifras"><span>Llevas <b>${p0(p.abonado)}</b></span><span>Te faltan <b>${p0(p.restante)}</b></span></p>` : `<p class="mp-cifras"><b>🎉 ¡Plataforma liquidada!</b></p>`}
+    <div class="mp-barra"><span style="width:${pct}%"></span></div>
+    <p class="ayuda" style="margin:6px 0 12px">Abona lo que quieras, cuando quieras: sube tu comprobante y el total baja solo. Queda con candado 🔒 y Asesor Sebas lo ve al momento.</p>
+    ${p.restante ? `<button class="btn btn-rojo btn-chico" id="abono-plat" data-plat="${p.restante}">+ Subir abono con comprobante</button>` : ""}
+    <div class="lista" style="margin-top:12px">
+      ${p.previo ? `<div class="fila" style="cursor:default"><div><div class="nom">🔒 Abonos anteriores · ${p0(p.previo)}</div><div class="sub">Los que hiciste antes de que existiera esta sección</div></div><div></div><div></div></div>` : ""}
+      ${abonos.map((x) => `<div class="fila" style="cursor:default"><div><div class="nom">🔒 Abono · ${p0(x.monto)}</div><div class="sub">${fechaCorta(x.fecha)}${x.referencia ? ` · ${esc(x.referencia)}` : ""}</div></div>
+        <div>${x.archivo_tipo ? `<a class="btn btn-claro btn-chico" href="/api/admin/pagos-asesor/${x.id}/comprobante" target="_blank" rel="noopener">Ver comprobante</a>` : ""}</div><div></div></div>`).join("")}
+    </div>
+  </div>`;
+}
+
 function seccionAsesor(a) {
   if (!a) return "";
   return `<h3>Salidas de dinero</h3>
@@ -935,8 +955,9 @@ function seccionAsesor(a) {
       <div>${CANDADO[p.concepto] ? "" : `<button class="btn btn-claro btn-chico" data-borrar-salida="${p.id}">Borrar</button>`}</div></div>`).join("") : `<div class="vacio">Todavía no hay salidas anotadas.</div>`}</div>`;
 }
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("#pago-asesor");
+  const b = e.target.closest("#pago-asesor, #abono-plat");
   if (!b) return;
+  const soloAbono = b.id === "abono-plat";
   const hoyMx = new Date(Date.now() - 6 * 36e5).toISOString().slice(0, 10);
   dlg("Salida de dinero", `<form id="f-asesor">
     <div class="dos"><div><label>¿A dónde se fue?</label><select name="concepto">${Object.entries(SALIDA).map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></div>
@@ -947,6 +968,7 @@ document.addEventListener("click", (e) => {
     <p class="ayuda" id="comp-ayuda">Pagos a Asesor Sebas: sin comprobante no se registran y quedan con candado 🔒.</p>
     <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar</button></div></form>`);
   const f = $("#f-asesor");
+  if (soloAbono) { $("#dlg-titulo").textContent = "Abono a la plataforma"; f.elements.concepto.value = "plataforma"; f.elements.monto.value = ""; f.elements.monto.placeholder = `Lo que abonaste (faltan ${p0(Number(b.dataset.plat))})`; f.elements.concepto.closest("div").hidden = true; }
   f.elements.concepto.addEventListener("change", () => {
     const c = f.elements.concepto.value, sebas = !!CANDADO[c];
     f.elements.monto.value = c === "comision" ? Number(b.dataset.com) || "" : c === "plataforma" ? Number(b.dataset.plat) || "" : "";
@@ -965,7 +987,7 @@ document.addEventListener("click", (e) => {
       const res = await fetch("/api/admin/pagos-asesor", { method: "POST", body: datos, credentials: "same-origin" });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || "No se pudo registrar.");
-      cerrar(); aviso("Salida anotada ✓"); cargarPagos();
+      cerrar(); aviso(soloAbono ? "Abono registrado ✓ Ya bajó tu total" : "Salida anotada ✓"); cargarPagos();
     } catch (err) { aviso(err.message); btn.disabled = false; btn.textContent = "Guardar"; }
   });
 });
@@ -998,6 +1020,7 @@ async function cargarPagos() {
       <div class="cifra"><b>${r.mes.cobros}</b><span>Pagos este mes</span></div>
       <div class="cifra"><b>${r.ubicacion.examenes}</b><span>Exámenes de ubicación (30 días)${r.ubicacion.examenes ? ` · promedio ${r.ubicacion.promedio}% · ${r.ubicacion.intermedio} para Intermedio` : ""}</span></div>
     </div>
+    ${miPlataforma(r.cuenta.asesor)}
     <h3>Estado de cuenta</h3>
     <p class="ayuda">Todo lo que ha entrado por la plataforma: Mercado Pago, transferencias confirmadas y pagos que registras a mano (efectivo). Las cortesías no suman.</p>
     <div class="cifras">

@@ -333,3 +333,10 @@ body:has(#reloj-ex) .vista, body:has(#reloj-ex) #vista { padding-bottom: 70px; }
 .examen-primero.hecho h2 { color: var(--marino); }
 .examen-primero.hecho p { color: var(--gris); }
 .examen-primero.hecho .btn-borde { color: var(--azul); border-color: var(--linea); }
+
+/* Abonos a la plataforma (23 dic 2026) */
+.mi-plataforma { margin: 18px 0 22px; padding: 18px 20px; border: 2px solid var(--marino); }
+.mp-cifras { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; font-size: 1.02rem; }
+.mp-cifras b { font-size: 1.25rem; color: var(--marino); }
+.mp-barra { height: 16px; border-radius: 999px; background: var(--linea); overflow: hidden; }
+.mp-barra span { display: block; height: 100%; background: linear-gradient(90deg, var(--azul), #17804A); border-radius: 999px; }
