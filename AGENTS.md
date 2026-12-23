@@ -195,3 +195,10 @@ En panel → Alumnos → ficha, el botón verde ya abre el chat con mensaje escr
 - **No se vende**: es de regalo. `REGALO = "vocabulario"` y `NIVELES_CONTENIDO` en db.js (los temas pueden tener `nivel = vocabulario`); `NIVELES` sigue siendo solo los 3 que se compran (compras, asesorías, Mercado Pago). `nivelesDe` lo marca `comprado` si el alumno tiene **cualquier nivel vigente** (vence con el último que venza), cortesía total o admin. Sin nivel: pestaña "🎁 Vocabulario · Regalo" con la explicación (`pintarRegalo` en clases.js). Sin pestaña ni banda de asesorías.
 - Portada: nota "🎁 Y de regalo: el Manual de Vocabulario…" bajo las 7 cosas (`.regalo-portada`); también en "Elige tu nivel" de la plataforma. Panel → Contenido tiene la pestaña "🎁 Vocabulario" para editar sus temas y subir clases.
 
+
+## Examen de ubicación primero (23 dic 2026, pedido de Diego)
+En una posada, la gente entraba por "Entrar" en vez del examen y solo veía los paquetes. Ahora:
+- **/entrar**: arriba del formulario, tarjeta roja "¿Vienes a hacer tu examen de ubicación?" → /ubicacion. El formulario se titula "¿Ya eres alumno? Entra". La tarjeta se oculta en el paso del código y si viene del examen (`td_reg`).
+- **/api/yo** trae `examen` (último de la tabla `ubicacion` por correo: porcentaje, nivel, fecha) y `mi_whatsapp`.
+- **/clases sin nivel** (`pintarSinNiveles` + `bloqueExamen`): sin examen → bloque marino "Paso 1 · Gratis" con botón grande al examen; con examen → "Sacaste X%" + nivel recomendado (`REC`), y el plan recomendado sale como "Tu nivel". Se quitó la liga chiquita de abajo.
+- **/ubicacion** rellena nombre, correo y WhatsApp si ya hay sesión.
