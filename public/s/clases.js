@@ -3,6 +3,7 @@
 import { $, $$, api, esc, aviso, pesos, fechaCorta, ligaWA, marcaDeAgua, LOGO } from "./comun.js";
 import { pintarHoja, leerRespuestas, marcar } from "./hoja.js";
 import { abrirLibro } from "./libro.js";
+import { bajarLogro } from "./tarjeta-logro.js";
 
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Inglés fácil y rápido</small></span>`;
 let yo = null;
@@ -17,6 +18,8 @@ const PARA = {
   avanzado: "Para pulir tu inglés y comprobarlo.",
   vocabulario: "Las palabras que más vas a usar, en 18 temas.",
 };
+// "Tema 1 · Colors" → "Colors"; "Examen final" se queda igual.
+const nombreTema = (t) => String(t || "").replace(/^\s*★?\s*(tema\s*\d+\s*[·:.\-–]\s*)/i, "").trim() || "mi examen";
 const REGALO = "vocabulario"; // 17 dic 2026: de regalo con cualquier nivel, no se vende solo
 
 /** "8:00 a 9:00 pm" */
@@ -508,9 +511,17 @@ async function verActividad(cont, id) {
       marcar(cont, r.resultado.detalle);
       l.intentos = r.intentos;
       $("#calif").innerHTML = calif(r.resultado);
-      $("#historial").innerHTML = empujonAsesoria(r.resultado)
+      // 23 dic 2026 (Diego): al terminar un examen, su imagen para presumirlo en redes (con su liga de referido).
+      const res = r.resultado, logro = l.tipo === "examen" && res.total > 0 && !conTiempo;
+      $("#historial").innerHTML = empujonAsesoria(res)
+        + (logro ? `<div class="presume"><b>📸 ¡Presume tu resultado!</b><p>Descarga tu imagen y súbela a tus historias o estados.</p><button class="btn btn-rojo" type="button" id="btn-logro">Descargar mi imagen para redes</button></div>` : "")
         + `<div class="fila-btns"><a class="btn btn-azul btn-chico" href="#/n/${l.nivel}/actividades">Volver a las actividades</a>${btnRecomendar()}</div>`
         + historial(l.intentos);
+      $("#btn-logro")?.addEventListener("click", () => bajarLogro({
+        porcentaje: Math.round((100 * res.aciertos) / res.total), aciertos: res.aciertos, total: res.total,
+        tema: nombreTema(l.tema || l.titulo), seccion: { ...NOMBRE_N, vocabulario: "Vocabulario" }[l.nivel] || "Teacher Diego",
+        nombre: String(yo.nombre || "").trim().split(/\s+/)[0], liga: yo.ref?.liga || "teacherdiego.com/ubicacion",
+      }).catch(() => aviso("No se pudo hacer la imagen; intenta otra vez.")));
       cont.querySelectorAll(".hoja input, .hoja textarea").forEach((x) => { x.disabled = true; });
       btn.textContent = "Intentar de nuevo"; btn.dataset.otra = "1";
       await cargar().catch(() => {});

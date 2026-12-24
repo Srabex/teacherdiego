@@ -215,3 +215,6 @@ Panel → Pagos → bloque "💳 Tu plataforma" (`miPlataforma` en admin.js), ar
 
 ## Imagen de apoyo en mensajitos (23 dic 2026, pedido de Diego)
 Tabla `mensaje_imagenes` (una sola copia aunque vaya a todos) y columna `mensajes.imagen_id`. Diego adjunta "🖼 Imagen de apoyo (opcional)" en el aviso a todos y en la ficha del alumno; con imagen se manda como multipart (`leerEnvio` en mensajes.js), sin imagen sigue en JSON. El navegador la achica a 1600 px JPEG (GIF tal cual), máx. 2 MB. Se ve con `GET /api/mensajes/imagen/:id` (solo el alumno que la recibió, o Diego).
+
+## Imagen para presumir el examen (23 dic 2026, idea de Diego)
+Al calificar un examen de tema o final (no los de ubicación/diagnóstico con reloj), sale el bloque "📸 ¡Presume tu resultado!" con "Descargar mi imagen para redes". `public/s/tarjeta-logro.js` dibuja un PNG 1080×1350 con el estilo de los avisos de Diego (marino, confeti, tarjeta perla): "Saqué X% en <tema>", sección, aciertos y la **liga de referido del alumno** (`yo.ref.liga`), así cada imagen compartida trae inscritos. En celular usa `navigator.share` (directo a historias); si no, descarga.
