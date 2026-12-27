@@ -4,6 +4,7 @@ import { $, $$, api, esc, aviso, pesos, fechaCorta, ligaWA, marcaDeAgua, LOGO } 
 import { pintarHoja, leerRespuestas, marcar } from "./hoja.js";
 import { abrirLibro } from "./libro.js";
 import { bajarLogro } from "./tarjeta-logro.js";
+import { bajarCertificado } from "./certificado.js";
 
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Inglés fácil y rápido</small></span>`;
 let yo = null;
@@ -480,10 +481,24 @@ async function verActividad(cont, id) {
           <button class="btn btn-rojo btn-chico" id="calificar">Calificar</button>
         </div>
       </article>
+      <div id="cert"></div>
       <div id="historial">${historial(l.intentos)}</div>`;
     $("#calificar").addEventListener("click", calificarIntento);
+    revisarCertificado();
     if (conTiempo) relojExamen();
   };
+  // 27 dic 2026 (Diego): al pasar el examen final con 80%+, su certificado en PDF (el servidor decide si ya lo ganó).
+  const esFinalNivel = l.tipo === "examen" && /^Examen final/i.test(l.tema || "") && ["basico", "intermedio", "avanzado"].includes(l.nivel);
+  async function revisarCertificado() {
+    if (!esFinalNivel || !$("#cert")) return;
+    let d = null;
+    try { d = await api(`/api/certificado/${l.nivel}`); } catch { d = null; }
+    $("#cert").innerHTML = d ? `<div class="presume cert-listo"><b>🎓 ¡Felicidades, ${esc(String(d.nombre).split(" ")[0])}! Ganaste tu certificado</b>
+      <p>Terminaste el Nivel ${esc(d.nombre_nivel)} con ${d.porcentaje}%. Descárgalo en PDF para imprimirlo o compartirlo.</p>
+      <button class="btn btn-rojo" type="button" id="btn-cert">Descargar mi certificado (PDF)</button></div>`
+      : `<p class="ayuda" style="margin-top:12px">🎓 Saca <b>80% o más</b> en este examen final y te ganas tu <b>certificado del Nivel ${esc({ basico: "Básico", intermedio: "Intermedio", avanzado: "Avanzado" }[l.nivel])}</b>.</p>`;
+    $("#btn-cert")?.addEventListener("click", () => bajarCertificado(d).catch(() => aviso("No se pudo hacer el certificado; intenta otra vez.")));
+  }
   // 14 dic 2026 (Diego): los exámenes de ubicación / diagnóstico dentro de la plataforma tienen 10 minutos.
   const conTiempo = l.tipo === "examen" && /ubicaci[oó]n|diagn[oó]stico/i.test(`${l.titulo} ${l.tema}`);
   function relojExamen() {
@@ -522,6 +537,7 @@ async function verActividad(cont, id) {
         tema: nombreTema(l.tema || l.titulo), seccion: { ...NOMBRE_N, vocabulario: "Vocabulario" }[l.nivel] || "Teacher Diego",
         nombre: String(yo.nombre || "").trim().split(/\s+/)[0], liga: yo.ref?.liga || "teacherdiego.com/ubicacion",
       }).catch(() => aviso("No se pudo hacer la imagen; intenta otra vez.")));
+      revisarCertificado();
       cont.querySelectorAll(".hoja input, .hoja textarea").forEach((x) => { x.disabled = true; });
       btn.textContent = "Intentar de nuevo"; btn.dataset.otra = "1";
       await cargar().catch(() => {});

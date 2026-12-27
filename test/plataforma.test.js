@@ -943,3 +943,26 @@ test("23 dic 2026: mensajito con imagen de apoyo (a todos y a uno)", async () =>
   // Sin imagen sigue funcionando con JSON.
   assert.equal((await llamar(`/api/admin/alumnos/${id1}/mensajes`, { metodo: "POST", cookie: diego, datos: { texto: "Hola", avisar: false } })).status, 200);
 });
+
+test("27 dic 2026: certificado al pasar el examen final con 80%+, con folio verificable", async () => {
+  const a = await entrar("cert@demo.mx", { nombre: "Carla Certificada", whatsapp: "3311118001" });
+  const yo = (await llamar("/api/yo", { cookie: a })).j;
+  // Temas y examen final de prueba en el Básico.
+  const ahora0 = new Date().toISOString();
+  for (const [t, o] of [["Tema 1 · Saludos", 1], ["Tema 2 · Colores", 2]]) await env.DB.prepare("INSERT INTO modulos (titulo, nivel, orden) VALUES (?, 'basico', ?)").bind(t, o).run();
+  const mf = await env.DB.prepare("INSERT INTO modulos (titulo, nivel, orden) VALUES ('Examen final · Básico', 'basico', 100)").run();
+  await env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, orden, actualizado) VALUES (?, 'Examen final', '? a | *b | c', 'examen', 1, ?)").bind(mf.meta?.last_row_id ?? mf.lastInsertRowid, ahora0).run();
+  // Sin pasar el final: no hay certificado.
+  assert.equal((await llamar("/api/certificado/basico", { cookie: a })).status, 404);
+  const final = await env.DB.prepare("SELECT l.id FROM lecciones l JOIN modulos mo ON mo.id = l.modulo_id WHERE mo.nivel = 'basico' AND mo.titulo LIKE 'Examen final%' AND l.tipo = 'examen' LIMIT 1").first();
+  assert.ok(final, "hay examen final del Básico");
+  const alumno = await env.DB.prepare("SELECT id FROM alumnos WHERE correo = 'cert@demo.mx'").first();
+  await env.DB.prepare("INSERT INTO intentos (alumno_id, leccion_id, datos, aciertos, total, fecha) VALUES (?, ?, '{}', 20, 36, ?)").bind(alumno.id, final.id, new Date().toISOString()).run();
+  assert.equal((await llamar("/api/certificado/basico", { cookie: a })).status, 404); // 56%
+  await env.DB.prepare("INSERT INTO intentos (alumno_id, leccion_id, datos, aciertos, total, fecha) VALUES (?, ?, '{}', 33, 36, ?)").bind(alumno.id, final.id, new Date().toISOString()).run();
+  const c = (await llamar("/api/certificado/basico", { cookie: a })).j;
+  assert.equal(c.porcentaje, 92); assert.match(c.folio, /^TD-B\d+-\d+$/); assert.ok(c.temas.includes("Colores")); assert.equal(c.nombre, "Carla Certificada");
+  const ok = await worker.fetch(new Request(`http://localhost/certificado/${c.folio}`), env);
+  assert.equal(ok.status, 200); assert.match(await ok.text(), /Certificado válido/);
+  assert.equal((await worker.fetch(new Request("http://localhost/certificado/TD-B1-99999"), env)).status, 404);
+});

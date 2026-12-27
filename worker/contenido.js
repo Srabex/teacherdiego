@@ -4,6 +4,7 @@ import { datosRef } from "./referidos.js";
 import { rutasAvisosAlumno } from "./avisos.js";
 import { rutasGrabacionesAlumno } from "./grabaciones.js";
 import { rutasMensajesAlumno } from "./mensajes.js";
+import { rutasCertificadoAlumno } from "./certificado.js";
 import { json, Publico, leerJson, iso, hoyLocal } from "./util.js";
 import { NIVELES_CONTENIDO, NOMBRE_NIVEL, proximaAsesoria } from "./db.js";
 import { publicoYo } from "./auth.js";
@@ -24,6 +25,8 @@ export async function rutasAlumno(request, env, url, r) {
   if (gr) return gr;
   const ms = await rutasMensajesAlumno(request, env, url, r);
   if (ms) return ms;
+  const ce = await rutasCertificadoAlumno(request, env, r, pathname, m);
+  if (ce) return ce;
 
   if (pathname === "/api/yo" && m === "GET") {
     // 23 dic 2026 (Diego): si ya hizo su examen de ubicación, lo mostramos arriba de los niveles con su recomendación.

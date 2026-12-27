@@ -17,6 +17,8 @@ const SEGURIDAD = {
   "X-Frame-Options": "DENY",
 };
 
+import { paginaVerificar } from "./certificado.js";
+
 export default {
   // Recordatorios de vencimiento (nivel y asesorías) una vez al día.
   async scheduled(evento, env, ctx) {
@@ -50,6 +52,10 @@ export default {
       const a = results.find((x) => conAses.includes(x.nivel)) || (r.admin ? results[0] : null);
       return ir(a?.liga || `${url.origin}/clases`);
     }
+
+    // Verificar un certificado (27 dic 2026): teacherdiego.com/certificado/TD-B12-345
+    const cv = /^\/certificado\/([A-Za-z0-9-]{4,40})\/?$/.exec(url.pathname);
+    if (cv) { await asegurarTablas(env); return paginaVerificar(env, cv[1]); }
 
     // Liga corta de la clase en vivo (para imágenes y redes): teacherdiego.com/clase → liga de Zoom de Diego (var CLASE_EN_VIVO).
     if (/^\/(clase|envivo|zoom)\/?$/.test(url.pathname)) {
