@@ -493,6 +493,15 @@ async function verActividad(cont, id) {
     if (!esFinalNivel || !$("#cert")) return;
     let d = null;
     try { d = await api(`/api/certificado/${l.nivel}`); } catch { d = null; }
+    const nomNivel = { basico: "Básico", intermedio: "Intermedio", avanzado: "Avanzado" }[l.nivel];
+    if (d && !d.ok) {
+      // 27 dic 2026 (Diego, candadito): 80% en el final Y en el examen de cada tema.
+      $("#cert").innerHTML = `<div class="cert-falta"><b>🎓 Tu certificado del Nivel ${nomNivel}</b>
+        <p>Se desbloquea con <b>80% o más</b> en el examen final <b>y</b> en el examen de cada tema.</p>
+        <ul><li>${d.final ? "✅" : "⬜"} Examen final con 80% o más</li>
+        <li>${d.faltan.length ? `⬜ Te falta 80% en el examen de: ${d.faltan.map(esc).join(", ")}` : "✅ Exámenes de todos los temas con 80% o más"}</li></ul></div>`;
+      return;
+    }
     $("#cert").innerHTML = d ? `<div class="presume cert-listo"><b>🎓 ¡Felicidades, ${esc(String(d.nombre).split(" ")[0])}! Ganaste tu certificado</b>
       <p>Terminaste el Nivel ${esc(d.nombre_nivel)} con ${d.porcentaje}%. Descárgalo en PDF para imprimirlo o compartirlo.</p>
       <button class="btn btn-rojo" type="button" id="btn-cert">Descargar mi certificado (PDF)</button></div>`

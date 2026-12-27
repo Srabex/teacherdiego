@@ -9,36 +9,60 @@ const LETRA = { basico: "B", intermedio: "I", avanzado: "A" };
 const DE_LETRA = Object.fromEntries(Object.entries(LETRA).map(([k, v]) => [v, k]));
 const pct = (i) => Math.round((100 * i.aciertos) / i.total);
 
-/** Si el alumno ya pasó el examen final del nivel, los datos del certificado; si no, null. */
-export async function datosCertificado(env, alumno, nivel) {
-  if (!NIVELES.includes(nivel)) return null;
-  const { results } = await env.DB.prepare(
-    `SELECT i.id, i.aciertos, i.total, i.fecha FROM intentos i
-     JOIN lecciones l ON l.id = i.leccion_id JOIN modulos mo ON mo.id = l.modulo_id
-     WHERE i.alumno_id = ? AND mo.nivel = ? AND mo.titulo LIKE 'Examen final%' AND l.tipo = 'examen' AND i.total > 0
-     ORDER BY i.id`,
-  ).bind(alumno.id, nivel).all();
-  const pasados = results.filter((i) => pct(i) >= MINIMO);
-  if (!pasados.length) return null;
-  const primero = pasados[0], mejor = pasados.reduce((a, b) => (pct(b) > pct(a) ? b : a));
+/**
+ * Estado del certificado del nivel. 27 dic 2026 (Diego, "candadito"): no basta el examen final; también hay que tener
+ * 80%+ en el examen de CADA tema. Devuelve { ok, datos } o { ok: false, final, faltan: [temas] }.
+ */
+export async function estadoCertificado(env, alumno, nivel) {
+  if (!NIVELES.includes(nivel)) return { ok: false, final: false, faltan: [] };
   const { results: temas } = await env.DB.prepare(
-    `SELECT titulo FROM modulos WHERE nivel = ? AND publicado = 1 AND (gratis IS NULL OR gratis = 0)
+    `SELECT id, titulo FROM modulos WHERE nivel = ? AND publicado = 1 AND (gratis IS NULL OR gratis = 0)
      AND titulo NOT LIKE 'Examen%' AND titulo NOT LIKE 'Introducción%' AND titulo NOT LIKE '★%' ORDER BY orden, id`,
   ).bind(nivel).all();
-  return {
+  const { results: ints } = await env.DB.prepare(
+    `SELECT i.id, i.aciertos, i.total, i.fecha, l.id AS leccion, mo.id AS modulo, mo.titulo AS tema FROM intentos i
+     JOIN lecciones l ON l.id = i.leccion_id JOIN modulos mo ON mo.id = l.modulo_id
+     WHERE i.alumno_id = ? AND mo.nivel = ? AND l.tipo = 'examen' AND i.total > 0 ORDER BY i.id`,
+  ).bind(alumno.id, nivel).all();
+  const { results: exTemas } = await env.DB.prepare(
+    `SELECT l.id, l.modulo_id FROM lecciones l JOIN modulos mo ON mo.id = l.modulo_id
+     WHERE mo.nivel = ? AND l.tipo = 'examen' AND l.publicado = 1`,
+  ).bind(nivel).all();
+  const pasado = (leccion) => ints.find((i) => i.leccion === leccion && pct(i) >= MINIMO);
+  const limpio = (t) => String(t).replace(/^\s*tema\s*\d+\s*[·:.\-–]\s*/i, "").trim();
+  // Examen final: cualquier examen del módulo "Examen final…"
+  const finales = ints.filter((i) => /^Examen final/i.test(i.tema));
+  const pasadosFinal = finales.filter((i) => pct(i) >= MINIMO);
+  // Exámenes de cada tema (los temas sin examen no cuentan)
+  const faltan = [], fechas = [];
+  for (const t of temas) {
+    const exs = exTemas.filter((e) => e.modulo_id === t.id);
+    if (!exs.length) continue;
+    for (const e of exs) { const p = pasado(e.id); if (p) fechas.push(p.fecha); else { faltan.push(String(t.titulo)); break; } }
+  }
+  if (!pasadosFinal.length || faltan.length) return { ok: false, final: pasadosFinal.length > 0, faltan };
+  const primero = pasadosFinal[0], mejor = pasadosFinal.reduce((a, b) => (pct(b) > pct(a) ? b : a));
+  fechas.push(primero.fecha);
+  return { ok: true, datos: {
     nombre: alumno.nombre, nivel, nombre_nivel: NOMBRE_NIVEL[nivel], porcentaje: pct(mejor),
-    fecha: String(primero.fecha).slice(0, 10), folio: `TD-${LETRA[nivel]}${alumno.id}-${primero.id}`,
-    temas: temas.map((t) => String(t.titulo).replace(/^\s*tema\s*\d+\s*[·:.\-–]\s*/i, "").trim()),
-  };
+    fecha: fechas.map((f) => String(f).slice(0, 10)).sort().at(-1), folio: `TD-${LETRA[nivel]}${alumno.id}-${primero.id}`,
+    temas: temas.map((t) => limpio(t.titulo)),
+  } };
+}
+
+/** Si el alumno ya ganó el certificado del nivel, sus datos; si no, null. */
+export async function datosCertificado(env, alumno, nivel) {
+  const e = await estadoCertificado(env, alumno, nivel);
+  return e.ok ? e.datos : null;
 }
 
 /** Alumno: GET /api/certificado/<nivel> */
 export async function rutasCertificadoAlumno(request, env, r, pathname, m) {
   const mm = /^\/api\/certificado\/([a-z]+)$/.exec(pathname);
   if (!mm || m !== "GET") return null;
-  const d = await datosCertificado(env, r.a, mm[1]);
-  if (!d) throw new Publico(`Tu certificado se desbloquea al sacar ${MINIMO}% o más en el examen final.`, 404);
-  return json(d);
+  const e = await estadoCertificado(env, r.a, mm[1]);
+  // Sin certificado todavía: 200 con lo que le falta (el alumno ve su avance hacia el certificado).
+  return json(e.ok ? { ok: true, ...e.datos } : { ok: false, final: e.final, faltan: e.faltan, minimo: MINIMO });
 }
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

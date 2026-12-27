@@ -356,3 +356,7 @@ body:has(#reloj-ex) .vista, body:has(#reloj-ex) #vista { padding-bottom: 70px; }
 .presume { background: var(--marino); color: #fff; border-radius: 18px; padding: 18px 20px; margin: 16px 0; text-align: center; }
 .presume b { font-size: 1.1rem; }
 .presume p { color: #D7DFEE; margin: 6px 0 12px; }
+.cert-falta { background: #fff; border: 2px dashed var(--linea); border-radius: 18px; padding: 16px 18px; margin: 16px 0; }
+.cert-falta p { margin: 6px 0; color: var(--gris); }
+.cert-falta ul { margin: 6px 0 0; padding-left: 4px; list-style: none; }
+.cert-falta li { margin: 4px 0; }

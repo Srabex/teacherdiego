@@ -953,14 +953,23 @@ test("27 dic 2026: certificado al pasar el examen final con 80%+, con folio veri
   const mf = await env.DB.prepare("INSERT INTO modulos (titulo, nivel, orden) VALUES ('Examen final · Básico', 'basico', 100)").run();
   await env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, orden, actualizado) VALUES (?, 'Examen final', '? a | *b | c', 'examen', 1, ?)").bind(mf.meta?.last_row_id ?? mf.lastInsertRowid, ahora0).run();
   // Sin pasar el final: no hay certificado.
-  assert.equal((await llamar("/api/certificado/basico", { cookie: a })).status, 404);
+  assert.equal((await llamar("/api/certificado/basico", { cookie: a })).j.ok, false);
   const final = await env.DB.prepare("SELECT l.id FROM lecciones l JOIN modulos mo ON mo.id = l.modulo_id WHERE mo.nivel = 'basico' AND mo.titulo LIKE 'Examen final%' AND l.tipo = 'examen' LIMIT 1").first();
   assert.ok(final, "hay examen final del Básico");
   const alumno = await env.DB.prepare("SELECT id FROM alumnos WHERE correo = 'cert@demo.mx'").first();
   await env.DB.prepare("INSERT INTO intentos (alumno_id, leccion_id, datos, aciertos, total, fecha) VALUES (?, ?, '{}', 20, 36, ?)").bind(alumno.id, final.id, new Date().toISOString()).run();
-  assert.equal((await llamar("/api/certificado/basico", { cookie: a })).status, 404); // 56%
+  assert.equal((await llamar("/api/certificado/basico", { cookie: a })).j.ok, false); // 56%
   await env.DB.prepare("INSERT INTO intentos (alumno_id, leccion_id, datos, aciertos, total, fecha) VALUES (?, ?, '{}', 33, 36, ?)").bind(alumno.id, final.id, new Date().toISOString()).run();
+  // Candadito: con el final aprobado pero el examen del tema 2 en 50%, todavía no.
+  const m2 = await env.DB.prepare("SELECT id FROM modulos WHERE titulo = 'Tema 2 · Colores'").first();
+  const ex2 = await env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, orden, actualizado) VALUES (?, 'Examen · Tema 2', '? a | *b', 'examen', 9, ?)").bind(m2.id, ahora0).run();
+  const ex2id = ex2.meta?.last_row_id ?? ex2.lastInsertRowid;
+  await env.DB.prepare("INSERT INTO intentos (alumno_id, leccion_id, datos, aciertos, total, fecha) VALUES (?, ?, '{}', 5, 10, ?)").bind(alumno.id, ex2id, new Date().toISOString()).run();
+  const falta = (await llamar("/api/certificado/basico", { cookie: a })).j;
+  assert.equal(falta.ok, false); assert.equal(falta.final, true); assert.deepEqual(falta.faltan, ["Tema 2 · Colores"]);
+  await env.DB.prepare("INSERT INTO intentos (alumno_id, leccion_id, datos, aciertos, total, fecha) VALUES (?, ?, '{}', 9, 10, ?)").bind(alumno.id, ex2id, new Date().toISOString()).run();
   const c = (await llamar("/api/certificado/basico", { cookie: a })).j;
+  assert.equal(c.ok, true);
   assert.equal(c.porcentaje, 92); assert.match(c.folio, /^TD-B\d+-\d+$/); assert.ok(c.temas.includes("Colores")); assert.equal(c.nombre, "Carla Certificada");
   const ok = await worker.fetch(new Request(`http://localhost/certificado/${c.folio}`), env);
   assert.equal(ok.status, 200); assert.match(await ok.text(), /Certificado válido/);
