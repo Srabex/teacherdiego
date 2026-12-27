@@ -53,9 +53,8 @@ export async function dibujarCertificado(d) {
     x.fillStyle = "#5B6478"; x.font = "500 26px Poppins, sans-serif"; x.fillText(cargo, cx, yF + 88); x.textAlign = "left";
   };
   firma(560, "Diego Ramírez", "Diego Alejandro Ramírez Tejeda", "Teacher Diego · Coordinador académico");
-  // 27 dic 2026 (Sebas): en lugar de su firma, "Avalado por" con el logo de Asesor Sebas.
+  // 27 dic 2026 (Sebas y Diego): del otro lado va el logo de Asesor Sebas como la plataforma, sin "avalado por" (no avala el inglés).
   const logo = await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = "/s/aval-asesor-sebas.png"; });
-  x.textAlign = "center"; x.fillStyle = "#5B6478"; x.font = "600 24px Poppins, sans-serif"; x.fillText("AVALADO POR", 1640, yF - 180); x.textAlign = "left";
   if (logo) { const w = 320, h = w * (logo.height / logo.width); x.drawImage(logo, 1640 - w / 2, yF - 8 - h, w, h); }
   else { x.fillStyle = "#0F2A30"; x.font = "500 56px Poppins, sans-serif"; x.textAlign = "center"; x.fillText("Asesor Sebas", 1640, yF - 40); x.textAlign = "left"; }
   x.strokeStyle = "#13233F"; x.lineWidth = 3; x.beginPath(); x.moveTo(1350, yF + 10); x.lineTo(1930, yF + 10); x.stroke();
