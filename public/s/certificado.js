@@ -7,7 +7,14 @@ const fechaLarga = (f) => { const [y, m, d] = String(f).split("-").map(Number); 
 function centro(x, t, y) { x.textAlign = "center"; x.fillText(t, 1100, y); x.textAlign = "left"; }
 function ajustar(x, t, max, fuente, tam) { let s = tam; do { x.font = fuente.replace("{t}", s); s -= 2; } while (x.measureText(t).width > max && s > 20); }
 
+// Firma de Diego (27 dic 2026, Sebas): solo "Diego Alejandro" en letra cursiva delgada y elegante (Monsieur La Doulaise, OFL).
+async function cargarFirma() {
+  if ([...document.fonts].some((f) => f.family === "FirmaTD")) return;
+  try { const f = new FontFace("FirmaTD", "url(/s/fuentes/firma.ttf)"); await f.load(); document.fonts.add(f); } catch {}
+}
+
 export async function dibujarCertificado(d) {
+  await cargarFirma();
   await Promise.all(["700 40px Poppins", "500 30px Poppins", "700 90px Lora", "italic 600 60px Lora"].map((f) => document.fonts.load(f).catch(() => {})));
   await document.fonts.ready;
   const c = document.createElement("canvas");
@@ -47,12 +54,12 @@ export async function dibujarCertificado(d) {
   // firmas
   const yF = 1400;
   const firma = (cx, nombreFirma, nombre, cargo) => {
-    x.fillStyle = "#13233F"; x.font = "italic 600 62px Lora, Georgia, serif"; x.textAlign = "center"; x.fillText(nombreFirma, cx, yF - 30);
+    x.fillStyle = "#13233F"; x.font = "92px FirmaTD, 'Lora', Georgia, serif"; x.textAlign = "center"; x.fillText(nombreFirma, cx, yF - 22);
     x.strokeStyle = "#13233F"; x.lineWidth = 3; x.beginPath(); x.moveTo(cx - 290, yF); x.lineTo(cx + 290, yF); x.stroke();
     x.font = "700 30px Poppins, sans-serif"; x.fillText(nombre, cx, yF + 48);
     x.fillStyle = "#5B6478"; x.font = "500 26px Poppins, sans-serif"; x.fillText(cargo, cx, yF + 88); x.textAlign = "left";
   };
-  firma(560, "Diego Ramírez", "Diego Alejandro Ramírez Tejeda", "Teacher Diego · Coordinador académico");
+  firma(560, "Diego Alejandro", "Diego Alejandro Ramírez Tejeda", "Teacher Diego · Coordinador académico");
   // 27 dic 2026 (Sebas y Diego): del otro lado va el logo de Asesor Sebas como la plataforma, sin "avalado por" (no avala el inglés).
   const logo = await new Promise((ok) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = "/s/aval-asesor-sebas.png"; });
   if (logo) { const w = 320, h = w * (logo.height / logo.width); x.drawImage(logo, 1640 - w / 2, yF - 8 - h, w, h); }
