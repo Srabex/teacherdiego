@@ -224,3 +224,6 @@ Al sacar **80% o más en el examen final y en el examen de cada tema** (candadit
 
 ## Manual de Vocabulario 5a edición (29 dic 2026)
 Diego arregló el PDF (el anterior tenía encabezados y pies revueltos). Se volvió a correr `python3 herramientas/preparar-manual.py <pdf> vocabulario`: ahora 42 hojas. Las actividades y exámenes son los mismos, así que no se tocó `contenido-vocabulario.js` (ni lo que Diego ya editó o subió en el panel).
+
+## Manuales finales (29 dic 2026, tarde)
+Diego mandó las versiones finales: **Básico 6a ed. (30 hojas), Intermedio 7a ed. (30 hojas), Vocabulario 6a ed. (42 hojas)**. Se regeneraron los tres `worker/manuales/*.js` con `preparar-manual.py`. Las actividades de los tres coinciden con lo cargado en la plataforma, así que no se tocó contenido en la base.
