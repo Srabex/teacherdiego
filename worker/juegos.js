@@ -192,11 +192,14 @@ export async function paginaReto(env, request, url, id, codigo) {
 <header class="reto-cab"><a href="/" class="reto-logo"><img src="/logo.svg" alt="" height="34"><span><b>TEACHER DIEGO</b><small>INGLÉS FÁCIL Y RÁPIDO</small></span></a></header>
 <main class="reto">
   <section class="reto-intro">
-    ${nombre && pts ? `<p class="reto-kicker">🎮 Te retaron</p><h1><b>${esc(nombre)}</b> hizo <b>${pts} puntos</b> <span class="reto-est">${"★".repeat(est)}<i>${"★".repeat(3 - est)}</i></span></h1><p class="reto-sub">en «${esc(j.titulo)}». ¿La superas? Juega gratis aquí mismo, sin registrarte.</p>`
-      : `<p class="reto-kicker">🎮 Reto de Teacher Diego</p><h1>${esc(j.titulo)}</h1><p class="reto-sub">Juega gratis aquí mismo, sin registrarte. ¿Cuántos puntos haces?</p>`}
+    ${nombre && pts ? `<p class="reto-kicker">🎮 Te retaron</p><h1><b>${esc(nombre)}</b> hizo <b>${pts} puntos</b> <span class="reto-est">${"★".repeat(est)}<i>${"★".repeat(3 - est)}</i></span></h1><p class="reto-sub">en «${esc(j.titulo)}». ¿La superas? Juega gratis aquí mismo, sin registrarte.</p><button class="btn btn-claro btn-chico reto-lleno" id="juego-lleno">⛶ Pantalla completa</button>`
+      : `<p class="reto-kicker">🎮 Reto de Teacher Diego</p><h1>${esc(j.titulo)}</h1><p class="reto-sub">Juega gratis aquí mismo, sin registrarte. ¿Cuántos puntos haces?</p><button class="btn btn-claro btn-chico reto-lleno" id="juego-lleno">⛶ Pantalla completa</button>`}
   </section>
   <section class="reto-fin" id="reto-fin" hidden></section>
-  <iframe id="juego" src="/juegos/${j.id}" sandbox="allow-scripts" allow="autoplay; fullscreen" title="${esc(j.titulo)}"></iframe>
+  <div class="juego-caja" id="juego-caja">
+    <button class="juego-salir" type="button">✕ Salir</button>
+    <iframe id="juego" src="/juegos/${j.id}" sandbox="allow-scripts" allow="autoplay; fullscreen" title="${esc(j.titulo)}"></iframe>
+  </div>
 </main>
 <script id="reto-datos" type="application/json">${JSON.stringify(datos).replace(/</g, "\\u003c")}</script>
 <script type="module" src="/s/reto.js"></script>

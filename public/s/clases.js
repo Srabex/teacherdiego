@@ -4,6 +4,7 @@ import { $, $$, api, esc, aviso, pesos, fechaCorta, ligaWA, marcaDeAgua, LOGO } 
 import { pintarHoja, leerRespuestas, marcar } from "./hoja.js";
 import { abrirLibro } from "./libro.js";
 import { bajarLogro } from "./tarjeta-logro.js";
+import { montarPantallaCompleta } from "./pantalla-juego.js";
 import { bajarCertificado } from "./certificado.js";
 
 $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Inglés fácil y rápido</small></span>`;
@@ -494,8 +495,13 @@ async function verJuego(cont, id) {
       <div class="juego-tit"><b>${esc(j.titulo)}</b><small>${esc(j.tema)}</small></div>
       <span class="juego-mejor" id="juego-mejor">${resumen(j.resultado)}</span>
       <span class="juego-comp" id="juego-comp"></span>
+      <button class="btn btn-claro btn-chico" id="juego-lleno">⛶ Pantalla completa</button>
     </div>
-    <iframe id="juego" src="/juegos/${j.id}" title="Juego: ${esc(j.titulo)}" sandbox="allow-scripts" allow="autoplay; fullscreen"></iframe>`;
+    <div class="juego-caja" id="juego-caja">
+      <button class="juego-salir" type="button">✕ Salir</button>
+      <iframe id="juego" src="/juegos/${j.id}" title="Juego: ${esc(j.titulo)}" sandbox="allow-scripts" allow="autoplay; fullscreen"></iframe>
+    </div>`;
+  montarPantallaCompleta(document.getElementById("juego-caja"), document.getElementById("juego-lleno"));
   // Que el juego llene lo que queda de pantalla (en celular el encabezado ocupa más).
   const ajustar = () => { const f = document.getElementById("juego"); if (f) f.style.height = `${Math.max(380, window.innerHeight - f.getBoundingClientRect().top - window.scrollY - 10)}px`; };
   ajustar(); window.removeEventListener("resize", window.__ajustarJuego || (() => {})); window.__ajustarJuego = ajustar; window.addEventListener("resize", ajustar);

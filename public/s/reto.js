@@ -1,5 +1,6 @@
 // Página de reto (30 dic 2026, Sebas): /reto/<id>/<código>. El amigo juega sin cuenta, ve su resultado contra el de quien
 // lo retó y luego: volver a intentar, retarlo de regreso o hacer el examen de ubicación. No se guarda nada en el servidor.
+import { montarPantallaCompleta } from "./pantalla-juego.js";
 const d = JSON.parse(document.getElementById("reto-datos").textContent);
 const marco = document.getElementById("juego");
 const fin = document.getElementById("reto-fin");
@@ -12,6 +13,7 @@ const wa = (texto) => `https://api.whatsapp.com/send?text=${encodeURIComponent(t
 const ajustar = () => { marco.style.height = `${Math.max(380, window.innerHeight - marco.getBoundingClientRect().top - window.scrollY - 10)}px`; };
 ajustar(); window.addEventListener("resize", ajustar);
 
+const pantalla = montarPantallaCompleta(document.getElementById("juego-caja"), document.getElementById("juego-lleno"));
 let mejor = 0;
 window.addEventListener("message", (e) => {
   if (e.source !== marco.contentWindow) return;
@@ -20,6 +22,7 @@ window.addEventListener("message", (e) => {
   const pts = Math.max(0, Math.trunc(Number(m.puntos)) || 0);
   const est = Math.min(3, Math.max(0, Math.trunc(Number(m.estrellas)) || 0));
   mejor = Math.max(mejor, pts);
+  pantalla.salir(); // para que vea su marcador contra el de quien lo retó
   const liga = location.origin + location.pathname;
   let titular, retoTxt;
   if (d.nombre && d.puntos) {

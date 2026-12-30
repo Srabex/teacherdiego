@@ -378,3 +378,11 @@ body.en-juego footer, body.en-juego #avisos { display: none; }
 .juego-comp { display: flex; gap: 8px; flex-wrap: wrap; }
 .juego-comp:empty { display: none; }
 @media (max-width: 640px) { .juego-comp { width: 100%; } .juego-comp .btn { flex: 1; justify-content: center; } }
+
+/* Pantalla completa del juego (30 dic 2026). Mismas reglas en reto.css. */
+.juego-caja { position: relative; }
+.juego-caja.lleno { position: fixed; inset: 0; z-index: 9999; background: #13233F; }
+.juego-caja.lleno #juego { height: 100% !important; min-height: 0; border-radius: 0; }
+.juego-salir { display: none; position: absolute; top: 10px; left: 10px; z-index: 2; background: rgba(19, 35, 63, .75); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font: 600 .9rem "Poppins", sans-serif; cursor: pointer; }
+.juego-caja.lleno .juego-salir { display: block; }
+body.juego-lleno { overflow: hidden; }

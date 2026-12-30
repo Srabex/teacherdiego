@@ -26,3 +26,11 @@ body { background: var(--perla); margin: 0; }
 .reto-examen span { font-size: .9rem; opacity: .92; }
 .reto-examen:hover { background: var(--rojo-osc); }
 @media (max-width: 640px) { .reto-botones .btn { flex: 1 1 100%; } }
+/* Pantalla completa del juego (30 dic 2026). Copia de app.css. */
+.juego-caja { position: relative; }
+.juego-caja.lleno { position: fixed; inset: 0; z-index: 9999; background: #13233F; }
+.juego-caja.lleno #juego { height: 100% !important; min-height: 0; border-radius: 0; }
+.juego-salir { display: none; position: absolute; top: 10px; left: 10px; z-index: 2; background: rgba(19, 35, 63, .75); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font: 600 .9rem "Poppins", sans-serif; cursor: pointer; }
+.juego-caja.lleno .juego-salir { display: block; }
+body.juego-lleno { overflow: hidden; }
+.reto-lleno { margin-top: 8px; }
