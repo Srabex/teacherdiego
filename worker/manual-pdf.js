@@ -4,8 +4,9 @@ import { Buffer } from "node:buffer";
 import * as basico from "./manuales/basico.js";
 import * as intermedio from "./manuales/intermedio.js";
 import * as vocabulario from "./manuales/vocabulario.js";
+import * as avanzado from "./manuales/avanzado.js";
 
-const MANUALES = { basico, intermedio, vocabulario };
+const MANUALES = { basico, intermedio, avanzado, vocabulario };
 const cache = {};
 
 export const hayPdf = (nivel) => !!MANUALES[nivel];

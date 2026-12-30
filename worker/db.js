@@ -4,6 +4,7 @@ import { hoyLocal, sumarDias } from "./util.js";
 import { BASICO, examenFinalBasico } from "./contenido-basico.js";
 import { VOCABULARIO, examenDiagnosticoVocabulario, examenFinalVocabulario } from "./contenido-vocabulario.js";
 import { INTERMEDIO, examenFinalIntermedio } from "./contenido-intermedio.js";
+import { AVANZADO, examenFinalAvanzado } from "./contenido-avanzado.js";
 
 const TABLAS = [
   `CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT)`,
@@ -181,6 +182,7 @@ export async function asegurarTablas(env) {
   await cargarExamenFinal(env);
   await cargarIntermedio(env);
   await cargarVocabulario(env);
+  await cargarAvanzado(env);
   lista = true;
 }
 
@@ -274,6 +276,30 @@ async function cargarIntermedio(env) {
       lecciones: [{ titulo: "Examen final · Intermedio", tipo: "examen", texto: examenFinalIntermedio() }] }];
   for (const t of temas) {
     const r = await env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden, gratis) VALUES (?, ?, 'intermedio', 'normal', ?, 0)")
+      .bind(t.titulo, t.descripcion, t.orden).run();
+    const id = r?.meta?.last_row_id ?? r?.lastInsertRowid;
+    await env.DB.batch(t.lecciones.map((l, j) =>
+      env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, plan_min, orden, actualizado) VALUES (?, ?, ?, ?, 'normal', ?, ?)")
+        .bind(id, l.titulo, l.texto, l.tipo, l.tipo === "examen" ? 9 : j + 1, ahora)));
+  }
+}
+
+/**
+ * Avanzado (29 dic 2026, Manual Avanzado ed. 4 final): 16 temas con 3 actividades + examen y examen final.
+ * Se carga UNA vez (meta.avanzado_v1). Diego pidió cambiar "todo" a como quedó el manual: si ya había temas del
+ * Avanzado en la base NO se borran (pueden tener clases o intentos): se ocultan y se renombran "(anterior) …".
+ */
+async function cargarAvanzado(env) {
+  if (env.SIN_CONTENIDO_BASICO) return;
+  const ap = await env.DB.prepare("INSERT OR IGNORE INTO meta (clave, valor) VALUES ('avanzado_v1', ?)").bind(new Date().toISOString()).run();
+  if (!(ap?.meta?.changes ?? ap?.changes)) return;
+  await env.DB.prepare("UPDATE modulos SET publicado = 0, titulo = '(anterior) ' || titulo, orden = orden + 1000 WHERE nivel = 'avanzado'").run();
+  const ahora = new Date().toISOString();
+  const temas = [...AVANZADO.map((t, i) => ({ ...t, orden: i + 1 })),
+    { titulo: "Examen final · Avanzado", descripcion: "Repaso de los 16 temas del Avanzado.", orden: 100,
+      lecciones: [{ titulo: "Examen final · Avanzado", tipo: "examen", texto: examenFinalAvanzado() }] }];
+  for (const t of temas) {
+    const r = await env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden, gratis) VALUES (?, ?, 'avanzado', 'normal', ?, 0)")
       .bind(t.titulo, t.descripcion, t.orden).run();
     const id = r?.meta?.last_row_id ?? r?.lastInsertRowid;
     await env.DB.batch(t.lecciones.map((l, j) =>

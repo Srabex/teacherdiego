@@ -566,6 +566,38 @@ test("contenido del Intermedio (12 dic 2026): 12 temas con 3 actividades y exame
   }
 });
 
+test("contenido del Avanzado (29 dic 2026): 16 temas del manual 4a ed. + examen final; lo viejo se oculta, no se borra", async () => {
+  delete env.SIN_CONTENIDO_BASICO;
+  const admin = await entrar("diego@demo.mx");
+  await llamar("/api/admin/alumnos", { cookie: admin });
+  await env.DB.prepare("DELETE FROM lecciones WHERE modulo_id IN (SELECT id FROM modulos WHERE nivel = 'avanzado')").run();
+  await env.DB.prepare("DELETE FROM modulos WHERE nivel = 'avanzado'").run();
+  await env.DB.prepare("DELETE FROM meta WHERE clave = 'avanzado_v1'").run();
+  await env.DB.prepare("INSERT INTO modulos (titulo, nivel, orden) VALUES ('Tema 1 · Viejo', 'avanzado', 1)").run();
+  _reiniciar();
+  const cont = await llamar("/api/admin/contenido", { cookie: admin });
+  const todos = cont.j.modulos.filter((m) => m.nivel === "avanzado");
+  const viejo = todos.find((m) => m.titulo === "(anterior) Tema 1 · Viejo");
+  assert.ok(viejo); assert.equal(viejo.publicado, 0);
+  const temas = todos.filter((m) => m !== viejo).sort((a, b) => a.orden - b.orden);
+  assert.equal(temas.length, 17);
+  assert.equal(temas[0].titulo, "Tema 1 · Future Continuous & Future Perfect");
+  assert.equal(temas[16].titulo, "Examen final · Avanzado");
+  for (const t of temas.slice(0, 16)) {
+    assert.equal(t.lecciones.filter((l) => l.tipo === "actividad").length, 3, t.titulo);
+    assert.equal(t.lecciones.filter((l) => l.tipo === "examen").length, 1, t.titulo);
+  }
+  const { AVANZADO, examenFinalAvanzado } = await import("../worker/contenido-avanzado.js");
+  assert.equal(parsear(examenFinalAvanzado()).filter((b) => b.t === "opcion" || b.t === "huecos").length, 48);
+  for (const t of AVANZADO) for (const l of t.lecciones) {
+    const b = parsear(l.texto);
+    assert.ok(b.some((x) => ["opcion", "huecos", "abierta"].includes(x.t)), l.titulo);
+    for (const x of b.filter((x) => x.t === "opcion")) assert.ok(x.ok >= 0 && x.ops.length >= 2, `${l.titulo}: ${x.q}`);
+    for (const x of b.filter((x) => x.t === "huecos")) assert.ok(x.partes.some((p) => p.r), `${l.titulo}`);
+  }
+  env.SIN_CONTENIDO_BASICO = "1";
+});
+
 test("Avanzado (12 dic 2026): se ve pero no se vende en línea; Diego lo puede registrar", async () => {
   Object.assign(env, { TRANSFERENCIA_CLABE: "638180010167404591" });
   const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
