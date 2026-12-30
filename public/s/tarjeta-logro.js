@@ -10,7 +10,8 @@ function envolver(x, texto, ancho) {
 }
 function caja(x, X, Y, W, H, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + W, Y, X + W, Y + H, r); x.arcTo(X + W, Y + H, X, Y + H, r); x.arcTo(X, Y + H, X, Y, r); x.arcTo(X, Y, X + W, Y, r); x.closePath(); }
 
-/** d: { porcentaje, aciertos, total, tema, seccion, nombre, liga } */
+/** d: { porcentaje, aciertos, total, tema, seccion, nombre, liga } · o, para un minijuego (30 dic 2026):
+ *  { juego: true, titulo, puntos, estrellas, aciertos?, total?, record, tema, seccion, nombre, liga } */
 export async function dibujarLogro(d) {
   await Promise.all(["700 34px Poppins", "500 30px Poppins", "700 96px Lora"].map((f) => document.fonts.load(f).catch(() => {})));
   await document.fonts.ready;
@@ -30,23 +31,30 @@ export async function dibujarLogro(d) {
   // titular
   const p = d.porcentaje;
   x.fillStyle = "#E8364A"; x.font = "700 30px Poppins, sans-serif";
-  x.fillText(p >= 80 ? "¡LO LOGRÉ!" : "¡SIGO AVANZANDO!", M, 300);
+  x.fillText(d.juego ? (d.record ? "🏆 ¡NUEVO RÉCORD!" : "🎮 MI RÉCORD") : p >= 80 ? "¡LO LOGRÉ!" : "¡SIGO AVANZANDO!", M, 300);
   x.fillStyle = "#fff"; x.font = "700 92px Lora, Georgia, serif";
   let y = 405;
-  for (const l of envolver(x, `Saqué ${p}% en ${d.tema}`, W - 2 * M).slice(0, 3)) { x.fillText(l, M, y); y += 104; }
+  for (const l of envolver(x, d.juego ? `${d.puntos} puntos en ${d.titulo}` : `Saqué ${p}% en ${d.tema}`, W - 2 * M).slice(0, 3)) { x.fillText(l, M, y); y += 104; }
   x.fillStyle = "#C9D3E6"; x.font = "500 34px Poppins, sans-serif";
   x.fillText(`en la sección ${d.seccion.toUpperCase()}`, M, y - 30);
   // tarjeta perla
   const ty = Math.max(y + 30, 690);
   x.fillStyle = "#F6F2EA"; caja(x, M, ty, W - 2 * M, 200, 22); x.fill();
   x.fillStyle = "#2148A0"; x.fillRect(M, ty, 12, 200);
-  x.fillStyle = "#13233F"; x.font = "500 28px Poppins, sans-serif"; x.fillText(p >= 80 ? "Examen aprobado" : "Examen terminado", M + 50, ty + 58);
+  x.fillStyle = "#13233F"; x.font = "500 28px Poppins, sans-serif"; x.fillText(d.juego ? "Minijuego de Teacher Diego" : p >= 80 ? "Examen aprobado" : "Examen terminado", M + 50, ty + 58);
   x.strokeStyle = "#13233F"; x.lineWidth = 5; x.beginPath(); x.moveTo(W - M - 70, ty + 48); x.lineTo(W - M - 55, ty + 63); x.lineTo(W - M - 30, ty + 35); x.stroke();
-  x.font = "700 54px Lora, Georgia, serif"; x.fillText(`${d.aciertos} de ${d.total} correctas`, M + 50, ty + 128);
+  if (d.juego) {
+    const e = Math.max(0, Math.min(3, d.estrellas || 0));
+    x.font = "700 60px Poppins, sans-serif"; x.fillStyle = "#E0A100"; x.fillText("★".repeat(e), M + 50, ty + 132);
+    const we = x.measureText("★".repeat(e)).width;
+    x.fillStyle = "#CFC7B8"; x.fillText("★".repeat(3 - e), M + 50 + we, ty + 132);
+    if (d.total) { x.fillStyle = "#13233F"; x.font = "700 40px Lora, Georgia, serif"; x.fillText(`${d.aciertos} de ${d.total} aciertos`, M + 300, ty + 128); }
+    x.fillStyle = "#13233F";
+  } else { x.font = "700 54px Lora, Georgia, serif"; x.fillText(`${d.aciertos} de ${d.total} correctas`, M + 50, ty + 128); }
   x.fillStyle = "#5B6478"; x.font = "500 26px Poppins, sans-serif"; x.fillText(`Tema: ${d.tema}`.slice(0, 50), M + 50, ty + 172);
   // cierre
   let yc = ty + 300;
-  x.fillStyle = "#fff"; x.font = "700 44px Poppins, sans-serif"; x.fillText("¿Tú cuánto sacarías?", M, yc);
+  x.fillStyle = "#fff"; x.font = "700 44px Poppins, sans-serif"; x.fillText(d.juego ? "¿Me superas?" : "¿Tú cuánto sacarías?", M, yc);
   x.fillStyle = "#C9D3E6"; x.font = "500 30px Poppins, sans-serif";
   x.fillText(d.nombre ? `${d.nombre} está aprendiendo inglés con Teacher Diego.` : "Aprende inglés con el método Teacher Diego.", M, yc + 56);
   x.fillText("Haz tu examen de ubicación gratis:", M, yc + 100);
@@ -56,12 +64,12 @@ export async function dibujarLogro(d) {
 
 export async function bajarLogro(d) {
   const c = await dibujarLogro(d);
-  const nombre = `Mi resultado - ${d.tema}.png`.replace(/[\\/:*?"<>|]/g, "");
+  const nombre = `${d.juego ? `Mi récord - ${d.titulo}` : `Mi resultado - ${d.tema}`}.png`.replace(/[\\/:*?"<>|]/g, "");
   // En el celular, compartir directo a redes si se puede; si no, descargar.
   const blob = await new Promise((r) => c.toBlob(r, "image/png"));
   const archivo = blob && new File([blob], nombre, { type: "image/png" });
   if (archivo && navigator.canShare?.({ files: [archivo] })) {
-    try { await navigator.share({ files: [archivo], text: `¡Saqué ${d.porcentaje}% en ${d.tema}! 🎉 Aprende inglés conmigo: ${d.liga || "teacherdiego.com"}` }); return; } catch (e) { if (e?.name === "AbortError") return; }
+    try { await navigator.share({ files: [archivo], text: d.juego ? `🎮 Hice ${d.puntos} puntos en «${d.titulo}» de Teacher Diego. ¿Me superas? ${d.liga || "teacherdiego.com"}` : `¡Saqué ${d.porcentaje}% en ${d.tema}! 🎉 Aprende inglés conmigo: ${d.liga || "teacherdiego.com"}` }); return; } catch (e) { if (e?.name === "AbortError") return; }
   }
   const a = document.createElement("a"); a.download = nombre; a.href = c.toDataURL("image/png"); a.click();
 }

@@ -493,11 +493,28 @@ async function verJuego(cont, id) {
     <div class="juego-cab">
       <div class="juego-tit"><b>${esc(j.titulo)}</b><small>${esc(j.tema)}</small></div>
       <span class="juego-mejor" id="juego-mejor">${resumen(j.resultado)}</span>
+      <span class="juego-comp" id="juego-comp"></span>
     </div>
     <iframe id="juego" src="/juegos/${j.id}" title="Juego: ${esc(j.titulo)}" sandbox="allow-scripts" allow="autoplay; fullscreen"></iframe>`;
   // Que el juego llene lo que queda de pantalla (en celular el encabezado ocupa más).
   const ajustar = () => { const f = document.getElementById("juego"); if (f) f.style.height = `${Math.max(380, window.innerHeight - f.getBoundingClientRect().top - window.scrollY - 10)}px`; };
   ajustar(); window.removeEventListener("resize", window.__ajustarJuego || (() => {})); window.__ajustarJuego = ajustar; window.addEventListener("resize", ajustar);
+  // Compartir el récord (30 dic 2026, Sebas): imagen para redes y reto por WhatsApp, los dos con su liga de referido.
+  let ultima = null; // { puntos, estrellas, aciertos, total, record } de la partida que acaba de terminar
+  const pintarCompartir = (r) => {
+    const caja = document.getElementById("juego-comp");
+    if (!caja || !r || !r.puntos) { if (caja) caja.innerHTML = ""; return; }
+    const pts = ultima?.record ? ultima.puntos : r.puntos, est = ultima?.record ? ultima.estrellas : r.estrellas;
+    const texto = `🎮 Hice ${pts} puntos ${"⭐".repeat(est || 0)} en «${j.titulo}» de Teacher Diego. ¿Me superas? 😎 Aprende inglés jugando: haz tu examen de ubicación gratis aquí ${ligaRef() || "https://teacherdiego.com"}`;
+    caja.innerHTML = `<button class="btn btn-azul btn-chico" id="juego-img">🏆 Compartir mi récord</button>
+      <a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(texto)}">💬 Retar a un amigo</a>`;
+    document.getElementById("juego-img").addEventListener("click", () => bajarLogro({
+      juego: true, titulo: j.titulo, tema: j.tema, seccion: NOMBRE_N[j.nivel] || "", puntos: pts, estrellas: est,
+      aciertos: ultima?.record ? ultima.aciertos : undefined, total: ultima?.record ? ultima.total : undefined,
+      record: !!ultima?.record, nombre: (yo.nombre || "").split(" ")[0], liga: yo.ref?.liga || "teacherdiego.com",
+    }).catch((err) => aviso(err.message, 5000)));
+  };
+  pintarCompartir(j.resultado);
   if (oyenteJuego) window.removeEventListener("message", oyenteJuego);
   oyenteJuego = async (e) => {
     const marco = document.getElementById("juego");
@@ -508,6 +525,8 @@ async function verJuego(cont, id) {
       const r = await api(`/api/juegos/${j.id}/resultado`, { metodo: "POST", datos: { completado: d.completado === true, estrellas: d.estrellas, puntos: d.puntos, aciertos: d.aciertos, total: d.total } });
       const caja = document.getElementById("juego-mejor");
       if (caja) caja.innerHTML = resumen(r);
+      ultima = { puntos: Math.trunc(Number(d.puntos)) || 0, estrellas: r.record ? Math.min(3, Math.trunc(Number(d.estrellas)) || 0) : r.estrellas, aciertos: Math.trunc(Number(d.aciertos)) || 0, total: Math.trunc(Number(d.total)) || 0, record: r.record };
+      pintarCompartir(r);
       aviso(r.record ? "¡Nuevo récord! 🏆 Quedó guardado." : "Partida guardada ✓");
       cargar().catch(() => {});
     } catch (err) { aviso(err.message, 5000); }

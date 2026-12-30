@@ -374,3 +374,7 @@ body.en-juego footer, body.en-juego #avisos { display: none; }
 .juego-mejor b { color: #E0A100; letter-spacing: 1px; }
 #juego { display: block; width: 100%; height: calc(100dvh - 130px); min-height: 420px; border: 0; border-radius: 14px; background: #13233F; }
 @media (max-width: 640px) { #juego { border-radius: 10px; } .juego-mejor { width: 100%; font-size: .8rem; } .juego-tit small { display: none; } }
+
+.juego-comp { display: flex; gap: 8px; flex-wrap: wrap; }
+.juego-comp:empty { display: none; }
+@media (max-width: 640px) { .juego-comp { width: 100%; } .juego-comp .btn { flex: 1; justify-content: center; } }
