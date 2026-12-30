@@ -135,6 +135,8 @@ const MIGRACIONES = [
   // Libro digital que sube Diego desde el panel (29 dic 2026): PDF en partes de 900 KB (ver manual-subido.js).
   { nombre: "mig_manuales_subidos", sql: "CREATE TABLE IF NOT EXISTS manuales_subidos (nivel TEXT PRIMARY KEY, archivo TEXT, tamano INTEGER, partes INTEGER NOT NULL, subido TEXT NOT NULL)" },
   { nombre: "mig_manual_partes", sql: "CREATE TABLE IF NOT EXISTS manual_partes (nivel TEXT NOT NULL, n INTEGER NOT NULL, datos BLOB NOT NULL, PRIMARY KEY (nivel, n))" },
+  // Borradores de actividades armadas por Claude desde el manual (29 dic 2026, ver ia-manual.js).
+  { nombre: "mig_ia_borradores", sql: "CREATE TABLE IF NOT EXISTS ia_borradores (nivel TEXT NOT NULL, n INTEGER NOT NULL, datos TEXT NOT NULL, creado TEXT NOT NULL, PRIMARY KEY (nivel, n))" },
   { nombre: "mig_msj_imagen_id", sql: "ALTER TABLE mensajes ADD COLUMN imagen_id INTEGER" },
   // Primer aviso de fábrica (Diego lo pidió así): la promoción de referidos con el botón Recomendar. Él lo edita o lo borra.
   { nombre: "mig_aviso_referidos", sql: "INSERT INTO avisos (titulo, texto, boton, accion, color, orden, activo, creado) VALUES ('🎁 Invita a un amigo y gana 1 mes GRATIS de asesorías', 'Por cada amigo que se inscriba con tu liga, te regalamos un mes de asesorías en vivo.', 'Recomendar', 'recomendar', 'azul', 0, 1, datetime('now'))" },

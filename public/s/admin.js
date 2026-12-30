@@ -470,8 +470,114 @@ function pintarLibroNivel(r) {
       ${sub || fab ? `<a class="btn btn-claro btn-chico" href="/clases#/n/${nivelAdmin}/manual" target="_blank" rel="noopener">Ver como alumno</a>` : ""}
       ${sub && fab ? `<button class="btn btn-claro btn-chico" id="libro-fabrica">Regresar al anterior</button>` : ""}
     </div>
-    <div class="ayuda" id="libro-estado" style="margin:8px 0 0"></div></div>`;
+    <div class="ayuda" id="libro-estado" style="margin:8px 0 0"></div>
+    ${sub || fab ? `<div style="border-top:1px solid var(--linea,#e6dfd2);margin-top:12px;padding-top:12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1;min-width:220px"><b>✨ Actividades y exámenes desde el manual</b>
+        <div class="ayuda" style="margin:4px 0 0">${r.ia_conectada
+          ? "¿Cambiaste el manual? Claude lo lee y arma de nuevo las 3 actividades y el examen de cada tema, más el examen final y el de diagnóstico. Primero los revisas y luego los publicas. Las clases y los avances de los alumnos se quedan."
+          : "Falta conectar Claude a la plataforma (lo hace Asesor Sebas)."}</div></div>
+      ${r.ia_conectada ? `<button class="btn btn-rojo btn-chico" id="ia-empezar">✨ Actualizar actividades con el manual</button>` : ""}
+    </div><div id="ia-zona"></div>` : ""}</div>`;
+  if (r.ia_conectada && (sub || fab)) cargarIa();
 }
+
+// ---------- ✨ Actividades con Claude (29 dic 2026) ----------
+let iaTrabajando = false;
+async function cargarIa() {
+  const nivel = nivelAdmin;
+  const e = await api(`/api/admin/ia/estado?nivel=${nivel}`).catch(() => null);
+  if (!e || nivel !== nivelAdmin || !$("#ia-zona")) return null;
+  pintarIa(e);
+  return e;
+}
+
+function pintarIa(e) {
+  const z = $("#ia-zona");
+  if (!e.lista) { z.innerHTML = ""; return; }
+  const total = e.lista.temas.length, listos = e.temas.length;
+  const conProblemas = e.temas.filter((t) => t.problemas?.length).length;
+  z.innerHTML = `<div style="margin-top:12px">
+    <p style="margin:0 0 8px"><b>Borrador:</b> ${listos} de ${total} temas listos${conProblemas ? ` · <span style="color:var(--rojo,#C8102E)">${conProblemas} con detalles por revisar</span>` : ""}.
+      ${listos < total ? (iaTrabajando ? "Armando… (cerca de 1 minuto por tema; puedes dejar esta pestaña abierta)" : `<button class="btn btn-azul btn-chico" id="ia-continuar">Continuar (faltan ${total - listos})</button>`) : ""}</p>
+    ${listos < total ? `<div style="height:8px;background:#e9e2d6;border-radius:9px;overflow:hidden"><div style="height:100%;width:${Math.round((100 * listos) / total)}%;background:var(--azul,#2148A0)"></div></div>` : ""}
+    <div style="margin-top:10px">${e.temas.map((t) => `<details style="border:1px solid #e6dfd2;border-radius:10px;padding:8px 12px;margin:6px 0;background:#fff">
+      <summary><b>${esc(t.titulo)}</b> ${t.reemplaza ? `<span class="ayuda">· reemplaza a “${esc(t.reemplaza)}”</span>` : `<span class="pill azul">tema nuevo</span>`} ${t.problemas?.length ? `<span class="pill rojo">⚠ revisar</span>` : `<span class="pill verde">✓</span>`}</summary>
+      ${t.problemas?.length ? `<p style="color:var(--rojo,#C8102E);margin:8px 0">${t.problemas.map(esc).join("<br>")}</p>` : ""}
+      ${t.lecciones.map((l) => `<h4 style="margin:12px 0 4px">${l.tipo === "examen" ? "📝" : "✏️"} ${esc(l.titulo)}</h4><pre style="white-space:pre-wrap;font:13px/1.5 Poppins,sans-serif;background:#faf7f1;padding:10px;border-radius:8px;margin:0">${esc(l.texto)}</pre>`).join("")}
+      <div class="fila-btns"><button class="btn btn-claro btn-chico" data-ia-rehacer="${t.n}">↻ Volver a armar este tema</button></div>
+    </details>`).join("")}</div>
+    ${e.sobran?.length && listos === total ? `<p class="ayuda">El manual nuevo tiene menos temas: se ocultarán ${e.sobran.map((x) => `“${esc(x)}”`).join(", ")} (no se borran).</p>` : ""}
+    <div class="fila-btns">
+      ${listos === total ? `<button class="btn btn-rojo" id="ia-publicar">Publicar en la plataforma</button>` : ""}
+      <button class="btn btn-claro btn-chico" id="ia-descartar">Descartar borrador</button>
+    </div></div>`;
+}
+
+async function iaArmarFaltantes() {
+  if (iaTrabajando) return;
+  iaTrabajando = true;
+  const nivel = nivelAdmin;
+  try {
+    let e = await cargarIa();
+    if (!e?.lista) return;
+    const hechos = new Set(e.temas.map((t) => t.n));
+    const cola = e.lista.temas.map((_, i) => i + 1).filter((n) => !hechos.has(n));
+    let error = null;
+    const trabajador = async () => {
+      while (cola.length && !error && nivel === nivelAdmin) {
+        const n = cola.shift();
+        try { await api("/api/admin/ia/tema", { metodo: "POST", datos: { nivel, n } }); }
+        catch (err) { error = err; }
+        if (nivel === nivelAdmin) await cargarIa();
+      }
+    };
+    await Promise.all([trabajador(), trabajador(), trabajador()]);
+    if (error) aviso(error.message, 7000);
+  } finally {
+    iaTrabajando = false;
+    if (nivel === nivelAdmin) cargarIa();
+  }
+}
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("#ia-empezar, #ia-continuar, #ia-publicar, #ia-descartar, [data-ia-rehacer]");
+  if (!b) return;
+  const nivel = nivelAdmin;
+  if (b.id === "ia-empezar") {
+    if (iaTrabajando) return;
+    if (b.dataset.seguro !== "1") { b.dataset.seguro = "1"; b.textContent = "Va a leer el manual actual. ¿Empezamos? Toca otra vez"; return; }
+    b.disabled = true; b.textContent = "Leyendo el manual…";
+    try { await api("/api/admin/ia/temas", { metodo: "POST", datos: { nivel } }); await iaArmarFaltantes(); }
+    catch (err) { aviso(err.message, 7000); b.disabled = false; b.textContent = "✨ Actualizar actividades con el manual"; delete b.dataset.seguro; }
+    return;
+  }
+  if (b.id === "ia-continuar") return iaArmarFaltantes();
+  if (b.dataset.iaRehacer) {
+    b.disabled = true; b.textContent = "Armando… (1 min aprox.)";
+    try { await api("/api/admin/ia/tema", { metodo: "POST", datos: { nivel, n: Number(b.dataset.iaRehacer) } }); aviso("Tema armado de nuevo ✓"); }
+    catch (err) { aviso(err.message, 7000); }
+    return cargarIa();
+  }
+  if (b.id === "ia-descartar") {
+    if (b.dataset.seguro !== "1") { b.dataset.seguro = "1"; b.textContent = "¿Seguro? Toca otra vez"; return; }
+    await api(`/api/admin/ia/borrador?nivel=${nivel}`, { metodo: "DELETE" });
+    aviso("Borrador descartado."); return cargarIa();
+  }
+  if (b.id === "ia-publicar") {
+    if (b.dataset.seguro !== "1") { b.dataset.seguro = "1"; b.textContent = "Se cambian las actividades que ven los alumnos. ¿Publicar? Toca otra vez"; return; }
+    b.disabled = true;
+    try {
+      let r;
+      try { r = await api("/api/admin/ia/publicar", { metodo: "POST", datos: { nivel } }); }
+      catch (err) {
+        if (err.codigo !== "con_problemas" || !confirm("Hay temas marcados para revisar. ¿Publicar de todos modos? Después los puedes corregir a mano en cada tema.")) throw err;
+        r = await api("/api/admin/ia/publicar", { metodo: "POST", datos: { nivel, aunAsi: true } });
+      }
+      aviso(`Listo ✓ ${r.temas} temas actualizados${r.ocultos ? ` · ${r.ocultos} ocultos` : ""}.`, 5000);
+      cargarContenido();
+    } catch (err) { aviso(err.message, 7000); b.disabled = false; }
+  }
+});
 
 document.addEventListener("change", async (e) => {
   if (e.target.id !== "subir-libro") return;

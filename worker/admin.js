@@ -4,6 +4,7 @@ import { rutasAvisosAdmin } from "./avisos.js";
 import { rutasGrabacionesAdmin } from "./grabaciones.js";
 import { rutasMensajesAdmin } from "./mensajes.js";
 import { rutasManualAdmin, manualesSubidos } from "./manual-subido.js";
+import { rutasIaAdmin } from "./ia-manual.js";
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, iso, hoyLocal, esFecha } from "./util.js";
 import { NIVELES, TIPOS, esNivel, esNivelContenido, nivelesDe, proximaAsesoria } from "./db.js";
 import { esAdmin } from "./auth.js";
@@ -33,6 +34,8 @@ export async function rutasAdmin(request, env, url, r) {
   if (gr) return gr;
   const man = await rutasManualAdmin(request, env, url);
   if (man) return man;
+  const ia = await rutasIaAdmin(request, env, url);
+  if (ia) return ia;
   const ms = await rutasMensajesAdmin(request, env, url);
   if (ms) return ms;
   const { pathname } = url;
@@ -310,6 +313,7 @@ export async function rutasAdmin(request, env, url, r) {
     return json({
       stream_listo: streamListo(env),
       manuales: await manualesSubidos(env),
+      ia_conectada: !!env.ANTHROPIC_API_KEY,
       manual_fabrica: Object.fromEntries(["basico", "intermedio", "avanzado", "vocabulario"].map((n) => [n, hayPdf(n)])),
       modulos: mods.results.map((mo) => ({
         ...mo,

@@ -1041,3 +1041,59 @@ test("examen de diagnóstico del Avanzado (29 dic 2026): 32 preguntas, 2 por tem
   assert.equal(b.filter((x) => x.t === "opcion").length, 32);
   assert.ok(b.every((x) => x.t !== "opcion" || x.ok >= 0));
 });
+
+test("actividades con Claude (29 dic 2026): lee el manual, arma borrador, publica en su lugar sin perder ids", async () => {
+  delete env.SIN_CONTENIDO_BASICO;
+  const admin = await entrar("diego@demo.mx");
+  // Sin llave: se ve pero no deja empezar.
+  assert.equal((await llamar("/api/admin/ia/temas", { metodo: "POST", cookie: admin, datos: { nivel: "intermedio" } })).j.codigo, "sin_ia");
+  env.ANTHROPIC_API_KEY = "prueba";
+  const pedidos = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    if (!String(url).includes("api.anthropic.com")) return fetchReal(url, opts);
+    const b = JSON.parse(opts.body); pedidos.push(b);
+    assert.equal(b.messages[0].content[0].type, "document");
+    const q = b.messages[0].content[1].text;
+    let out;
+    if (q.startsWith("Lista los temas")) out = { temas: ["Tema 1 · Artículos nuevos", "Demostrativos"] };
+    else {
+      const n = Number(/Arma el Tema (\d+)/.exec(q)[1]);
+      const malo = n === 2 && !q.includes("OJO"); // el tema 2 sale mal la primera vez y se corrige solo
+      out = { titulo: n === 1 ? "Artículos nuevos" : "Demostrativos", descripcion: "Algo corto", lecciones: [
+        { tipo: "actividad", titulo: "Actividad 1 · A", texto: `# Actividad 1 · A\n? I have ___ apple. | a | *an${malo ? "" : ""}` },
+        { tipo: "actividad", titulo: "Actividad 2 · B", texto: malo ? "# Actividad 2 · B\n? Sin correcta | a | b" : "# Actividad 2 · B\n_ She is [a] teacher." },
+        { tipo: "actividad", titulo: "Actividad 3 · C", texto: "# Actividad 3 · C\n> Escribe 2 oraciones" },
+        { tipo: "examen", titulo: `Examen · Tema ${n}`, texto: `# Examen\n? Q1 | *a | b\n? Q2 | a | *b\n? Q3 | *a | b\n? Q4 | a | *b\n_ It is [an] egg.` },
+      ] };
+    }
+    return new Response(JSON.stringify({ content: [{ type: "text", text: "```json\n" + JSON.stringify(out) + "\n```" }] }), { status: 200 });
+  };
+  try {
+    await llamar("/api/admin/alumnos", { cookie: admin });
+    const antes = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos.filter((m) => m.nivel === "intermedio" && m.publicado && /^Tema/.test(m.titulo));
+    const t1 = antes[0];
+    const act1 = t1.lecciones.find((l) => l.tipo === "actividad");
+    const r = await llamar("/api/admin/ia/temas", { metodo: "POST", cookie: admin, datos: { nivel: "intermedio" } });
+    assert.deepEqual(r.j.temas, ["Artículos nuevos", "Demostrativos"]);
+    assert.equal((await llamar("/api/admin/ia/publicar", { metodo: "POST", cookie: admin, datos: { nivel: "intermedio" } })).status, 400); // faltan
+    assert.deepEqual((await llamar("/api/admin/ia/tema", { metodo: "POST", cookie: admin, datos: { nivel: "intermedio", n: 1 } })).j.problemas, []);
+    assert.deepEqual((await llamar("/api/admin/ia/tema", { metodo: "POST", cookie: admin, datos: { nivel: "intermedio", n: 2 } })).j.problemas, []); // se corrigió en el 2o intento
+    const est = (await llamar("/api/admin/ia/estado?nivel=intermedio", { cookie: admin })).j;
+    assert.equal(est.temas.length, 2); assert.equal(est.temas[0].reemplaza, t1.titulo); assert.equal(est.sobran.length, antes.length - 2);
+    const pub = await llamar("/api/admin/ia/publicar", { metodo: "POST", cookie: admin, datos: { nivel: "intermedio" } });
+    assert.equal(pub.status, 200); assert.equal(pub.j.ocultos, antes.length - 2);
+    const despues = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos;
+    const n1 = despues.find((m) => m.id === t1.id);
+    assert.equal(n1.titulo, "Tema 1 · Artículos nuevos");
+    const a1 = n1.lecciones.find((l) => l.id === act1.id); // misma lección, texto nuevo
+    assert.equal(a1.titulo, "Actividad 1 · A");
+    assert.equal(despues.filter((m) => m.nivel === "intermedio" && m.publicado && /^Tema/.test(m.titulo)).length, 2);
+    const fin = despues.find((m) => m.nivel === "intermedio" && /^Examen final/.test(m.titulo));
+    const txt = (await env.DB.prepare("SELECT texto FROM lecciones WHERE modulo_id = ? AND tipo = 'examen'").bind(fin.id).first()).texto;
+    assert.match(txt, /## Tema 2 · Demostrativos/);
+    assert.equal((await llamar("/api/admin/ia/estado?nivel=intermedio", { cookie: admin })).j.lista, null);
+    assert.ok(pedidos.length >= 4);
+  } finally {
+    globalThis.fetch = fetchReal; delete env.ANTHROPIC_API_KEY; env.SIN_CONTENIDO_BASICO = "1";
+  }
+});
