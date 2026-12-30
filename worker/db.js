@@ -135,6 +135,10 @@ const MIGRACIONES = [
   // Libro digital que sube Diego desde el panel (29 dic 2026): PDF en partes de 900 KB (ver manual-subido.js).
   { nombre: "mig_manuales_subidos", sql: "CREATE TABLE IF NOT EXISTS manuales_subidos (nivel TEXT PRIMARY KEY, archivo TEXT, tamano INTEGER, partes INTEGER NOT NULL, subido TEXT NOT NULL)" },
   { nombre: "mig_manual_partes", sql: "CREATE TABLE IF NOT EXISTS manual_partes (nivel TEXT NOT NULL, n INTEGER NOT NULL, datos BLOB NOT NULL, PRIMARY KEY (nivel, n))" },
+  // Minijuegos por tema (30 dic 2026, ver juegos.js): el .html en partes de 900 KB y el mejor resultado por alumno.
+  { nombre: "mig_juegos", sql: "CREATE TABLE IF NOT EXISTS juegos (id INTEGER PRIMARY KEY AUTOINCREMENT, modulo_id INTEGER NOT NULL, titulo TEXT NOT NULL, orden INTEGER DEFAULT 1, publicado INTEGER DEFAULT 0, archivo TEXT, tamano INTEGER, partes INTEGER NOT NULL DEFAULT 0, subido TEXT, creado TEXT)" },
+  { nombre: "mig_juego_partes", sql: "CREATE TABLE IF NOT EXISTS juego_partes (juego_id INTEGER NOT NULL, n INTEGER NOT NULL, datos BLOB NOT NULL, PRIMARY KEY (juego_id, n))" },
+  { nombre: "mig_juego_resultados", sql: "CREATE TABLE IF NOT EXISTS juego_resultados (alumno_id INTEGER NOT NULL, juego_id INTEGER NOT NULL, mejor_puntos INTEGER DEFAULT 0, mejores_estrellas INTEGER DEFAULT 0, veces INTEGER DEFAULT 0, completado INTEGER DEFAULT 0, ultima TEXT, ultimo_aciertos INTEGER, ultimo_total INTEGER, PRIMARY KEY (alumno_id, juego_id))" },
   { nombre: "mig_msj_imagen_id", sql: "ALTER TABLE mensajes ADD COLUMN imagen_id INTEGER" },
   // Primer aviso de fábrica (Diego lo pidió así): la promoción de referidos con el botón Recomendar. Él lo edita o lo borra.
   { nombre: "mig_aviso_referidos", sql: "INSERT INTO avisos (titulo, texto, boton, accion, color, orden, activo, creado) VALUES ('🎁 Invita a un amigo y gana 1 mes GRATIS de asesorías', 'Por cada amigo que se inscriba con tu liga, te regalamos un mes de asesorías en vivo.', 'Recomendar', 'recomendar', 'azul', 0, 1, datetime('now'))" },

@@ -360,3 +360,17 @@ body:has(#reloj-ex) .vista, body:has(#reloj-ex) #vista { padding-bottom: 70px; }
 .cert-falta p { margin: 6px 0; color: var(--gris); }
 .cert-falta ul { margin: 6px 0 0; padding-left: 4px; list-style: none; }
 .cert-falta li { margin: 4px 0; }
+
+/* Minijuegos (30 dic 2026): el juego casi a pantalla completa con un botón para volver. */
+.ico.juego { background: #FCE8EB; font-size: 1.05rem; }
+.item-juego .estrellas { color: #E0A100; letter-spacing: 1px; }
+.item-juego .estrellas .apagada { color: #d8d2c6; }
+body.en-juego .app-main { max-width: none; padding-left: 8px; padding-right: 8px; }
+body.en-juego footer, body.en-juego #avisos { display: none; }
+.juego-cab { display: flex; align-items: center; gap: 4px 12px; margin: 6px 0 8px; flex-wrap: wrap; }
+.juego-tit { flex: 1; min-width: 140px; line-height: 1.2; }
+.juego-tit small { display: block; color: var(--gris, #6b7280); font-size: .8rem; }
+.juego-mejor { font-size: .85rem; color: var(--marino, #13233F); }
+.juego-mejor b { color: #E0A100; letter-spacing: 1px; }
+#juego { display: block; width: 100%; height: calc(100dvh - 130px); min-height: 420px; border: 0; border-radius: 14px; background: #13233F; }
+@media (max-width: 640px) { #juego { border-radius: 10px; } .juego-mejor { width: 100%; font-size: .8rem; } .juego-tit small { display: none; } }

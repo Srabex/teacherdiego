@@ -12,6 +12,7 @@ import { precios, datosTransferencia } from "./mp.js";
 import { reproductor } from "./stream.js";
 import { hayPdf, manualPdf } from "./manual-pdf.js";
 import { manualesSubidos, pdfSubido } from "./manual-subido.js";
+import { juegosAlumno, rutasJuegosAlumno } from "./juegos.js";
 import { parsear, sinRespuestas, calificar, limpiarDatos } from "../public/s/formato.js";
 
 const MAX_INTENTOS_DIA = 60; // por actividad; frena abusos sin estorbar a quien practica mucho
@@ -29,6 +30,9 @@ export async function rutasAlumno(request, env, url, r) {
   const ce = await rutasCertificadoAlumno(request, env, r, pathname, m);
   if (ce) return ce;
 
+  const jg = await rutasJuegosAlumno(request, env, url, r);
+  if (jg) return jg;
+
   if (pathname === "/api/yo" && m === "GET") {
     // 23 dic 2026 (Diego): si ya hizo su examen de ubicación, lo mostramos arriba de los niveles con su recomendación.
     const ex = await env.DB.prepare("SELECT aciertos, total, nivel, fecha FROM ubicacion WHERE correo = ? COLLATE NOCASE AND total > 0 ORDER BY id DESC LIMIT 1").bind(r.a.correo).first().catch(() => null);
@@ -45,6 +49,7 @@ export async function rutasAlumno(request, env, url, r) {
       env.DB.prepare("SELECT * FROM asesorias").all(),
     ]);
     const subidos = await manualesSubidos(env);
+    const juegos = await juegosAlumno(env, r.a.id);
     const avance = new Map(ints.results.map((x) => [x.leccion_id, { intentos: x.intentos, mejor: x.mejor == null ? null : Math.round(x.mejor) }]));
     const niveles = NIVELES_CONTENIDO.map((nivel) => {
       const mio = r.niveles[nivel];
@@ -56,6 +61,7 @@ export async function rutasAlumno(request, env, url, r) {
           videos: vids.results.filter((v) => v.modulo_id === mo.id).map(({ id, titulo, minutos }) => ({ id, titulo, minutos })),
           actividades: delTema.filter((l) => l.tipo !== "manual").map((l) => ({ id: l.id, titulo: l.titulo, tipo: l.tipo, ...(avance.get(l.id) || { intentos: 0, mejor: null }) })),
           manual: delTema.some((l) => l.tipo === "manual"),
+          juegos: juegos.filter((j) => j.modulo_id === mo.id).map(({ modulo_id, ...j }) => j),
         };
       });
       return {

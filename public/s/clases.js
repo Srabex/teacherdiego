@@ -84,15 +84,16 @@ let moverMarca = null;
 let relojLeccion = null;
 let ultimoNivel = null;
 async function ruta() {
+  document.body.classList.remove("en-juego");
   clearInterval(moverMarca); clearInterval(relojLeccion); $("#reloj-ex")?.remove();
   const h = location.hash;
-  const v = /^#\/(video|actividad|grabacion)\/(\d+)$/.exec(h);
+  const v = /^#\/(video|actividad|grabacion|juego)\/(\d+)$/.exec(h);
   $("#inicio").hidden = !!v; $("#vista").hidden = !v;
   window.scrollTo(0, 0);
   if (v) {
     const cont = $("#vista-cont");
     cont.innerHTML = `<p class="ayuda" style="margin-top:16px">Cargando…</p>`;
-    try { await (v[1] === "video" ? verVideo(cont, v[2]) : v[1] === "grabacion" ? verGrabacion(cont, v[2]) : verActividad(cont, v[2])); }
+    try { await (v[1] === "video" ? verVideo(cont, v[2]) : v[1] === "grabacion" ? verGrabacion(cont, v[2]) : v[1] === "juego" ? verJuego(cont, v[2]) : verActividad(cont, v[2])); }
     catch (e) { cont.innerHTML = `<div class="tarjeta" style="margin-top:18px"><p>${esc(e.message)}</p></div>`; }
     return;
   }
@@ -302,12 +303,24 @@ function pestanaClase(n) {
 }
 
 function pestanaActividades(n) {
-  return conTemas(n, (t) => `<article class="modulo">${cabTema(n, t)}<ul class="items">
-    ${t.actividades.map((l) => `<li><a class="item" href="#/actividad/${l.id}">
+  const fila = (l) => `<li><a class="item" href="#/actividad/${l.id}">
       <span class="ico ${l.tipo === "examen" ? "examen" : "leccion"}">${l.tipo === "examen" ? "★" : "✍"}</span>
       <span class="titulo">${esc(l.titulo)}</span>
       <span class="meta">${l.intentos ? `<span class="mejor ${colorNota(l.mejor)}">${l.mejor ?? "—"}${l.mejor != null ? "%" : ""}</span> · ${l.intentos} ${l.intentos === 1 ? "intento" : "intentos"}` : l.tipo === "examen" ? "Examen" : "Sin hacer"}</span>
-    </a></li>`).join("") || `<li class="vacio" style="padding:14px 22px;text-align:left">Las actividades de este tema se suben muy pronto.</li>`}</ul></article>`, (t) => !t.gratis || t.actividades.length > 0);
+    </a></li>`;
+  // Minijuegos (30 dic 2026): después de las actividades y antes del examen. No cuentan para avanzar ni para el examen.
+  const filaJuego = (j) => `<li><a class="item item-juego" href="#/juego/${j.id}">
+      <span class="ico juego">🎮</span>
+      <span class="titulo">${esc(j.titulo)}<small class="sub" style="display:block">Juego</small></span>
+      <span class="meta">${j.veces ? `<span class="estrellas" aria-label="${j.estrellas} de 3 estrellas">${"★".repeat(j.estrellas || 0)}<span class="apagada">${"★".repeat(3 - (j.estrellas || 0))}</span></span> · ${j.puntos} pts` : "Sin jugar"}</span>
+    </a></li>`;
+  return conTemas(n, (t) => {
+    const acts = t.actividades.filter((l) => l.tipo !== "examen"), exs = t.actividades.filter((l) => l.tipo === "examen");
+    const juegos = t.juegos || [];
+    const items = acts.map(fila).join("") + juegos.map(filaJuego).join("") + exs.map(fila).join("");
+    return `<article class="modulo">${cabTema(n, t)}<ul class="items">
+    ${items || `<li class="vacio" style="padding:14px 22px;text-align:left">Las actividades de este tema se suben muy pronto.</li>`}</ul></article>`;
+  }, (t) => !t.gratis || t.actividades.length > 0);
 }
 
 // Asesorías grabadas (14 dic 2026, Diego): solo para quien tiene la suscripción de asesorías vigente.
@@ -464,6 +477,42 @@ async function verGrabacion(cont, id) {
   const marca = cont.querySelector(".marca-video");
   const mover = () => { marca.style.top = `${8 + Math.random() * 70}%`; marca.style.left = `${4 + Math.random() * 60}%`; };
   mover(); moverMarca = setInterval(mover, 9000);
+}
+
+// ---------- Minijuego (30 dic 2026) ----------
+// El juego corre en un iframe con sandbox="allow-scripts" SIN allow-same-origin: no puede tocar la sesión ni la página.
+// Al terminar manda postMessage({origen:"teacherdiego-juego", evento:"fin", …}); como el sandbox deja el origen en "null",
+// se revisa que venga de NUESTRO iframe (e.source) y el servidor toma alumno y juego de la sesión y de la ruta.
+let oyenteJuego = null;
+async function verJuego(cont, id) {
+  const j = await api(`/api/juego/${id}`);
+  ultimoNivel = j.nivel;
+  document.body.classList.add("en-juego");
+  const resumen = (r) => r ? `Tu mejor: <b>${"★".repeat(r.estrellas || 0)}${"☆".repeat(3 - (r.estrellas || 0))}</b> · ${r.puntos} pts · ${r.veces} ${r.veces === 1 ? "partida" : "partidas"}` : "Primera vez: ¡a jugar!";
+  cont.innerHTML = `
+    <div class="juego-cab">
+      <div class="juego-tit"><b>${esc(j.titulo)}</b><small>${esc(j.tema)}</small></div>
+      <span class="juego-mejor" id="juego-mejor">${resumen(j.resultado)}</span>
+    </div>
+    <iframe id="juego" src="/juegos/${j.id}" title="Juego: ${esc(j.titulo)}" sandbox="allow-scripts" allow="autoplay; fullscreen"></iframe>`;
+  // Que el juego llene lo que queda de pantalla (en celular el encabezado ocupa más).
+  const ajustar = () => { const f = document.getElementById("juego"); if (f) f.style.height = `${Math.max(380, window.innerHeight - f.getBoundingClientRect().top - window.scrollY - 10)}px`; };
+  ajustar(); window.removeEventListener("resize", window.__ajustarJuego || (() => {})); window.__ajustarJuego = ajustar; window.addEventListener("resize", ajustar);
+  if (oyenteJuego) window.removeEventListener("message", oyenteJuego);
+  oyenteJuego = async (e) => {
+    const marco = document.getElementById("juego");
+    if (!marco || e.source !== marco.contentWindow) return; // solo nuestro iframe
+    const d = e.data;
+    if (d?.origen !== "teacherdiego-juego" || d.evento !== "fin") return;
+    try {
+      const r = await api(`/api/juegos/${j.id}/resultado`, { metodo: "POST", datos: { completado: d.completado === true, estrellas: d.estrellas, puntos: d.puntos, aciertos: d.aciertos, total: d.total } });
+      const caja = document.getElementById("juego-mejor");
+      if (caja) caja.innerHTML = resumen(r);
+      aviso(r.record ? "¡Nuevo récord! 🏆 Quedó guardado." : "Partida guardada ✓");
+      cargar().catch(() => {});
+    } catch (err) { aviso(err.message, 5000); }
+  };
+  window.addEventListener("message", oyenteJuego);
 }
 
 // ---------- Actividad o examen: cada vez que califica se guarda un intento ----------

@@ -4,6 +4,7 @@ import { rutasAvisosAdmin } from "./avisos.js";
 import { rutasGrabacionesAdmin } from "./grabaciones.js";
 import { rutasMensajesAdmin } from "./mensajes.js";
 import { rutasManualAdmin, manualesSubidos } from "./manual-subido.js";
+import { rutasJuegosAdmin, juegosAdmin } from "./juegos.js";
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, iso, hoyLocal, esFecha } from "./util.js";
 import { NIVELES, TIPOS, esNivel, esNivelContenido, nivelesDe, proximaAsesoria } from "./db.js";
 import { esAdmin } from "./auth.js";
@@ -36,6 +37,8 @@ export async function rutasAdmin(request, env, url, r) {
   if (gr) return gr;
   const man = await rutasManualAdmin(request, env, url);
   if (man) return man;
+  const jg = await rutasJuegosAdmin(request, env, url);
+  if (jg) return jg;
   const ms = await rutasMensajesAdmin(request, env, url);
   if (ms) return ms;
   const { pathname } = url;
@@ -305,6 +308,7 @@ export async function rutasAdmin(request, env, url, r) {
 
   // ---------- Contenido ----------
   if (pathname === "/api/admin/contenido" && m === "GET") {
+    const juegos = await juegosAdmin(env);
     const [mods, vids, lecs] = await Promise.all([
       env.DB.prepare("SELECT * FROM modulos ORDER BY orden, id").all(),
       env.DB.prepare("SELECT * FROM videos ORDER BY orden, id").all(),
@@ -318,6 +322,7 @@ export async function rutasAdmin(request, env, url, r) {
         ...mo,
         videos: vids.results.filter((v) => v.modulo_id === mo.id),
         lecciones: lecs.results.filter((l) => l.modulo_id === mo.id),
+        juegos: juegos.filter((j) => j.modulo_id === mo.id),
       })),
     });
   }

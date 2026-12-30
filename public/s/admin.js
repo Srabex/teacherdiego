@@ -439,17 +439,19 @@ async function cargarContenido() {
     <section class="mod-admin">
       <header>
         <div><h3>${m.gratis ? "★" : `${temas.filter((x) => !x.gratis).indexOf(m) + 1}.`} ${esc(m.titulo)} ${m.publicado ? "" : `<span class="pill gris">Oculto</span>`}</h3>
-          <div class="ayuda">${m.gratis ? "<b>Gratis</b> · " : ""}${m.videos.length ? "Clase ✓" : "Sin clase"} · ${m.lecciones.filter((l) => l.tipo === "actividad").length} actividades · ${m.lecciones.some((l) => l.tipo === "examen") ? "examen ✓" : "sin examen"} · ${m.lecciones.some((l) => l.tipo === "manual") ? "manual ✓" : "sin manual"}</div></div>
+          <div class="ayuda">${m.gratis ? "<b>Gratis</b> · " : ""}${m.videos.length ? "Clase ✓" : "Sin clase"} · ${m.lecciones.filter((l) => l.tipo === "actividad").length} actividades · ${m.lecciones.some((l) => l.tipo === "examen") ? "examen ✓" : "sin examen"} · ${m.lecciones.some((l) => l.tipo === "manual") ? "manual ✓" : "sin manual"}${(m.juegos || []).length ? ` · ${m.juegos.length} juego${m.juegos.length === 1 ? "" : "s"}` : ""}</div></div>
         <div class="fila-btns" style="margin:0">
           <button class="btn btn-claro btn-chico" data-mod="${m.id}">Editar tema</button>
           <button class="btn btn-azul btn-chico" data-nuevo-video="${m.id}">+ Clase</button>
           <button class="btn btn-rojo btn-chico" data-nueva-leccion="${m.id}" data-tipo="actividad">+ Actividad</button>
           <button class="btn btn-marino btn-chico" data-nueva-leccion="${m.id}" data-tipo="examen">+ Examen</button>
           <button class="btn btn-claro btn-chico" data-nueva-leccion="${m.id}" data-tipo="manual">+ Manual</button>
+          <button class="btn btn-claro btn-chico" data-nuevo-juego="${m.id}">+ Juego</button>
         </div>
       </header>
       ${m.videos.map((v) => `<div class="fila" data-video="${v.id}"><span>▶</span><div><div class="nom">${esc(v.titulo)}</div><div class="sub">Clase · ${v.stream_uid ? "video subido" : String(v.vimeo_id).startsWith("yt:") ? "YouTube" : "Vimeo"}${v.minutos ? ` · ${v.minutos} min` : ""}</div></div><div>${v.stream_uid && !v.stream_listo ? `<span class="pill gracia" data-procesando="${v.id}">Procesando…</span>` : ""} ${v.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
       ${[...m.lecciones].sort((a, b) => Object.keys(TIPO).indexOf(a.tipo) - Object.keys(TIPO).indexOf(b.tipo) || a.orden - b.orden).map((l) => { const [ico, t, c] = TIPO[l.tipo] || TIPO.actividad; return `<div class="fila" data-leccion="${l.id}"><span>${ico}</span><div><div class="nom">${esc(l.titulo)}</div><div class="sub">${t} · ${fechaCorta(l.actualizado)}</div></div><div><span class="pill ${c}">${t}</span> ${l.publicado ? "" : `<span class="pill gris">Oculta</span>`}</div></div>`; }).join("")}
+      ${(m.juegos || []).map((j) => `<div class="fila" data-juego="${j.id}"><span>🎮</span><div><div class="nom">${esc(j.titulo)}</div><div class="sub">Juego · ${esc(j.archivo || "")}${j.tamano ? ` · ${(j.tamano / 1e6).toFixed(1)} MB` : ""}${j.subido ? ` · ${fechaCorta(j.subido)}` : ""}</div></div><div><span class="pill vip">Juego</span> ${j.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
     </section>`).join("") : `<div class="vacio">Este nivel no tiene temas todavía. Crea el primero con “+ Tema”.</div>`;
   revisarProcesando();
 }
@@ -707,6 +709,44 @@ document.addEventListener("click", (e) => {
   else if ((el = e.target.closest("[data-leccion]"))) formLeccion(el.dataset.leccion);
 });
 $("#nuevo-modulo").addEventListener("click", () => formModulo());
+
+// ---------- Minijuegos (30 dic 2026) ----------
+function formJuego(j = {}) {
+  dlg(j.id ? "Editar juego" : "Agregar juego", `<form id="f-juego">
+    <label>Título</label><input name="titulo" value="${esc(j.titulo || "")}" required placeholder="Atrapa a los desobedientes">
+    <label>${j.id ? "Reemplazar archivo (opcional)" : "Archivo del juego (.html)"}</label>
+    <input type="file" name="archivo" accept=".html,.htm,text/html" ${j.id ? "" : "required"}>
+    <p class="ayuda">Un solo archivo .html, máximo 5 MB. ${j.id ? "Si lo reemplazas, los alumnos conservan sus estrellas y su récord." : ""}</p>
+    <div class="dos"><div><label>Tema</label><select name="modulo_id">${opcionesModulo(j.modulo_id)}</select></div><div><label>Orden</label><input name="orden" type="number" value="${j.orden ?? 1}"></div></div>
+    <label class="check"><input type="checkbox" name="publicado" ${j.publicado ? "checked" : ""}> Publicado (los alumnos lo ven en Actividades)</label>
+    <p class="ayuda">Tip: súbelo sin publicar, ábrelo con “Probar” y cuando esté bien, márcalo como publicado.</p>
+    <div class="fila-btns"><button class="btn btn-rojo btn-chico" id="guardar-juego">Guardar</button>
+      ${j.id ? `<a class="btn btn-azul btn-chico" href="/clases#/juego/${j.id}" target="_blank" rel="noopener">Probar</a><button type="button" class="btn btn-claro btn-chico" id="borrar-juego">Borrar</button>` : ""}</div></form>`);
+  $("#f-juego").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const archivo = f.get("archivo");
+    if (archivo && archivo.size > 5e6) return aviso("El juego pesa demasiado (máx. 5 MB).", 5000);
+    if (!f.get("publicado")) f.set("publicado", "0");
+    const btn = $("#guardar-juego");
+    btn.disabled = true; btn.textContent = archivo && archivo.size ? "Subiendo…" : "Guardando…";
+    try {
+      const res = await fetch(j.id ? `/api/admin/juegos/${j.id}` : "/api/admin/juegos", { method: "POST", body: f, credentials: "same-origin" });
+      const r = await res.json().catch(() => ({}));
+      if (!res.ok || !r.ok) throw new Error(r.error || "No se pudo guardar.");
+      cerrar(); aviso(j.id ? "Juego guardado ✓" : "Juego subido ✓ Pruébalo antes de publicarlo."); cargarContenido();
+    } catch (err) { aviso(err.message, 6000); } finally { btn.disabled = false; btn.textContent = "Guardar"; }
+  });
+  $("#borrar-juego")?.addEventListener("click", async () => {
+    if (!confirm("¿Borrar este juego? También se borran los resultados de los alumnos.")) return;
+    await api(`/api/admin/juegos/${j.id}`, { metodo: "DELETE" }); cerrar(); aviso("Juego borrado"); cargarContenido();
+  });
+}
+document.addEventListener("click", (e) => {
+  let el;
+  if ((el = e.target.closest("[data-nuevo-juego]"))) formJuego({ modulo_id: Number(el.dataset.nuevoJuego) });
+  else if ((el = e.target.closest("[data-juego]"))) formJuego(modulos.flatMap((m) => m.juegos || []).find((j) => String(j.id) === el.dataset.juego));
+});
 
 // ---------- Asesorías ----------
 async function cargarAsesorias() {

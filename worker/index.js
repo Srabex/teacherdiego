@@ -18,6 +18,7 @@ const SEGURIDAD = {
 };
 
 import { paginaVerificar } from "./certificado.js";
+import { servirJuego } from "./juegos.js";
 
 export default {
   // Recordatorios de vencimiento (nivel y asesorías) una vez al día.
@@ -56,6 +57,10 @@ export default {
     // Verificar un certificado (27 dic 2026): teacherdiego.com/certificado/TD-B12-345
     const cv = /^\/certificado\/([A-Za-z0-9-]{4,40})\/?$/.exec(url.pathname);
     if (cv) { await asegurarTablas(env); return paginaVerificar(env, cv[1]); }
+
+    // Minijuegos (30 dic 2026): el .html del juego, solo para quien tiene el nivel y solo dentro de un iframe de este sitio.
+    const jv = /^\/juegos\/(\d+)\/?$/.exec(url.pathname);
+    if (jv) { await asegurarTablas(env); return servirJuego(env, await sesionActual(env, request), jv[1]); }
 
     // Liga corta de la clase en vivo (para imágenes y redes): teacherdiego.com/clase → liga de Zoom de Diego (var CLASE_EN_VIVO).
     if (/^\/(clase|envivo|zoom)\/?$/.test(url.pathname)) {

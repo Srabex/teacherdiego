@@ -1085,3 +1085,59 @@ test("acuerdo 29 dic 2026: suscripciones al 20% después de los gastos de suscri
   const g = r.cuenta.asesor.pagos.find((p) => p.concepto === "suscripcion");
   assert.equal((await llamar(`/api/admin/pagos-asesor/${g.id}`, { metodo: "DELETE", cookie: admin })).status, 403);
 });
+
+test("minijuegos (30 dic 2026): Diego sube el .html, el alumno con el nivel lo juega en iframe y se guarda su mejor resultado", async () => {
+  delete env.SIN_CONTENIDO_BASICO;
+  const admin = await entrar("diego@demo.mx");
+  const cont = await llamar("/api/admin/contenido", { cookie: admin });
+  const tema = cont.j.modulos.find((m) => m.nivel === "basico" && /^Tema 3/.test(m.titulo)) || cont.j.modulos.find((m) => m.nivel === "basico");
+  const html = new TextEncoder().encode("<!doctype html><html><body>" + "x".repeat(1_200_000) + "</body></html>"); // 2 partes
+  const subir = async (url, campos, cookie = admin) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries(campos)) fd.set(k, v);
+    const res = await worker.fetch(new Request(`http://localhost${url}`, { method: "POST", body: fd, headers: { Cookie: cookie } }), env);
+    return { status: res.status, j: await res.json() };
+  };
+  assert.equal((await subir("/api/admin/juegos", { titulo: "X", modulo_id: tema.id, archivo: new File([new Uint8Array([1, 2])], "x.pdf") })).status, 400);
+  const r = await subir("/api/admin/juegos", { titulo: "Atrapa a los desobedientes", modulo_id: tema.id, orden: 1, publicado: "0", archivo: new File([html], "juego-verbos.html", { type: "text/html" }) });
+  assert.equal(r.status, 200);
+  const id = r.j.id;
+  // Oculto: el admin sí lo ve, el alumno con el nivel todavía no.
+  const ver = async (cookie) => worker.fetch(new Request(`http://localhost/juegos/${id}`, { headers: cookie ? { Cookie: cookie } : {} }), env);
+  let res = await ver(admin);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("X-Frame-Options"), "SAMEORIGIN");
+  assert.match(res.headers.get("Content-Security-Policy"), /frame-ancestors 'self'/);
+  assert.equal((await res.arrayBuffer()).byteLength, html.length);
+  const ana = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const anaId = (await llamar("/api/yo", { cookie: ana })).j.id;
+  env.DB._db.prepare("INSERT OR IGNORE INTO compras (alumno_id, nivel, desde) VALUES (?, 'basico', ?)").run(anaId, hoyLocal());
+  assert.equal((await ver(ana)).status, 404);
+  // Publicar y reemplazar el archivo (el id no cambia).
+  assert.equal((await subir(`/api/admin/juegos/${id}`, { titulo: "Atrapa a los desobedientes", modulo_id: tema.id, orden: 1, publicado: "on" })).status, 200);
+  res = await ver(ana);
+  assert.equal(res.status, 200);
+  const cat = (await llamar("/api/catalogo", { cookie: ana })).j;
+  const t = cat.niveles.find((n) => n.nivel === "basico").temas.find((x) => x.id === tema.id);
+  assert.equal(t.juegos[0].id, id); assert.equal(t.juegos[0].veces, 0);
+  // Resultado: rangos validados y se queda el mejor.
+  const mandar = (d) => llamar(`/api/juegos/${id}/resultado`, { metodo: "POST", cookie: ana, datos: d });
+  let g = await mandar({ completado: true, estrellas: 9, puntos: 390, aciertos: 25, total: 27 });
+  assert.equal(g.j.estrellas, 3); assert.equal(g.j.puntos, 390); assert.equal(g.j.record, true);
+  g = await mandar({ completado: false, estrellas: 1, puntos: -50, aciertos: 3, total: 27 });
+  assert.equal(g.j.estrellas, 3); assert.equal(g.j.puntos, 390); assert.equal(g.j.veces, 2); assert.equal(g.j.record, false);
+  // Reemplazar el archivo no borra resultados.
+  assert.equal((await subir(`/api/admin/juegos/${id}`, { titulo: "Atrapa", modulo_id: tema.id, publicado: "on", archivo: new File([new TextEncoder().encode("<html>v2</html>")], "v2.html") })).status, 200);
+  assert.equal(await (await ver(ana)).text(), "<html>v2</html>");
+  assert.equal((await llamar(`/api/juego/${id}`, { cookie: ana })).j.resultado.puntos, 390);
+  // Sin el nivel no entra; sin sesión tampoco; un alumno no puede subir juegos.
+  const pedro = await entrar("pedro@demo.mx", { nombre: "Pedro", whatsapp: "6141112244" });
+  assert.equal((await ver(pedro)).status, 403);
+  assert.equal((await ver(null)).status, 401);
+  assert.equal((await llamar(`/api/juegos/${id}/resultado`, { metodo: "POST", cookie: pedro, datos: { estrellas: 3 } })).status, 403);
+  assert.equal((await subir("/api/admin/juegos", { titulo: "Y", modulo_id: tema.id, archivo: new File([html], "y.html") }, ana)).status, 403);
+  // Borrar.
+  assert.equal((await llamar(`/api/admin/juegos/${id}`, { metodo: "DELETE", cookie: admin })).status, 200);
+  assert.equal((await ver(admin)).status, 404);
+  env.SIN_CONTENIDO_BASICO = "1";
+});
