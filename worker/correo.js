@@ -1,5 +1,5 @@
 // Envío de correos con Resend (remitente en var REMITENTE; llave en el Secret RESEND_API_KEY).
-export async function enviarCorreo(env, { para, asunto, html, texto }) {
+export async function enviarCorreo(env, { para, asunto, html, texto, adjuntos }) {
   if (!env.RESEND_API_KEY) return { ok: false, motivo: "sin_resend" };
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
@@ -8,6 +8,7 @@ export async function enviarCorreo(env, { para, asunto, html, texto }) {
       from: env.REMITENTE || "Teacher Diego <teacherdiego@asesorsebas.com>",
       to: [para], subject: asunto, html, text: texto,
       ...(env.RESPONDER_A ? { reply_to: env.RESPONDER_A } : {}),
+      ...(adjuntos?.length ? { attachments: adjuntos } : {}), // [{ filename, content (base64) }]
     }),
   });
   if (!res.ok) {

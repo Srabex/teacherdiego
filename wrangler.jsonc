@@ -34,6 +34,7 @@
     // Pueden entrar al panel /admin (con el mismo código por correo). Agregar el correo de Diego.
     "ADMIN_EMAILS": "srab17.6@gmail.com,teacherdiegoramirez@gmail.com",
     "REMITENTE": "Teacher Diego <hi@teacherdiego.com>",
+    "AVISO_MANUALES": "hola@asesorsebas.com",
     // WhatsApp de Diego (52 + 10 dígitos).
     "WHATSAPP": "523337081210",
     // Liga de la clase en vivo de Diego; teacherdiego.com/clase redirige aquí (vacío = manda a la clase gratis de la página).

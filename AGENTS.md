@@ -236,3 +236,6 @@ Panel → Contenido → (nivel) → tarjeta **"📕 Libro digital"**: "⬆️ Su
 
 ## Examen de diagnóstico del Avanzado (29 dic 2026, pedido de Diego)
 Tema "Examen de diagnóstico · Avanzado" (orden 0) con 32 preguntas (2 por tema, distintas a las del final; `examenDiagnosticoAvanzado()`), 10 min porque dice "diagnóstico". Se agrega UNA vez (`cargarDiagnosticoAvanzado`, marca `meta.avanzado_diag_v1`). No cuenta para el certificado (empieza con "Examen").
+
+## Aviso a Sebas cuando Diego sube un manual (29 dic 2026, decisión de Sebas)
+Al subir un manual (`POST /api/admin/manual/:nivel`), la plataforma manda un correo a **hola@asesorsebas.com** (var `AVISO_MANUALES`) desde hi@teacherdiego.com con el **PDF adjunto**, el nivel, la hora, las hojas y el peso comparados con la versión anterior (`avisarSebas` y `hojasPdf` en `manual-subido.js`; `enviarCorreo` acepta `adjuntos`). Flujo acordado: Sebas le pasa el PDF a Claude en el chat de Teacher Diego, Claude lo compara contra el anterior y dice si hay que actualizar actividades o si solo cambió el diseño. **No se le ofrece a Diego conectar Claude** (decisión de Sebas: el botón "✨ Actualizar actividades con el manual" está hecho pero guardado en la rama `ia-actividades`, sin publicar).

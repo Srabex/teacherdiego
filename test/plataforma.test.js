@@ -1018,8 +1018,20 @@ test("libro digital que sube Diego (29 dic 2026): reemplaza al de fábrica y se 
   assert.equal((await subir(new TextEncoder().encode("hola"), "x.pdf")).status, 400); // no es PDF
   // 2 MB para que se guarde en varias partes
   const pdf = new Uint8Array(2_000_000); pdf.set(new TextEncoder().encode("%PDF-1.7\n")); pdf[1_500_000] = 7;
+  env.RESEND_API_KEY = "prueba"; env.AVISO_MANUALES = "hola@asesorsebas.com";
+  const correos = [];
+  globalThis.fetch = async (url, opts = {}) => {
+    if (String(url).includes("api.resend.com")) { correos.push(JSON.parse(opts.body)); return new Response("{}", { status: 200 }); }
+    return fetchReal(url, opts);
+  };
   const r = await subir(pdf, "Manual_Intermedio_8va.pdf");
-  assert.equal(r.status, 200); assert.equal(r.j.tamano, 2_000_000);
+  assert.equal(r.status, 200); assert.equal(r.j.tamano, 2_000_000); assert.equal(r.j.aviso, true);
+  assert.equal(correos.length, 1);
+  assert.deepEqual(correos[0].to, ["hola@asesorsebas.com"]);
+  assert.match(correos[0].subject, /Diego subió un manual nuevo · Intermedio/);
+  assert.equal(correos[0].attachments[0].filename, "Manual_Intermedio_8va.pdf");
+  assert.equal(Buffer.from(correos[0].attachments[0].content, "base64").length, 2_000_000);
+  globalThis.fetch = fetchReal; delete env.RESEND_API_KEY;
   const cont = await llamar("/api/admin/contenido", { cookie: admin });
   assert.equal(cont.j.manuales.intermedio.archivo, "Manual_Intermedio_8va.pdf");
   const c = await entrar("carla@demo.mx", { nombre: "Carla", whatsapp: "6141112233" });
