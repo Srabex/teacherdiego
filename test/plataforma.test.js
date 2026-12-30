@@ -1114,7 +1114,7 @@ test("minijuegos (30 dic 2026): Diego sube el .html, el alumno con el nivel lo j
   env.DB._db.prepare("INSERT OR IGNORE INTO compras (alumno_id, nivel, desde) VALUES (?, 'basico', ?)").run(anaId, hoyLocal());
   assert.equal((await ver(ana)).status, 404);
   // Publicar y reemplazar el archivo (el id no cambia).
-  assert.equal((await subir(`/api/admin/juegos/${id}`, { titulo: "Atrapa a los desobedientes", modulo_id: tema.id, orden: 1, publicado: "on" })).status, 200);
+  assert.equal((await subir(`/api/admin/juegos/${id}`, { titulo: "Atrapa a los desobedientes", modulo_id: tema.id, orden: 1, publicado: "on", en_retos: "0" })).status, 200);
   res = await ver(ana);
   assert.equal(res.status, 200);
   const cat = (await llamar("/api/catalogo", { cookie: ana })).j;
@@ -1136,6 +1136,22 @@ test("minijuegos (30 dic 2026): Diego sube el .html, el alumno con el nivel lo j
   assert.equal((await ver(null)).status, 401);
   assert.equal((await llamar(`/api/juegos/${id}/resultado`, { metodo: "POST", cookie: pedro, datos: { estrellas: 3 } })).status, 403);
   assert.equal((await subir("/api/admin/juegos", { titulo: "Y", modulo_id: tema.id, archivo: new File([html], "y.html") }, ana)).status, 403);
+  // Reto (30 dic 2026): cerrado → la liga manda al referido normal; abierto → página pública con el récord de Ana,
+  // guarda el referido y el juego se puede jugar sin cuenta.
+  const cod = (await llamar("/api/yo", { cookie: ana })).j.ref.codigo;
+  const reto = (ruta) => worker.fetch(new Request(`http://localhost${ruta}`, { redirect: "manual" }), env);
+  res = await reto(`/reto/${id}/${cod}`);
+  assert.equal(res.status, 302); assert.match(res.headers.get("Location"), new RegExp(`/r/${cod}$`));
+  assert.equal((await subir(`/api/admin/juegos/${id}`, { titulo: "Atrapa", modulo_id: tema.id, publicado: "on", en_retos: "on" })).status, 200);
+  res = await reto(`/reto/${id}/${cod}`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get("Set-Cookie"), new RegExp(`td_ref=${anaId};`));
+  const pag = await res.text();
+  assert.match(pag, /¿Superas a Ana\? 390 puntos en Atrapa/);
+  assert.match(pag, /src="\/juegos\//);
+  assert.equal((await ver(null)).status, 200);
+  assert.equal((await reto(`/reto/${id}/XX999`)).status, 200); // código inválido: se puede jugar, sin récord ni cookie
+  assert.equal((await reto(`/reto/99999/${cod}`)).status, 302);
   // Borrar.
   assert.equal((await llamar(`/api/admin/juegos/${id}`, { metodo: "DELETE", cookie: admin })).status, 200);
   assert.equal((await ver(admin)).status, 404);

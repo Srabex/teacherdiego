@@ -505,13 +505,16 @@ async function verJuego(cont, id) {
     const caja = document.getElementById("juego-comp");
     if (!caja || !r || !r.puntos) { if (caja) caja.innerHTML = ""; return; }
     const pts = ultima?.record ? ultima.puntos : r.puntos, est = ultima?.record ? ultima.estrellas : r.estrellas;
-    const texto = `🎮 Hice ${pts} puntos ${"⭐".repeat(est || 0)} en «${j.titulo}» de Teacher Diego. ¿Me superas? 😎 Aprende inglés jugando: haz tu examen de ubicación gratis aquí ${ligaRef() || "https://teacherdiego.com"}`;
+    // La liga del reto deja jugar al amigo sin cuenta y compara con su récord (/reto/<juego>/<código>). Sin emojis en el
+    // texto: desde WhatsApp de la compu llegan como "�".
+    const ligaReto = yo.ref?.codigo ? `https://teacherdiego.com/reto/${j.id}/${yo.ref.codigo}` : (ligaRef() || "https://teacherdiego.com");
+    const texto = `Hice ${pts} puntos (${est || 0} de 3 estrellas) en «${j.titulo}» de Teacher Diego. ¿Me superas? Juega gratis aquí, sin registrarte: ${ligaReto}`;
     caja.innerHTML = `<button class="btn btn-azul btn-chico" id="juego-img">🏆 Compartir mi récord</button>
-      <a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(texto)}">💬 Retar a un amigo</a>`;
+      <a class="btn btn-wa btn-chico" target="_blank" rel="noopener" href="https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}">💬 Retar a un amigo</a>`;
     document.getElementById("juego-img").addEventListener("click", () => bajarLogro({
       juego: true, titulo: j.titulo, tema: j.tema, seccion: NOMBRE_N[j.nivel] || "", puntos: pts, estrellas: est,
       aciertos: ultima?.record ? ultima.aciertos : undefined, total: ultima?.record ? ultima.total : undefined,
-      record: !!ultima?.record, nombre: (yo.nombre || "").split(" ")[0], liga: yo.ref?.liga || "teacherdiego.com",
+      record: !!ultima?.record, nombre: (yo.nombre || "").split(" ")[0], liga: yo.ref?.liga || "teacherdiego.com", ligaReto,
     }).catch((err) => aviso(err.message, 5000)));
   };
   pintarCompartir(j.resultado);

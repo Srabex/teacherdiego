@@ -69,7 +69,7 @@ export async function bajarLogro(d) {
   const blob = await new Promise((r) => c.toBlob(r, "image/png"));
   const archivo = blob && new File([blob], nombre, { type: "image/png" });
   if (archivo && navigator.canShare?.({ files: [archivo] })) {
-    try { await navigator.share({ files: [archivo], text: d.juego ? `🎮 Hice ${d.puntos} puntos en «${d.titulo}» de Teacher Diego. ¿Me superas? ${d.liga || "teacherdiego.com"}` : `¡Saqué ${d.porcentaje}% en ${d.tema}! 🎉 Aprende inglés conmigo: ${d.liga || "teacherdiego.com"}` }); return; } catch (e) { if (e?.name === "AbortError") return; }
+    try { await navigator.share({ files: [archivo], text: d.juego ? `Hice ${d.puntos} puntos en «${d.titulo}» de Teacher Diego. ¿Me superas? Juega gratis aquí: ${d.ligaReto || d.liga || "teacherdiego.com"}` : `¡Saqué ${d.porcentaje}% en ${d.tema}! 🎉 Aprende inglés conmigo: ${d.liga || "teacherdiego.com"}` }); return; } catch (e) { if (e?.name === "AbortError") return; }
   }
   const a = document.createElement("a"); a.download = nombre; a.href = c.toDataURL("image/png"); a.click();
 }

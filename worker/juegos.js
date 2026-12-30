@@ -6,7 +6,8 @@
 // {origen:"teacherdiego-juego", evento:"fin", estrellas, puntos, aciertos, total, completado} y la página lo guarda con
 // POST /api/juegos/<id>/resultado. El alumno sale de la sesión y el juego de la ruta, nunca del mensaje.
 // Sirve para motivar, no para calificar: no cuenta para exámenes ni certificados.
-import { json, Publico, iso } from "./util.js";
+import { json, Publico, iso, esc } from "./util.js";
+import { alumnoDeCodigo, COOKIE_REF } from "./referidos.js";
 import { NIVELES_CONTENIDO } from "./db.js";
 
 const PARTE = 900_000;
@@ -17,7 +18,7 @@ const entero = (v, max = 1_000_000) => { const n = Math.trunc(Number(v)); return
 
 /** Juegos por tema para el panel. */
 export async function juegosAdmin(env) {
-  return (await env.DB.prepare("SELECT id, modulo_id, titulo, orden, publicado, archivo, tamano, subido FROM juegos ORDER BY orden, id").all()).results;
+  return (await env.DB.prepare("SELECT id, modulo_id, titulo, orden, publicado, en_retos, archivo, tamano, subido FROM juegos ORDER BY orden, id").all()).results;
 }
 
 /** Juegos publicados con el avance del alumno, para el catálogo. */
@@ -54,9 +55,13 @@ async function bytesJuego(env, j) {
 export async function servirJuego(env, r, id) {
   const html = (msg, status) => new Response(`<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center;color:#13233F"><p>${msg}</p></body>`,
     { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Frame-Options": "SAMEORIGIN", "Content-Security-Policy": "frame-ancestors 'self'" } });
-  if (!r) return html("Entra a tu cuenta para jugar.", 401);
   const j = await juegoConNivel(env, id);
-  try { exigirJuego(r, j); } catch (e) { return html(e.message, e.status || 403); }
+  // Juego abierto a retos (publicado + casilla "en retos"): lo juega cualquiera, sin cuenta, desde /reto/<id>/<código>.
+  const abierto = j && j.publicado && j.en_retos !== 0;
+  if (!abierto) {
+    if (!r) return html("Entra a tu cuenta para jugar.", 401);
+    try { exigirJuego(r, j); } catch (e) { return html(e.message, e.status || 403); }
+  }
   const bytes = await bytesJuego(env, j);
   if (!bytes) return html("El juego no se pudo cargar. Intenta de nuevo.", 500);
   return new Response(bytes, {
@@ -130,6 +135,7 @@ export async function rutasJuegosAdmin(request, env, url) {
   if (!mo || !NIVELES_CONTENIDO.includes(mo.nivel)) throw new Publico("Elige el tema del juego.");
   const orden = Math.trunc(Number(f.get("orden"))) || 1;
   const publicado = ["on", "1", "true"].includes(String(f.get("publicado"))) ? 1 : 0;
+  const enRetos = f.get("en_retos") == null ? null : ["on", "1", "true"].includes(String(f.get("en_retos"))) ? 1 : 0; // sin el campo: se queda como estaba (nuevo: abierto)
   const archivo = f.get("archivo");
   let bytes = null;
   if (archivo && typeof archivo !== "string" && archivo.size) {
@@ -143,12 +149,12 @@ export async function rutasJuegosAdmin(request, env, url) {
   let jid = id;
   const ahora = iso();
   if (!jid) {
-    const r = await env.DB.prepare("INSERT INTO juegos (modulo_id, titulo, orden, publicado, partes, creado) VALUES (?, ?, ?, ?, 0, ?)").bind(moduloId, titulo, orden, publicado, ahora).run();
+    const r = await env.DB.prepare("INSERT INTO juegos (modulo_id, titulo, orden, publicado, en_retos, partes, creado) VALUES (?, ?, ?, ?, ?, 0, ?)").bind(moduloId, titulo, orden, publicado, enRetos ?? 1, ahora).run();
     jid = r?.meta?.last_row_id ?? r?.lastInsertRowid;
   } else {
     const ya = await env.DB.prepare("SELECT id FROM juegos WHERE id = ?").bind(jid).first();
     if (!ya) throw new Publico("Ese juego no existe.", 404);
-    await env.DB.prepare("UPDATE juegos SET modulo_id = ?, titulo = ?, orden = ?, publicado = ? WHERE id = ?").bind(moduloId, titulo, orden, publicado, jid).run();
+    await env.DB.prepare("UPDATE juegos SET modulo_id = ?, titulo = ?, orden = ?, publicado = ?, en_retos = COALESCE(?, en_retos) WHERE id = ?").bind(moduloId, titulo, orden, publicado, enRetos, jid).run();
   }
   if (bytes) {
     // Reemplazar el archivo no toca juego_resultados: los alumnos conservan sus estrellas y su récord.
@@ -161,4 +167,41 @@ export async function rutasJuegosAdmin(request, env, url) {
     delete cache[jid];
   }
   return json({ ok: true, id: jid });
+}
+
+/** GET /reto/<id>/<código> (30 dic 2026, Sebas): el amigo que recibe el reto juega ahí mismo, sin cuenta, ve su resultado
+ *  contra el de quien lo retó y hasta el final se le ofrece el examen de ubicación. La liga guarda el referido (cookie
+ *  td_ref, como /r/). Si el juego no está abierto a retos, se va a la liga de referido normal. No se guarda nada del invitado. */
+export async function paginaReto(env, request, url, id, codigo) {
+  const j = await juegoConNivel(env, id);
+  const a = codigo ? await alumnoDeCodigo(env, codigo) : null;
+  const ir = (u) => new Response(null, { status: 302, headers: { Location: u, "Cache-Control": "no-store" } });
+  if (!j || !j.publicado || j.en_retos === 0) return ir(a ? `${url.origin}/r/${encodeURIComponent(codigo)}` : `${url.origin}/ubicacion`);
+  const res = a ? await env.DB.prepare("SELECT mejor_puntos, mejores_estrellas FROM juego_resultados WHERE alumno_id = ? AND juego_id = ?").bind(a.id, j.id).first() : null;
+  const nombre = a ? String(a.nombre || "").trim().split(/\s+/)[0].slice(0, 30) : "";
+  const pts = res?.mejor_puntos || 0, est = Math.min(3, res?.mejores_estrellas || 0);
+  const titulo = nombre && pts ? `¿Superas a ${nombre}? ${pts} puntos en ${j.titulo}` : `Reto: ${j.titulo}`;
+  const datos = { id: j.id, titulo: j.titulo, nombre, puntos: pts, estrellas: est };
+  const html = `<!doctype html><html lang="es-MX"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(titulo)} · Teacher Diego</title><meta name="robots" content="noindex"><meta name="theme-color" content="#13233F">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta property="og:title" content="${esc(titulo)}"><meta property="og:description" content="Juega gratis aquí mismo, sin registrarte. Minijuego para aprender inglés de Teacher Diego.">
+<meta property="og:image" content="https://teacherdiego.com/og.jpg"><meta property="og:type" content="website">
+<link rel="stylesheet" href="/s/estilos.css"><link rel="stylesheet" href="/s/reto.css">
+</head><body>
+<header class="reto-cab"><a href="/" class="reto-logo"><img src="/logo.svg" alt="" height="34"><span><b>TEACHER DIEGO</b><small>INGLÉS FÁCIL Y RÁPIDO</small></span></a></header>
+<main class="reto">
+  <section class="reto-intro">
+    ${nombre && pts ? `<p class="reto-kicker">🎮 Te retaron</p><h1><b>${esc(nombre)}</b> hizo <b>${pts} puntos</b> <span class="reto-est">${"★".repeat(est)}<i>${"★".repeat(3 - est)}</i></span></h1><p class="reto-sub">en «${esc(j.titulo)}». ¿La superas? Juega gratis aquí mismo, sin registrarte.</p>`
+      : `<p class="reto-kicker">🎮 Reto de Teacher Diego</p><h1>${esc(j.titulo)}</h1><p class="reto-sub">Juega gratis aquí mismo, sin registrarte. ¿Cuántos puntos haces?</p>`}
+  </section>
+  <section class="reto-fin" id="reto-fin" hidden></section>
+  <iframe id="juego" src="/juegos/${j.id}" sandbox="allow-scripts" allow="autoplay; fullscreen" title="${esc(j.titulo)}"></iframe>
+</main>
+<script id="reto-datos" type="application/json">${JSON.stringify(datos).replace(/</g, "\\u003c")}</script>
+<script type="module" src="/s/reto.js"></script>
+</body></html>`;
+  const h = new Headers({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" });
+  if (a) h.append("Set-Cookie", `${COOKIE_REF}=${a.id}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 86400}`);
+  return new Response(html, { headers: h });
 }

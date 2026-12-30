@@ -1,0 +1,28 @@
+/* Página de reto de un minijuego (30 dic 2026). */
+body { background: var(--perla); margin: 0; }
+.reto-cab { display: flex; justify-content: center; padding: 12px 16px 4px; }
+.reto-logo { display: flex; align-items: center; gap: 10px; text-decoration: none; }
+.reto-logo img { display: block; height: 34px; width: auto; }
+.reto-logo span { display: grid; line-height: 1.1; }
+.reto-logo b { font: 800 1.05rem "Poppins", sans-serif; color: var(--marino); letter-spacing: .02em; }
+.reto-logo small { font: 700 .62rem "Poppins", sans-serif; color: var(--rojo); letter-spacing: .08em; }
+.reto { max-width: 1100px; margin: 0 auto; padding: 4px 10px 16px; }
+.reto-intro, .reto-fin { text-align: center; padding: 6px 8px 12px; }
+.reto-kicker { color: var(--rojo); font: 700 .85rem "Poppins", sans-serif; letter-spacing: .06em; text-transform: uppercase; margin: 0 0 4px; }
+.reto-intro h1 { font-size: clamp(1.3rem, 4.2vw, 2rem); margin: 0 0 4px; line-height: 1.2; }
+.reto-sub { color: var(--gris); margin: 0; }
+.reto-est { color: #E0A100; letter-spacing: 1px; white-space: nowrap; }
+.reto-est i { color: #CFC7B8; font-style: normal; }
+#juego { display: block; width: 100%; height: calc(100dvh - 160px); min-height: 380px; border: 0; border-radius: 14px; background: #13233F; }
+.reto-fin { background: #fff; border-radius: var(--radio); box-shadow: 0 8px 24px rgba(19, 35, 63, .08); padding: 18px 16px; margin-bottom: 12px; }
+.reto-fin h2 { font-size: clamp(1.25rem, 4vw, 1.7rem); margin: 0 0 12px; }
+.reto-marcador { display: flex; justify-content: center; gap: 12px; margin-bottom: 14px; }
+.reto-marcador > div { background: var(--perla); border-radius: 12px; padding: 10px 22px; min-width: 110px; display: grid; gap: 2px; }
+.reto-marcador small { color: var(--gris); font-weight: 600; }
+.reto-marcador b { font: 700 1.9rem "Lora", Georgia, serif; color: var(--marino); }
+.reto-botones { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.reto-examen { display: block; max-width: 520px; margin: 0 auto; background: var(--rojo); color: #fff; text-decoration: none; border-radius: 16px; padding: 14px 18px; box-shadow: 0 8px 20px rgba(200, 16, 46, .25); }
+.reto-examen b { display: block; font: 700 1.15rem "Poppins", sans-serif; }
+.reto-examen span { font-size: .9rem; opacity: .92; }
+.reto-examen:hover { background: var(--rojo-osc); }
+@media (max-width: 640px) { .reto-botones .btn { flex: 1 1 100%; } }

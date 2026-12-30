@@ -719,6 +719,7 @@ function formJuego(j = {}) {
     <p class="ayuda">Un solo archivo .html, máximo 5 MB. ${j.id ? "Si lo reemplazas, los alumnos conservan sus estrellas y su récord." : ""}</p>
     <div class="dos"><div><label>Tema</label><select name="modulo_id">${opcionesModulo(j.modulo_id)}</select></div><div><label>Orden</label><input name="orden" type="number" value="${j.orden ?? 1}"></div></div>
     <label class="check"><input type="checkbox" name="publicado" ${j.publicado ? "checked" : ""}> Publicado (los alumnos lo ven en Actividades)</label>
+    <label class="check"><input type="checkbox" name="en_retos" ${j.en_retos !== 0 ? "checked" : ""}> Se puede jugar en retos (cuando un alumno reta a un amigo, el amigo lo juega gratis y sin cuenta, y al final se le invita al examen de ubicación)</label>
     <p class="ayuda">Tip: súbelo sin publicar, ábrelo con “Probar” y cuando esté bien, márcalo como publicado.</p>
     <div class="fila-btns"><button class="btn btn-rojo btn-chico" id="guardar-juego">Guardar</button>
       ${j.id ? `<a class="btn btn-azul btn-chico" href="/clases#/juego/${j.id}" target="_blank" rel="noopener">Probar</a><button type="button" class="btn btn-claro btn-chico" id="borrar-juego">Borrar</button>` : ""}</div></form>`);
@@ -728,6 +729,7 @@ function formJuego(j = {}) {
     const archivo = f.get("archivo");
     if (archivo && archivo.size > 5e6) return aviso("El juego pesa demasiado (máx. 5 MB).", 5000);
     if (!f.get("publicado")) f.set("publicado", "0");
+    if (!f.get("en_retos")) f.set("en_retos", "0");
     const btn = $("#guardar-juego");
     btn.disabled = true; btn.textContent = archivo && archivo.size ? "Subiendo…" : "Guardando…";
     try {
