@@ -11,6 +11,7 @@ import { publicoYo } from "./auth.js";
 import { precios, datosTransferencia } from "./mp.js";
 import { reproductor } from "./stream.js";
 import { hayPdf, manualPdf } from "./manual-pdf.js";
+import { manualesSubidos, pdfSubido } from "./manual-subido.js";
 import { parsear, sinRespuestas, calificar, limpiarDatos } from "../public/s/formato.js";
 
 const MAX_INTENTOS_DIA = 60; // por actividad; frena abusos sin estorbar a quien practica mucho
@@ -43,6 +44,7 @@ export async function rutasAlumno(request, env, url, r) {
       env.DB.prepare("SELECT leccion_id, COUNT(*) AS intentos, MAX(CASE WHEN total > 0 THEN 100.0 * aciertos / total END) AS mejor FROM intentos WHERE alumno_id = ? GROUP BY leccion_id").bind(r.a.id).all(),
       env.DB.prepare("SELECT * FROM asesorias").all(),
     ]);
+    const subidos = await manualesSubidos(env);
     const avance = new Map(ints.results.map((x) => [x.leccion_id, { intentos: x.intentos, mejor: x.mejor == null ? null : Math.round(x.mejor) }]));
     const niveles = NIVELES_CONTENIDO.map((nivel) => {
       const mio = r.niveles[nivel];
@@ -57,7 +59,7 @@ export async function rutasAlumno(request, env, url, r) {
         };
       });
       return {
-        nivel, nombre: NOMBRE_NIVEL[nivel], ...mio, temas, manual_pdf: hayPdf(nivel),
+        nivel, nombre: NOMBRE_NIVEL[nivel], ...mio, temas, manual_pdf: hayPdf(nivel) || !!subidos[nivel],
         asesoria: a ? {
           dia: a.dia, hora_ini: a.hora_ini, hora_fin: a.hora_fin, nota: a.nota || "",
           proxima: proximaAsesoria(a.dia, a.hora_fin),
@@ -117,7 +119,8 @@ export async function rutasAlumno(request, env, url, r) {
     const nivel = mm[1];
     if (!NIVELES_CONTENIDO.includes(nivel)) throw new Publico("Ese nivel no existe.", 404);
     exigirNivel(r, nivel);
-    const pdf = manualPdf(nivel, r.a.nombre, r.a.correo);
+    // Si Diego subió su PDF desde el panel, ese manda (sin nombre al pie; el libro digital pone la marca de agua).
+    const pdf = (await pdfSubido(env, nivel)) || manualPdf(nivel, r.a.nombre, r.a.correo);
     if (!pdf) throw new Publico("El manual de este nivel se sube muy pronto.", 404);
     const nombre = `Manual Teacher Diego - ${NOMBRE_NIVEL[nivel]} - ${r.a.nombre}`.normalize("NFD").replace(/[^\w .-]/g, "");
     return new Response(pdf, { headers: {

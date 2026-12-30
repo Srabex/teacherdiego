@@ -1007,3 +1007,37 @@ test("27 dic 2026: certificado al pasar el examen final con 80%+, con folio veri
   assert.equal(ok.status, 200); assert.match(await ok.text(), /Certificado válido/);
   assert.equal((await worker.fetch(new Request("http://localhost/certificado/TD-B1-99999"), env)).status, 404);
 });
+
+test("libro digital que sube Diego (29 dic 2026): reemplaza al de fábrica y se puede regresar", async () => {
+  const admin = await entrar("diego@demo.mx");
+  const subir = async (bytes, nombre) => {
+    const fd = new FormData(); fd.set("pdf", new File([bytes], nombre, { type: "application/pdf" }));
+    const res = await worker.fetch(new Request("http://localhost/api/admin/manual/intermedio", { method: "POST", body: fd, headers: { Cookie: admin } }), env);
+    return { status: res.status, j: await res.json() };
+  };
+  assert.equal((await subir(new TextEncoder().encode("hola"), "x.pdf")).status, 400); // no es PDF
+  // 2 MB para que se guarde en varias partes
+  const pdf = new Uint8Array(2_000_000); pdf.set(new TextEncoder().encode("%PDF-1.7\n")); pdf[1_500_000] = 7;
+  const r = await subir(pdf, "Manual_Intermedio_8va.pdf");
+  assert.equal(r.status, 200); assert.equal(r.j.tamano, 2_000_000);
+  const cont = await llamar("/api/admin/contenido", { cookie: admin });
+  assert.equal(cont.j.manuales.intermedio.archivo, "Manual_Intermedio_8va.pdf");
+  const c = await entrar("carla@demo.mx", { nombre: "Carla", whatsapp: "6141112233" });
+  await env.DB.prepare("INSERT OR IGNORE INTO compras (alumno_id, nivel, desde) SELECT id, 'intermedio', '2026-12-01' FROM alumnos WHERE correo = 'carla@demo.mx'").run();
+  const bajar = async () => new Uint8Array(await (await worker.fetch(new Request("http://localhost/api/manual/intermedio.pdf", { headers: { Cookie: c } }), env)).arrayBuffer());
+  const b = await bajar();
+  assert.equal(b.length, 2_000_000); assert.equal(b[1_500_000], 7);
+  assert.equal((await llamar("/api/admin/manual/intermedio", { metodo: "DELETE", cookie: admin })).status, 200);
+  const f = await bajar();
+  assert.notEqual(f.length, 2_000_000); assert.equal(String.fromCharCode(...f.slice(0, 5)), "%PDF-");
+  // Solo el admin puede subir
+  const fd = new FormData(); fd.set("pdf", new File([pdf], "a.pdf"));
+  assert.equal((await worker.fetch(new Request("http://localhost/api/admin/manual/intermedio", { method: "POST", body: fd, headers: { Cookie: c } }), env)).status, 403);
+});
+
+test("examen de diagnóstico del Avanzado (29 dic 2026): 32 preguntas, 2 por tema", async () => {
+  const { examenDiagnosticoAvanzado } = await import("../worker/contenido-avanzado.js");
+  const b = parsear(examenDiagnosticoAvanzado());
+  assert.equal(b.filter((x) => x.t === "opcion").length, 32);
+  assert.ok(b.every((x) => x.t !== "opcion" || x.ok >= 0));
+});

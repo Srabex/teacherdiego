@@ -433,6 +433,7 @@ async function cargarContenido() {
   const r = await api("/api/admin/contenido");
   modulos = r.modulos; streamActivo = r.stream_listo;
   $("#nivel-admin").innerHTML = NIVELES_CONT.map(([k, t]) => `<a href="#" data-nivel-admin="${k}" aria-current="${k === nivelAdmin}">${t} <span class="candado">${modulos.filter((m) => m.nivel === k).length}</span></a>`).join("");
+  pintarLibroNivel(r);
   const temas = modulos.filter((m) => m.nivel === nivelAdmin);
   $("#lista-modulos").innerHTML = temas.length ? temas.map((m, i) => `
     <section class="mod-admin">
@@ -452,6 +453,51 @@ async function cargarContenido() {
     </section>`).join("") : `<div class="vacio">Este nivel no tiene temas todavía. Crea el primero con “+ Tema”.</div>`;
   revisarProcesando();
 }
+
+/** 📕 Libro digital del nivel (29 dic 2026, pedido de Diego): él sube su PDF y los alumnos lo ven al momento. */
+function pintarLibroNivel(r) {
+  const sub = (r.manuales || {})[nivelAdmin];
+  const fab = (r.manual_fabrica || {})[nivelAdmin];
+  const mb = (n) => `${(n / 1e6).toFixed(1)} MB`;
+  $("#libro-nivel").innerHTML = `<div class="tarjeta libro-nivel" style="margin:12px 0;padding:14px 16px">
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <div style="flex:1;min-width:220px"><b>📕 Libro digital · ${esc(NOMBRE[nivelAdmin])}</b>
+        <div class="ayuda" style="margin:4px 0 0">${sub
+          ? `Los alumnos ven el que subiste el ${fechaCorta(sub.subido)}: <b>${esc(sub.archivo || "manual.pdf")}</b> (${mb(sub.tamano)}).`
+          : fab ? "Los alumnos ven el manual que cargó Asesor Sebas. Si lo mejoras, súbelo aquí y se cambia al momento."
+          : "Este nivel todavía no tiene libro digital. Sube el PDF del manual."}</div></div>
+      <label class="btn btn-azul btn-chico" style="cursor:pointer">⬆️ Subir manual (PDF)<input type="file" accept="application/pdf,.pdf" id="subir-libro" hidden></label>
+      ${sub || fab ? `<a class="btn btn-claro btn-chico" href="/clases#/n/${nivelAdmin}/manual" target="_blank" rel="noopener">Ver como alumno</a>` : ""}
+      ${sub && fab ? `<button class="btn btn-claro btn-chico" id="libro-fabrica">Regresar al anterior</button>` : ""}
+    </div>
+    <div class="ayuda" id="libro-estado" style="margin:8px 0 0"></div></div>`;
+}
+
+document.addEventListener("change", async (e) => {
+  if (e.target.id !== "subir-libro") return;
+  const f = e.target.files[0];
+  if (!f) return;
+  if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") return aviso("Tiene que ser un PDF.");
+  if (f.size > 15e6) return aviso("El PDF pesa demasiado (máx. 15 MB).");
+  $("#libro-estado").textContent = `Subiendo ${f.name}…`;
+  const fd = new FormData(); fd.append("pdf", f);
+  try {
+    const res = await fetch(`/api/admin/manual/${nivelAdmin}`, { method: "POST", body: fd, credentials: "same-origin" });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok || !j.ok) throw new Error(j.error || "No se pudo subir.");
+    aviso("Libro digital actualizado ✓ Los alumnos ya lo ven.");
+    cargarContenido();
+  } catch (err) { $("#libro-estado").textContent = ""; aviso(err.message, 6000); }
+});
+
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("#libro-fabrica");
+  if (!b) return;
+  if (b.dataset.seguro !== "1") { b.dataset.seguro = "1"; b.textContent = "¿Seguro? Toca otra vez"; return; }
+  await api(`/api/admin/manual/${nivelAdmin}`, { metodo: "DELETE" });
+  aviso("Listo: los alumnos ven otra vez el manual anterior.");
+  cargarContenido();
+});
 
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-nivel-admin]");

@@ -4,7 +4,7 @@ import { hoyLocal, sumarDias } from "./util.js";
 import { BASICO, examenFinalBasico } from "./contenido-basico.js";
 import { VOCABULARIO, examenDiagnosticoVocabulario, examenFinalVocabulario } from "./contenido-vocabulario.js";
 import { INTERMEDIO, examenFinalIntermedio } from "./contenido-intermedio.js";
-import { AVANZADO, examenFinalAvanzado } from "./contenido-avanzado.js";
+import { AVANZADO, examenFinalAvanzado, examenDiagnosticoAvanzado } from "./contenido-avanzado.js";
 
 const TABLAS = [
   `CREATE TABLE IF NOT EXISTS meta (clave TEXT PRIMARY KEY, valor TEXT)`,
@@ -132,6 +132,9 @@ const MIGRACIONES = [
   { nombre: "mig_mensajes_idx", sql: "CREATE INDEX IF NOT EXISTS idx_mensajes_alumno ON mensajes (alumno_id, id)" },
   // Imagen de apoyo en los mensajitos (23 dic 2026, Diego): una sola copia aunque se mande a todos.
   { nombre: "mig_msj_imagenes", sql: "CREATE TABLE IF NOT EXISTS mensaje_imagenes (id INTEGER PRIMARY KEY AUTOINCREMENT, datos BLOB NOT NULL, tipo TEXT NOT NULL, creado TEXT NOT NULL)" },
+  // Libro digital que sube Diego desde el panel (29 dic 2026): PDF en partes de 900 KB (ver manual-subido.js).
+  { nombre: "mig_manuales_subidos", sql: "CREATE TABLE IF NOT EXISTS manuales_subidos (nivel TEXT PRIMARY KEY, archivo TEXT, tamano INTEGER, partes INTEGER NOT NULL, subido TEXT NOT NULL)" },
+  { nombre: "mig_manual_partes", sql: "CREATE TABLE IF NOT EXISTS manual_partes (nivel TEXT NOT NULL, n INTEGER NOT NULL, datos BLOB NOT NULL, PRIMARY KEY (nivel, n))" },
   { nombre: "mig_msj_imagen_id", sql: "ALTER TABLE mensajes ADD COLUMN imagen_id INTEGER" },
   // Primer aviso de fábrica (Diego lo pidió así): la promoción de referidos con el botón Recomendar. Él lo edita o lo borra.
   { nombre: "mig_aviso_referidos", sql: "INSERT INTO avisos (titulo, texto, boton, accion, color, orden, activo, creado) VALUES ('🎁 Invita a un amigo y gana 1 mes GRATIS de asesorías', 'Por cada amigo que se inscriba con tu liga, te regalamos un mes de asesorías en vivo.', 'Recomendar', 'recomendar', 'azul', 0, 1, datetime('now'))" },
@@ -183,6 +186,7 @@ export async function asegurarTablas(env) {
   await cargarIntermedio(env);
   await cargarVocabulario(env);
   await cargarAvanzado(env);
+  await cargarDiagnosticoAvanzado(env);
   lista = true;
 }
 
@@ -306,6 +310,21 @@ async function cargarAvanzado(env) {
       env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, plan_min, orden, actualizado) VALUES (?, ?, ?, ?, 'normal', ?, ?)")
         .bind(id, l.titulo, l.texto, l.tipo, l.tipo === "examen" ? 9 : j + 1, ahora)));
   }
+}
+
+/** Examen de diagnóstico del Avanzado (29 dic 2026, pedido de Diego): tema al inicio, 32 preguntas, 10 min. UNA vez. */
+async function cargarDiagnosticoAvanzado(env) {
+  if (env.SIN_CONTENIDO_BASICO) return;
+  const ap = await env.DB.prepare("INSERT OR IGNORE INTO meta (clave, valor) VALUES ('avanzado_diag_v1', ?)").bind(new Date().toISOString()).run();
+  if (!(ap?.meta?.changes ?? ap?.changes)) return;
+  const t = "Examen de diagnóstico · Avanzado";
+  const ya = await env.DB.prepare("SELECT id FROM modulos WHERE nivel = 'avanzado' AND titulo = ?").bind(t).first();
+  if (ya) return;
+  const r = await env.DB.prepare("INSERT INTO modulos (titulo, descripcion, nivel, plan_min, orden, gratis) VALUES (?, ?, 'avanzado', 'normal', 0, 0)")
+    .bind(t, "Descubre qué tanto dominas el Avanzado antes de empezar (10 minutos).").run();
+  const id = r?.meta?.last_row_id ?? r?.lastInsertRowid;
+  await env.DB.prepare("INSERT INTO lecciones (modulo_id, titulo, texto, tipo, plan_min, orden, actualizado) VALUES (?, ?, ?, 'examen', 'normal', 9, ?)")
+    .bind(id, t, examenDiagnosticoAvanzado(), new Date().toISOString()).run();
 }
 
 /** Contenido de ejemplo para que la plataforma no arranque vacía (Diego lo borra o edita desde el panel). */

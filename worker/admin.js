@@ -3,6 +3,7 @@
 import { rutasAvisosAdmin } from "./avisos.js";
 import { rutasGrabacionesAdmin } from "./grabaciones.js";
 import { rutasMensajesAdmin } from "./mensajes.js";
+import { rutasManualAdmin, manualesSubidos } from "./manual-subido.js";
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, iso, hoyLocal, esFecha } from "./util.js";
 import { NIVELES, TIPOS, esNivel, esNivelContenido, nivelesDe, proximaAsesoria } from "./db.js";
 import { esAdmin } from "./auth.js";
@@ -13,6 +14,7 @@ import { crearSubida, estadoVideo, borrarVideo, streamListo } from "./stream.js"
 import { parsear } from "../public/s/formato.js";
 import { plantillasDe } from "../public/s/seguimiento.js";
 import { armarZip } from "./zip.js";
+import { hayPdf } from "./manual-pdf.js";
 import { bienvenidaDe, CLAVES_BIENVENIDA } from "../public/s/bienvenida.js";
 
 const bit = (v) => (v ? 1 : 0);
@@ -29,6 +31,8 @@ export async function rutasAdmin(request, env, url, r) {
   if (av) return av;
   const gr = await rutasGrabacionesAdmin(request, env, url);
   if (gr) return gr;
+  const man = await rutasManualAdmin(request, env, url);
+  if (man) return man;
   const ms = await rutasMensajesAdmin(request, env, url);
   if (ms) return ms;
   const { pathname } = url;
@@ -305,6 +309,8 @@ export async function rutasAdmin(request, env, url, r) {
     ]);
     return json({
       stream_listo: streamListo(env),
+      manuales: await manualesSubidos(env),
+      manual_fabrica: Object.fromEntries(["basico", "intermedio", "avanzado", "vocabulario"].map((n) => [n, hayPdf(n)])),
       modulos: mods.results.map((mo) => ({
         ...mo,
         videos: vids.results.filter((v) => v.modulo_id === mo.id),

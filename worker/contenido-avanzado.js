@@ -588,3 +588,15 @@ export function examenFinalAvanzado() {
   }
   return partes.join("\n");
 }
+
+/** Examen de diagnóstico del Avanzado (2 por tema = 32): distintas a las del examen final. Lleva 10 min (dice "diagnóstico"). */
+export function examenDiagnosticoAvanzado() {
+  const partes = ["# Examen de diagnóstico · Avanzado",
+    "Descubre qué tanto dominas el Avanzado antes de empezar. Tienes 10 minutos; si algo no lo sabes, déjalo en blanco."];
+  for (const t of AVANZADO) {
+    const ex = t.lecciones.find((l) => l.tipo === "examen");
+    const opcion = ex.texto.split("\n").filter((l) => l.startsWith("? "));
+    partes.push("", `## ${t.titulo}`, opcion[0], opcion[2]);
+  }
+  return partes.join("\n");
+}
