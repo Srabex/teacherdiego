@@ -1053,3 +1053,35 @@ test("examen de diagnóstico del Avanzado (29 dic 2026): 32 preguntas, 2 por tem
   assert.equal(b.filter((x) => x.t === "opcion").length, 32);
   assert.ok(b.every((x) => x.t !== "opcion" || x.ok >= 0));
 });
+
+test("acuerdo 29 dic 2026: suscripciones al 20% después de los gastos de suscripción; lo demás al 10%; cuenta de $12,000", async () => {
+  const mes = hoyLocal().slice(0, 7);
+  Object.assign(env, { COMISION_DESDE: mes, COMISION_MINIMO: "0", COMISION_SUSCRIPCION: "20", COMISION_SUSCRIPCION_DESDE: mes,
+    PLATAFORMA_TOTAL: "12000", PLATAFORMA_DESGLOSE: "Plataforma $5,000 · IA $2,000 · Teachers $5,000", PLATAFORMA_PAGADO_PREVIO: "400" });
+  const admin = await entrar("diego@demo.mx");
+  const c = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const ana = (await llamar("/api/yo", { cookie: c })).j;
+  const ahora = new Date().toISOString();
+  env.DB._db.prepare("INSERT INTO pagos (alumno_id, mp_id, monto, estado, fecha, concepto) VALUES (?, 'pay:n1', 400, 'aprobado', ?, 'nivel:basico')").run(ana.id, ahora);
+  env.DB._db.prepare("INSERT INTO pagos (alumno_id, mp_id, monto, estado, fecha, concepto) VALUES (?, 'pay:s1', 200, 'aprobado', ?, 'asesorias:basico')").run(ana.id, ahora);
+  env.DB._db.prepare("INSERT INTO pagos (alumno_id, mp_id, monto, estado, fecha, concepto) VALUES (?, 'pay:s2', 200, 'aprobado', ?, 'asesorias:basico')").run(ana.id, ahora);
+  let m = (await llamar("/api/admin/pagos", { cookie: admin })).j.cuenta.meses.find((x) => x.mes === mes);
+  assert.equal(m.suscripciones, 400);
+  assert.equal(m.comision, 40 + 80, "10% de $400 del nivel + 20% de $400 de suscripciones");
+  // Gasto de la IA del mes ($100): el 20% sale de lo que queda ($300).
+  const fd = new FormData(); fd.set("concepto", "suscripcion"); fd.set("monto", "100"); fd.set("fecha", hoyLocal());
+  fd.set("comprobante", new File([new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3])], "ia.jpg", { type: "image/jpeg" }));
+  const res = await worker.fetch(new Request("http://localhost/api/admin/pagos-asesor", { method: "POST", body: fd, headers: { Cookie: admin } }), env);
+  assert.equal(res.status, 200);
+  const r = (await llamar("/api/admin/pagos", { cookie: admin })).j;
+  m = r.cuenta.meses.find((x) => x.mes === mes);
+  assert.equal(m.gasto_suscripcion, 100);
+  assert.equal(m.comision, 40 + 60);
+  assert.equal(r.cuenta.asesor.plataforma.total, 12000);
+  assert.match(r.cuenta.asesor.plataforma.desglose, /Teachers/);
+  // Sin comprobante no se registra, y tiene candado.
+  const fd2 = new FormData(); fd2.set("concepto", "suscripcion"); fd2.set("monto", "50");
+  assert.equal((await worker.fetch(new Request("http://localhost/api/admin/pagos-asesor", { method: "POST", body: fd2, headers: { Cookie: admin } }), env)).status, 400);
+  const g = r.cuenta.asesor.pagos.find((p) => p.concepto === "suscripcion");
+  assert.equal((await llamar(`/api/admin/pagos-asesor/${g.id}`, { metodo: "DELETE", cookie: admin })).status, 403);
+});

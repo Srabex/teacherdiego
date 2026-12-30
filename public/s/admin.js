@@ -944,15 +944,16 @@ function destinoDinero(c) {
   const a = c.asesor;
   if (!a || !c.total) return "";
   const o = a.otros || {};
-  const usado = a.comision.pagado + a.comision.pendiente + (a.plataforma.abonado - a.plataforma.previo) + (o.pauta || 0) + (o.varios || 0) + (o.personal || 0);
+  const usado = a.comision.pagado + a.comision.pendiente + (a.plataforma.abonado - a.plataforma.previo) + (o.suscripcion || 0) + (o.pauta || 0) + (o.varios || 0) + (o.personal || 0);
   const partes = [
     ["Uso personal", o.personal || 0, "#6C97E8"],
+    ["Servicios de las suscripciones", o.suscripcion || 0, "#0E8C8C"],
     ["Pauta y campañas", o.pauta || 0, "#7A4FC4"],
     ["Gastos varios", o.varios || 0, "#8A8F99"],
     ["Disponible (sin anotar)", Math.max(0, c.total - usado), "#2148A0"],
-    ["10% Asesor Sebas (pagado)", a.comision.pagado, "#17804A"],
-    ["10% Asesor Sebas (por pagar)", a.comision.pendiente, "#E8A93A"],
-    ["Abonos a la plataforma", a.plataforma.abonado - a.plataforma.previo, "#C8102E"],
+    ["Comisión Asesor Sebas (pagada)", a.comision.pagado, "#17804A"],
+    ["Comisión Asesor Sebas (por pagar)", a.comision.pendiente, "#E8A93A"],
+    ["Abonos a la cuenta de Asesor Sebas", a.plataforma.abonado - a.plataforma.previo, "#C8102E"],
   ].filter(([, v]) => v > 0);
   const suma = partes.reduce((t, [, v]) => t + v, 0) || 1;
   return `<h3>¿A dónde se fue el dinero?</h3>
@@ -961,8 +962,8 @@ function destinoDinero(c) {
     <div class="destino-lista">${partes.map(([t, v, col]) => `<div><i style="background:${col}"></i>${t}<b>${p0(v)}</b><small>${Math.round((100 * v) / suma)}%</small></div>`).join("")}</div>`;
 }
 
-const SALIDA = { comision: "Asesor Sebas · comisión 10%", plataforma: "Asesor Sebas · abono a la plataforma", pauta: "Pauta y campañas", varios: "Gastos varios", personal: "Uso personal" };
-const CANDADO = { comision: true, plataforma: true };
+const SALIDA = { comision: "Asesor Sebas · comisión", plataforma: "Asesor Sebas · abono a la cuenta", suscripcion: "Servicios de las suscripciones (p. ej. la IA)", pauta: "Pauta y campañas", varios: "Gastos varios", personal: "Uso personal" };
+const CANDADO = { comision: true, plataforma: true, suscripcion: true };
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-borrar-salida]");
   if (!b || !confirm("¿Borrar esta salida?")) return;
@@ -976,8 +977,9 @@ function miPlataforma(a) {
   const p = a.plataforma, pct = Math.min(100, Math.round((100 * p.abonado) / (p.total || 1)));
   const abonos = a.pagos.filter((x) => x.concepto === "plataforma");
   return `<div class="tarjeta mi-plataforma">
-    <h3 style="margin-top:0">💳 Tu plataforma · ${p0(p.total)}</h3>
-    ${p.restante ? `<p class="mp-cifras"><span>Llevas <b>${p0(p.abonado)}</b></span><span>Te faltan <b>${p0(p.restante)}</b></span></p>` : `<p class="mp-cifras"><b>🎉 ¡Plataforma liquidada!</b></p>`}
+    <h3 style="margin-top:0">💳 Tu cuenta con Asesor Sebas · ${p0(p.total)}</h3>
+    ${p.desglose ? `<p class="ayuda" style="margin:-4px 0 8px">${esc(p.desglose)}</p>` : ""}
+    ${p.restante ? `<p class="mp-cifras"><span>Llevas <b>${p0(p.abonado)}</b></span><span>Te faltan <b>${p0(p.restante)}</b></span></p>` : `<p class="mp-cifras"><b>🎉 ¡Cuenta liquidada!</b></p>`}
     <div class="mp-barra"><span style="width:${pct}%"></span></div>
     <p class="ayuda" style="margin:6px 0 12px">Abona lo que quieras, cuando quieras: sube tu comprobante y el total baja solo. Queda con candado 🔒 y Asesor Sebas lo ve al momento.</p>
     ${p.restante ? `<button class="btn btn-rojo btn-chico" id="abono-plat" data-plat="${p.restante}">+ Subir abono con comprobante</button>` : ""}
@@ -1034,7 +1036,7 @@ document.addEventListener("click", (e) => {
     f.elements.monto.value = c === "comision" ? Number(b.dataset.com) || "" : c === "plataforma" ? Number(b.dataset.plat) || "" : "";
     f.elements.comprobante.required = sebas;
     $("#comp-label").textContent = `Comprobante (foto o PDF) · ${sebas ? "obligatorio" : "opcional"}`;
-    $("#comp-ayuda").textContent = sebas ? "Pagos a Asesor Sebas: sin comprobante no se registran y quedan con candado 🔒." : "Lo puedes borrar después si te equivocas.";
+    $("#comp-ayuda").textContent = c === "suscripcion" ? "Se descuenta de las suscripciones del mes antes de sacar el 20% de Asesor Sebas. Lleva comprobante y queda con candado 🔒." : sebas ? "Pagos a Asesor Sebas: sin comprobante no se registran y quedan con candado 🔒." : "Lo puedes borrar después si te equivocas.";
   });
   f.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -1103,7 +1105,7 @@ async function cargarPagos() {
     ${r.cuenta.meses.length ? `<div class="tabla-cuenta"><table><thead><tr><th>Mes</th><th>Pagos</th><th>Mercado Pago</th><th>Transferencia</th><th>Efectivo</th><th>Total</th><th>Asesor Sebas</th></tr></thead><tbody>
       ${r.cuenta.meses.map((m) => `<tr><td>${mesLargo(m.mes)}</td><td>${m.pagos}</td><td>${m.mercadopago ? pesos(m.mercadopago) : "$0"}</td><td>${m.transferencia ? pesos(m.transferencia) : "$0"}</td><td>${m.efectivo ? pesos(m.efectivo) : "$0"}</td><td><b>${pesos(m.total)}</b></td><td>${m.comision != null ? `${pesos(m.comision)} ${m.comision_estado === "pagado" ? `<span class="pill-ok">✓ pagado</span>` : m.comision_estado === "parcial" ? `<span class="pill-parcial">abonado ${pesos(m.comision_pagada)}</span>` : m.comision ? `<span class="pill-pend">pendiente</span>` : ""}` : `<span class="sub">${m.comision_10 ? pesos(m.comision_10) : "$0"} · aún no aplica</span>`}</td></tr>`).join("")}
     </tbody></table></div>` : ""}
-    <p class="ayuda" style="margin-top:6px">Asesor Sebas: ${r.cuenta.comision.porcentaje}% de lo que entra en el mes${r.cuenta.comision.minimo ? `, mínimo ${pesos(r.cuenta.comision.minimo)}` : ""}, ${r.cuenta.comision.desde ? `desde ${mesLargo(r.cuenta.comision.desde)}` : "en cuanto se liquiden los $5,000 de la plataforma"}. Las cortesías no cuentan.</p>
+    <p class="ayuda" style="margin-top:6px">Asesor Sebas: ${r.cuenta.comision.porcentaje}% de lo que entra en el mes${r.cuenta.comision.suscripcion_desde ? ` (las suscripciones mensuales, desde ${mesLargo(r.cuenta.comision.suscripcion_desde)}: ${r.cuenta.comision.suscripcion}% de lo que queda después de restar los servicios de las suscripciones)` : ""}${r.cuenta.comision.minimo ? `, mínimo ${pesos(r.cuenta.comision.minimo)}` : ""}, ${r.cuenta.comision.desde ? `desde ${mesLargo(r.cuenta.comision.desde)}` : "en cuanto se liquiden los $5,000 de la plataforma"}. Las cortesías no cuentan.</p>
     ${r.cuenta.lista_cortesias?.length ? `<details class="cortesias-lista"><summary><b>Cortesías y por qué (${r.cuenta.lista_cortesias.length})</b></summary><div class="lista">${r.cuenta.lista_cortesias.map((c) => `<div class="fila" style="cursor:default"><div><div class="nom">${esc(c.nombre || "—")}</div><div class="sub">${fechaCorta(c.fecha)} · ${concepto(c.concepto)}</div></div><div class="sub" style="grid-column:span 2">${c.nota ? `“${esc(c.nota)}”` : "<i>sin razón (anterior al 12 dic)</i>"}</div></div>`).join("")}</div></details>` : ""}
     <div class="fila-btns" style="margin:10px 0 22px"><button class="btn btn-azul btn-chico" id="bajar-cuenta">Descargar estado de cuenta (Excel)</button></div>
     ${destinoDinero(r.cuenta)}

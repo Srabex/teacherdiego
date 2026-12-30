@@ -23,7 +23,10 @@ const nivel = (v) => (esNivelContenido(v) ? v : "basico"); // temas: incluye Voc
 const tipo = (v) => (TIPOS.includes(v) ? v : "actividad");
 const hora = (v, def) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || "")) ? String(v) : def);
 
-const CONCEPTOS_SALIDA = ["comision", "plataforma", "pauta", "varios", "personal"];
+// "suscripcion" (29 dic 2026): lo que cobran los servicios que se meten solo para las suscripciones mensuales (p. ej. la IA);
+// se descuenta antes de sacar el 20% de Asesor Sebas. Lleva comprobante y candado como los pagos a Asesor Sebas.
+const CONCEPTOS_SALIDA = ["comision", "plataforma", "suscripcion", "pauta", "varios", "personal"];
+const CON_CANDADO = ["comision", "plataforma", "suscripcion"];
 
 export async function rutasAdmin(request, env, url, r) {
   if (!r.admin) throw new Publico("Esta sección es solo para el administrador.", 403, "no_admin");
@@ -447,7 +450,7 @@ export async function rutasAdmin(request, env, url, r) {
     try { f = await request.formData(); } catch { throw new Publico("Datos inválidos."); }
     const concepto = CONCEPTOS_SALIDA.includes(f.get("concepto")) ? f.get("concepto") : null;
     if (!concepto) throw new Publico("¿A dónde se fue el dinero?");
-    const deSebas = concepto === "comision" || concepto === "plataforma";
+    const deSebas = CON_CANDADO.includes(concepto);
     const monto = Math.round(Number(f.get("monto")));
     if (!(monto > 0) || monto > 1_000_000) throw new Publico("Escribe el monto que pagaste.");
     const fecha = esFecha(f.get("fecha")) ? f.get("fecha") : hoy;
@@ -466,17 +469,17 @@ export async function rutasAdmin(request, env, url, r) {
   if ((mm = /^\/api\/admin\/pagos-asesor\/(\d+)$/.exec(pathname)) && m === "DELETE") {
     const p = await env.DB.prepare("SELECT concepto FROM pagos_asesor WHERE id = ?").bind(mm[1]).first();
     if (!p) throw new Publico("No encontrado.", 404);
-    if (p.concepto === "comision" || p.concepto === "plataforma") throw new Publico("Los pagos a Asesor Sebas tienen candado: no se pueden quitar.", 403, "candado");
+    if (CON_CANDADO.includes(p.concepto)) throw new Publico("Este movimiento tiene candado: no se puede quitar.", 403, "candado");
     await env.DB.prepare("DELETE FROM pagos_asesor WHERE id = ?").bind(mm[1]).run();
     return json({ ok: true });
   }
   // Todos los comprobantes de pagos a Asesor Sebas (10% y abonos) en un .zip, por mes (23 dic 2026, para Claridad/Brigthon).
   if (pathname === "/api/admin/pagos-asesor/zip" && m === "GET") {
     const mes = /^\d{4}-\d{2}$/.test(url.searchParams.get("mes") || "") ? url.searchParams.get("mes") : null;
-    const { results } = await env.DB.prepare(`SELECT id, fecha, concepto, monto, archivo, archivo_tipo FROM pagos_asesor WHERE concepto IN ('comision','plataforma') AND archivo IS NOT NULL ${mes ? "AND substr(fecha, 1, 7) = ?" : ""} ORDER BY fecha, id`).bind(...(mes ? [mes] : [])).all();
+    const { results } = await env.DB.prepare(`SELECT id, fecha, concepto, monto, archivo, archivo_tipo FROM pagos_asesor WHERE concepto IN ('comision','plataforma','suscripcion') AND archivo IS NOT NULL ${mes ? "AND substr(fecha, 1, 7) = ?" : ""} ORDER BY fecha, id`).bind(...(mes ? [mes] : [])).all();
     if (!results.length) throw new Publico(mes ? "Ese mes no tiene comprobantes." : "Todavía no hay comprobantes.", 404);
     const zip = armarZip(results.map((p) => ({
-      nombre: `${String(p.fecha).slice(0, 10)} ${p.concepto === "comision" ? "Comision 10%" : "Abono plataforma"} $${p.monto} #${p.id}${p.archivo_tipo === "application/pdf" ? ".pdf" : p.archivo_tipo === "image/png" ? ".png" : ".jpg"}`,
+      nombre: `${String(p.fecha).slice(0, 10)} ${p.concepto === "comision" ? "Comision" : p.concepto === "suscripcion" ? "Gasto suscripciones" : "Abono cuenta"} $${p.monto} #${p.id}${p.archivo_tipo === "application/pdf" ? ".pdf" : p.archivo_tipo === "image/png" ? ".png" : ".jpg"}`,
       datos: p.archivo instanceof Uint8Array ? p.archivo : new Uint8Array(p.archivo),
     })));
     return new Response(zip, { headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="Teacher Diego - comprobantes ${mes || "todos"}.zip"`, "Cache-Control": "private, no-store" } });
@@ -508,23 +511,36 @@ export async function rutasAdmin(request, env, url, r) {
       if (md === "cortesía" || !monto) { cortesias++; continue; }
       total += monto; pagaron.add(p.alumno_id);
       const k = String(p.fecha).slice(0, 7);
-      const x = meses.get(k) || { mes: k, pagos: 0, total: 0, mercadopago: 0, transferencia: 0, efectivo: 0 };
+      const x = meses.get(k) || { mes: k, pagos: 0, total: 0, mercadopago: 0, transferencia: 0, efectivo: 0, suscripciones: 0 };
       x.pagos++; x.total += monto; x[md] += monto;
+      if (String(p.concepto || "").startsWith("asesorias")) x.suscripciones += monto;
       meses.set(k, x);
     }
-    // Comisión Asesor Sebas (acuerdo del 12 dic 2026): 10% de lo que entra, mínimo $400 al mes, desde que se liquida la plataforma
-    // (var COMISION_DESDE = "AAAA-MM"; vacío = todavía no empieza y solo se muestra el 10% de referencia).
+    // Comisión Asesor Sebas (acuerdo del 12 dic 2026): 10% de lo que entra (var COMISION_DESDE = primer mes que aplica).
+    // Acuerdo del 29 dic 2026: desde COMISION_SUSCRIPCION_DESDE, las suscripciones mensuales (concepto asesorias) pagan
+    // COMISION_SUSCRIPCION (20%) sobre lo que queda después de restar los gastos de suscripción del mes (salidas "suscripcion");
+    // todo lo demás sigue en 10% sobre lo que paga el alumno.
     const porc = Number(env.COMISION_PORCENTAJE || 10), minimo = Number(env.COMISION_MINIMO ?? 0) || 0, desde = env.COMISION_DESDE || "";
+    const porcSus = Number(env.COMISION_SUSCRIPCION || 20), desdeSus = env.COMISION_SUSCRIPCION_DESDE || "";
+    const pa = (await env.DB.prepare("SELECT id, fecha, concepto, monto, referencia, archivo_tipo, archivo_nombre, creado_por, creado FROM pagos_asesor ORDER BY fecha, id").all()).results;
+    const gastoSusMes = {};
+    for (const g of pa.filter((p) => p.concepto === "suscripcion")) { const k = String(g.fecha).slice(0, 7); gastoSusMes[k] = (gastoSusMes[k] || 0) + (Number(g.monto) || 0); }
+    for (const k of Object.keys(gastoSusMes)) if (!meses.has(k)) meses.set(k, { mes: k, pagos: 0, total: 0, mercadopago: 0, transferencia: 0, efectivo: 0, suscripciones: 0 });
     for (const x of meses.values()) {
       x.comision_10 = Math.round((x.total * porc) / 100);
+      if (desdeSus && x.mes >= desdeSus) {
+        x.gasto_suscripcion = gastoSusMes[x.mes] || 0;
+        const neto = Math.max(0, x.suscripciones - x.gasto_suscripcion);
+        x.comision_suscripcion = Math.round((neto * porcSus) / 100);
+        x.comision_10 = Math.round(((x.total - x.suscripciones) * porc) / 100) + x.comision_suscripcion;
+      }
       x.comision = desde && x.mes >= desde ? Math.max(minimo, x.comision_10) : null;
     }
     // Pagos a Asesor Sebas: lo pagado de comisión se reparte del mes más viejo al más nuevo (palomita por mes).
     const listaCortesias = todos.results.filter((p) => medio(p) === "cortesía" || !(Number(p.monto) > 0)).map((p) => ({ fecha: p.fecha, nombre: p.nombre, concepto: p.concepto, nota: p.nota || "" })).reverse();
-    const pa = (await env.DB.prepare("SELECT id, fecha, concepto, monto, referencia, archivo_tipo, archivo_nombre, creado_por, creado FROM pagos_asesor ORDER BY fecha, id").all()).results;
     const pagadoCom = pa.filter((p) => p.concepto === "comision").reduce((t, p) => t + (Number(p.monto) || 0), 0);
     const abonos = pa.filter((p) => p.concepto === "plataforma").reduce((t, p) => t + (Number(p.monto) || 0), 0);
-    const otros = Object.fromEntries(["pauta", "varios", "personal"].map((k) => [k, pa.filter((p) => p.concepto === k).reduce((t, p) => t + (Number(p.monto) || 0), 0)]));
+    const otros = Object.fromEntries(["suscripcion", "pauta", "varios", "personal"].map((k) => [k, pa.filter((p) => p.concepto === k).reduce((t, p) => t + (Number(p.monto) || 0), 0)]));
     let resto = pagadoCom, comTotal = 0;
     for (const x of [...meses.values()].sort((a, b) => a.mes.localeCompare(b.mes))) {
       if (x.comision == null) continue;
@@ -536,11 +552,11 @@ export async function rutasAdmin(request, env, url, r) {
     const totalPlat = Number(env.PLATAFORMA_TOTAL || 5000), previo = Number(env.PLATAFORMA_PAGADO_PREVIO || 0);
     const asesor = {
       comision: { total: comTotal, pagado: pagadoCom, pendiente: Math.max(0, comTotal - pagadoCom), adelantado: Math.max(0, pagadoCom - comTotal) },
-      plataforma: { total: totalPlat, previo, abonado: previo + abonos, restante: Math.max(0, totalPlat - previo - abonos) },
+      plataforma: { total: totalPlat, previo, abonado: previo + abonos, restante: Math.max(0, totalPlat - previo - abonos), desglose: env.PLATAFORMA_DESGLOSE || "" },
       otros,
       pagos: pa.reverse(),
     };
-    const cuenta = { lista_cortesias: listaCortesias, asesor, total, alumnos: pagaron.size, cortesias, comision: { porcentaje: porc, minimo, desde }, meses: [...meses.values()].reverse(),
+    const cuenta = { lista_cortesias: listaCortesias, asesor, total, alumnos: pagaron.size, cortesias, comision: { porcentaje: porc, minimo, desde, suscripcion: porcSus, suscripcion_desde: desdeSus }, meses: [...meses.values()].reverse(),
       movimientos: todos.results.map((p) => ({ fecha: p.fecha, nombre: p.nombre, concepto: p.concepto, monto: Number(p.monto) || 0, medio: medio(p), nota: p.nota || "" })).reverse() };
     return json({
       cuenta,
