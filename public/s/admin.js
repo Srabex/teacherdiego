@@ -69,7 +69,7 @@ function pintarAlumnos() {
     <div class="fila" data-alumno="${a.id}">
       <div><div class="nom"><span class="semaforo" style="background:${a.baja ? "#9AA0AA" : a.asesorias.length ? "#1E7B4F" : a.niveles.length ? "#2148A0" : "#C8102E"}"></span>${esc(a.nombre)}${sinLeerMsj[a.id] ? ` <span class="pill msj">✉️ ${sinLeerMsj[a.id]}</span>` : ""}</div>
         <div class="sub">${esc(a.correo)}${a.asesorias.length ? ` · asesorías: ${a.asesorias.map((n) => NOMBRE[n]).join(", ")}` : ""}</div>
-        ${a.notas ? `<div class="nota-lista">📝 ${esc(a.notas)}</div>` : ""}
+        ${a.notas ? `<div class="nota-lista">📝 ${esc(a.notas)}</div>` : ""}${a.estrellas ? `<div class="sub">⭐ ${a.estrellas} estrella${a.estrellas === 1 ? "" : "s"}</div>` : ""}
         <div class="segs">${SEG_ALUMNO.map(([k, t]) => `<button type="button" class="seg${a["seg_" + k] ? " hecho" : ""}" data-seg-alumno="${a.id}" data-campo="${k}" title="Toca para marcar o desmarcar">${a["seg_" + k] ? "✓" : "○"} ${t}</button>`).join("")}</div></div>
       <div class="ocultar-cel">${a.cortesia ? `<span class="pill cortesia">Cortesía</span>` : ""}</div>
       <div>${a.baja ? `<span class="pill gris">Baja</span>` : a.niveles.length ? a.niveles.map((n) => pillNivel(n)).join(" ") : `<span class="pill no">Sin comprar</span>`}</div>
@@ -241,6 +241,8 @@ $("#at-form")?.addEventListener("submit", async (e) => {
   finally { btn.disabled = false; btn.textContent = "📣 Mandar por la plataforma a todos"; }
 });
 
+let hayCambiosEstrellas = false;
+$("#dlg").addEventListener("close", () => { if (hayCambiosEstrellas) { hayCambiosEstrellas = false; cargarAlumnos(); } });
 async function fichaAlumno(id) {
   const d = await api(`/api/admin/alumnos/${id}/detalle`);
   const a = d.alumno;
@@ -253,6 +255,7 @@ async function fichaAlumno(id) {
       <dt>Actividades</dt><dd>${d.actividades.length} distintas · ${d.actividades.reduce((s, x) => s + x.intentos, 0)} intentos</dd>
       <dt>Sesión</dt><dd>${d.sesiones.length ? `Abierta (${esc((d.sesiones[0].dispositivo || "").slice(0, 40))}…)` : "Sin sesión"}</dd>
     </dl>
+    <div class="estrellas-admin" id="estrellas-admin"></div>
     <h3 style="margin-top:8px">Niveles</h3>
     <div class="lista">${NIVELES.map(([n, t]) => {
       const c = compras[n];
@@ -298,6 +301,35 @@ async function fichaAlumno(id) {
   `);
   // Mensajitos (14 dic 2026): el hilo se carga aparte; al abrirlo quedan leídos los del alumno.
   const pintarHiloAdmin = (lista) => { $("#hilo-admin").innerHTML = lista.length ? lista.map((m) => `<div class="burbuja ${m.de === "diego" ? "de-mi" : "de-diego"}"><div class="quien">${m.de === "diego" ? "Tú" : esc(a.nombre)} · ${fechaCorta(m.creado)}${m.de === "diego" ? (m.leido ? " · leído ✓" : " · sin leer") : ""}</div>${m.imagen_id ? `<img class="msj-img" src="/api/mensajes/imagen/${m.imagen_id}" alt="" loading="lazy">` : ""}${esc(m.texto)}</div>`).join("") : `<p class="ayuda">Sin mensajes todavía. Mándale uno: lo ve al entrar a su plataforma y te puede contestar.</p>`; $("#hilo-admin").scrollTop = 1e6; };
+  // ⭐ Estrellas de recompensa (30 dic 2026, Diego): se las da al final de la asesoría en vivo; el alumno ve su total.
+  const pintarEstrellas = (e) => {
+    $("#estrellas-admin").innerHTML = `
+      <div class="est-cab"><b>⭐ Estrellas de recompensa</b><span class="est-total">${e.total}</span></div>
+      <div class="est-dar">
+        <input id="est-motivo" maxlength="80" value="Asesoría en vivo" aria-label="Motivo">
+        ${[1, 2, 3, 5].map((n) => `<button type="button" class="btn btn-azul btn-chico" data-est="${n}">+${n} ⭐</button>`).join("")}
+        <button type="button" class="btn btn-claro btn-chico" data-est="otra">Otra cantidad</button>
+      </div>
+      ${e.historial.length ? `<div class="est-hist">${e.historial.map((h) => `<div><span class="${h.cantidad < 0 ? "menos" : ""}">${h.cantidad > 0 ? "+" : ""}${h.cantidad} ⭐</span> ${esc(h.motivo || "")} <small>${fechaCorta(h.creado)}</small> <button type="button" class="est-quitar" data-est-borrar="${h.id}" title="Deshacer este movimiento">✕</button></div>`).join("")}</div>` : `<p class="ayuda" style="margin:6px 0 0">Todavía no tiene estrellas. Dáselas al final de su asesoría en vivo; las ve arriba de sus avisos.</p>`}`;
+  };
+  pintarEstrellas(d.estrellas || { total: 0, historial: [] });
+  $("#estrellas-admin").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-est],[data-est-borrar]");
+    if (!b) return;
+    try {
+      let r;
+      if (b.dataset.estBorrar) {
+        if (!confirm("¿Deshacer este movimiento de estrellas?")) return;
+        r = await api(`/api/admin/estrellas/${b.dataset.estBorrar}`, { metodo: "DELETE" });
+      } else {
+        let n = b.dataset.est;
+        if (n === "otra") { n = prompt("¿Cuántas estrellas? (para quitar, ponlas con menos: -2)", "10"); if (n == null) return; }
+        r = await api(`/api/admin/alumnos/${id}/estrellas`, { metodo: "POST", datos: { cantidad: Number(n), motivo: $("#est-motivo").value } });
+        aviso(`${Number(n) > 0 ? `+${Number(n)}` : n} ⭐ para ${String(a.nombre || "").split(" ")[0]} · ahora tiene ${r.estrellas.total}`);
+      }
+      pintarEstrellas(r.estrellas); hayCambiosEstrellas = true;
+    } catch (err) { aviso(err.message); }
+  });
   api(`/api/admin/alumnos/${id}/mensajes`).then((r) => { pintarHiloAdmin(r.mensajes); if (sinLeerMsj[id]) { sinLeerMsj[id] = 0; pintarAlumnos(); } }).catch(() => {});
   $("#f-msj-admin").addEventListener("click", (e) => { const t = e.target.closest("[data-rapido]"); if (t) { e.currentTarget.texto.value = t.dataset.rapido; e.currentTarget.texto.focus(); } });
   $("#f-msj-admin").addEventListener("submit", async (e) => {

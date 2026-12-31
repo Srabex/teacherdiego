@@ -386,3 +386,23 @@ body.en-juego footer, body.en-juego #avisos { display: none; }
 .juego-salir { display: none; position: absolute; top: 10px; left: 10px; z-index: 2; background: rgba(19, 35, 63, .75); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font: 600 .9rem "Poppins", sans-serif; cursor: pointer; }
 .juego-caja.lleno .juego-salir { display: block; }
 body.juego-lleno { overflow: hidden; }
+
+/* ⭐ Estrellas de recompensa (30 dic 2026) */
+.estrellas-admin { background: #FFF8E1; border: 1px solid #F3DC8A; border-radius: 14px; padding: 12px 14px; margin: 10px 0 14px; }
+.est-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.est-total { font: 700 1.6rem "Lora", Georgia, serif; color: #B07800; }
+.est-total::before { content: "⭐ "; font-size: 1.1rem; }
+.est-dar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.est-dar input { flex: 1 1 160px; min-width: 140px; margin: 0; }
+.est-hist { margin-top: 8px; display: grid; gap: 4px; font-size: .9rem; max-height: 160px; overflow: auto; }
+.est-hist span { font-weight: 700; color: #B07800; display: inline-block; min-width: 52px; }
+.est-hist span.menos { color: var(--rojo); }
+.est-hist small { color: var(--gris); }
+.est-quitar { background: none; border: 0; color: var(--gris); cursor: pointer; padding: 0 4px; }
+.mis-estrellas { display: flex; align-items: center; gap: 14px; background: linear-gradient(135deg, #FFF4CC, #FFE9A3); border: 1px solid #F0D27A; border-radius: 16px; padding: 12px 16px; margin: 0 0 14px; }
+.mis-estrellas .num { font: 700 2rem "Lora", Georgia, serif; color: #8A5A00; line-height: 1; white-space: nowrap; }
+.mis-estrellas .num span { font-size: 1.6rem; }
+.mis-estrellas b { color: var(--marino); display: block; }
+.mis-estrellas p { margin: 2px 0 0; color: #6B5A2E; font-size: .9rem; }
+.mis-estrellas.nueva { animation: brillo-estrella 1.2s ease 2; }
+@keyframes brillo-estrella { 50% { box-shadow: 0 0 0 6px rgba(240, 190, 40, .35); transform: scale(1.01); } }

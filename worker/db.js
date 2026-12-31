@@ -142,6 +142,9 @@ const MIGRACIONES = [
   // Reto de juego (30 dic 2026, Sebas): Diego decide qué juegos se pueden jugar gratis, sin cuenta, desde una liga de reto.
   { nombre: "mig_juegos_en_retos", sql: "ALTER TABLE juegos ADD COLUMN en_retos INTEGER DEFAULT 1" },
   // Secciones nuevas que crea Diego (30 dic 2026, ej. "Patrones"): funcionan como Vocabulario (de regalo con cualquier nivel).
+  // Estrellas de recompensa (30 dic 2026, Diego): un renglón por movimiento; el total es la suma.
+  { nombre: "mig_estrellas", sql: "CREATE TABLE IF NOT EXISTS estrellas (id INTEGER PRIMARY KEY AUTOINCREMENT, alumno_id INTEGER NOT NULL, cantidad INTEGER NOT NULL, motivo TEXT, creado TEXT)" },
+  { nombre: "mig_estrellas_idx", sql: "CREATE INDEX IF NOT EXISTS idx_estrellas_alumno ON estrellas (alumno_id)" },
   { nombre: "mig_secciones", sql: "CREATE TABLE IF NOT EXISTS secciones (clave TEXT PRIMARY KEY, nombre TEXT NOT NULL, descripcion TEXT, orden INTEGER DEFAULT 100, publicado INTEGER DEFAULT 1, creado TEXT)" },
   { nombre: "mig_msj_imagen_id", sql: "ALTER TABLE mensajes ADD COLUMN imagen_id INTEGER" },
   // Primer aviso de fábrica (Diego lo pidió así): la promoción de referidos con el botón Recomendar. Él lo edita o lo borra.

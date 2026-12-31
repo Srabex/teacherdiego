@@ -5,6 +5,7 @@ import { rutasGrabacionesAdmin } from "./grabaciones.js";
 import { rutasMensajesAdmin } from "./mensajes.js";
 import { rutasManualAdmin, manualesSubidos } from "./manual-subido.js";
 import { rutasJuegosAdmin, juegosAdmin } from "./juegos.js";
+import { rutasEstrellasAdmin, estrellasDe } from "./estrellas.js";
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, iso, hoyLocal, esFecha } from "./util.js";
 import { NIVELES, TIPOS, esNivel, esNivelContenido, nivelesDe, proximaAsesoria, SECCIONES, cargarSecciones, claveSeccion, esSeccionExtra } from "./db.js";
 import { esAdmin } from "./auth.js";
@@ -41,6 +42,8 @@ export async function rutasAdmin(request, env, url, r) {
   if (jg) return jg;
   const ms = await rutasMensajesAdmin(request, env, url);
   if (ms) return ms;
+  const es = await rutasEstrellasAdmin(env, request, url.pathname, request.method);
+  if (es) return es;
   const { pathname } = url;
   const m = request.method;
   const hoy = hoyLocal();
@@ -52,7 +55,8 @@ export async function rutasAdmin(request, env, url, r) {
       env.DB.prepare(
         `SELECT a.*, (SELECT COUNT(*) FROM pagos p WHERE p.alumno_id = a.id) AS pagos,
                 (SELECT COUNT(*) FROM intentos x WHERE x.alumno_id = a.id) AS intentos,
-                (SELECT COUNT(*) FROM referidos r WHERE r.referidor_id = a.id) AS referidos
+                (SELECT COUNT(*) FROM referidos r WHERE r.referidor_id = a.id) AS referidos,
+                (SELECT COALESCE(SUM(e.cantidad), 0) FROM estrellas e WHERE e.alumno_id = a.id) AS estrellas
          FROM alumnos a ORDER BY a.baja, a.nombre COLLATE NOCASE`,
       ).all(),
       env.DB.prepare("SELECT * FROM compras").all(),
@@ -164,6 +168,7 @@ export async function rutasAdmin(request, env, url, r) {
       recomendo, referidos: refs.results,
       alumno: a, niveles: await nivelesDe(env, a, false, hoy), compras: compras.results,
       pagos: pagos.results, actividades: acts.results.map((x) => ({ ...x, mejor: x.mejor == null ? null : Math.round(x.mejor) })), sesiones: ses.results,
+      estrellas: await estrellasDe(env, a.id),
     });
   }
 

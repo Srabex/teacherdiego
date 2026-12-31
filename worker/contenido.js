@@ -1,6 +1,7 @@
 // Lo que ve el alumno: sus niveles, y en cada nivel 3 pestañas (Clase, Actividades, Manual) + sus asesorías en vivo.
 // Solo se manda el video, la actividad o el manual si el alumno compró ese nivel.
 import { datosRef } from "./referidos.js";
+import { estrellasDe } from "./estrellas.js";
 import { rutasAvisosAlumno } from "./avisos.js";
 import { rutasGrabacionesAlumno } from "./grabaciones.js";
 import { rutasMensajesAlumno } from "./mensajes.js";
@@ -37,7 +38,7 @@ export async function rutasAlumno(request, env, url, r) {
     // 23 dic 2026 (Diego): si ya hizo su examen de ubicación, lo mostramos arriba de los niveles con su recomendación.
     const ex = await env.DB.prepare("SELECT aciertos, total, nivel, fecha FROM ubicacion WHERE correo = ? COLLATE NOCASE AND total > 0 ORDER BY id DESC LIMIT 1").bind(r.a.correo).first().catch(() => null);
     const examen = ex ? { porcentaje: Math.round((100 * ex.aciertos) / ex.total), nivel: ex.nivel, fecha: ex.fecha } : null;
-    return json({ ...publicoYo(r), ref: await datosRef(env, r.a), precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: datosTransferencia(env), examen, mi_whatsapp: r.a.whatsapp || "" });
+    return json({ ...publicoYo(r), ref: await datosRef(env, r.a), precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: datosTransferencia(env), examen, mi_whatsapp: r.a.whatsapp || "", estrellas: await estrellasDe(env, r.a.id, 5) });
   }
 
   if (pathname === "/api/catalogo" && m === "GET") {

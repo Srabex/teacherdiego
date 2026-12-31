@@ -1193,3 +1193,25 @@ test("secciones nuevas (30 dic 2026): Diego crea 'Patrones' y se abre de regalo 
   assert.equal((await llamar("/api/admin/secciones", { metodo: "POST", cookie: ana, datos: { nombre: "X" } })).status, 403);
   assert.equal((await llamar("/api/admin/secciones/vocabulario", { metodo: "DELETE", cookie: admin })).status, 404);
 });
+
+test("estrellas de recompensa (30 dic 2026): Diego da y quita estrellas; el alumno ve su total", async () => {
+  const admin = await entrar("diego@demo.mx");
+  const ana = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const anaId = (await llamar("/api/yo", { cookie: ana })).j.id;
+  assert.equal((await llamar("/api/yo", { cookie: ana })).j.estrellas.total, 0);
+  let r = await llamar(`/api/admin/alumnos/${anaId}/estrellas`, { metodo: "POST", cookie: admin, datos: { cantidad: 5, motivo: "Asesoría en vivo" } });
+  assert.equal(r.status, 200); assert.equal(r.j.estrellas.total, 5);
+  r = await llamar(`/api/admin/alumnos/${anaId}/estrellas`, { metodo: "POST", cookie: admin, datos: { cantidad: 3 } });
+  assert.equal(r.j.estrellas.total, 8);
+  assert.equal((await llamar(`/api/admin/alumnos/${anaId}/estrellas`, { metodo: "POST", cookie: admin, datos: { cantidad: -20 } })).status, 400);
+  assert.equal((await llamar(`/api/admin/alumnos/${anaId}/estrellas`, { metodo: "POST", cookie: admin, datos: { cantidad: 0 } })).status, 400);
+  assert.equal((await llamar(`/api/admin/alumnos/${anaId}/estrellas`, { metodo: "POST", cookie: ana, datos: { cantidad: 50 } })).status, 403);
+  // Deshacer el +3.
+  r = await llamar(`/api/admin/estrellas/${r.j.estrellas.historial[0].id}`, { metodo: "DELETE", cookie: admin });
+  assert.equal(r.j.estrellas.total, 5);
+  const yo = (await llamar("/api/yo", { cookie: ana })).j;
+  assert.equal(yo.estrellas.total, 5); assert.equal(yo.estrellas.historial[0].motivo, "Asesoría en vivo");
+  const lista = (await llamar("/api/admin/alumnos", { cookie: admin })).j.alumnos;
+  assert.equal(lista.find((a) => a.id === anaId).estrellas, 5);
+  assert.equal((await llamar(`/api/admin/alumnos/${anaId}/detalle`, { cookie: admin })).j.estrellas.total, 5);
+});

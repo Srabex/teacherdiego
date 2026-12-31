@@ -48,6 +48,7 @@ async function iniciar() {
 
   await cargar();
   $("#cargando").hidden = true;
+  pintarEstrellas();
   cargarAvisos();
   revisarMensajes();
   if (location.hash === "#mensajes") abrirMensajes();
@@ -727,6 +728,22 @@ document.addEventListener("click", (e) => { if (e.target.closest("[data-abrir-cu
 
 // ---------- Avisos (14 dic 2026, Diego): banner arriba de la asesoría; rota cada 5 s. Los da de alta en panel → Avisos. ----------
 let avisoTimer = null;
+/** ⭐ Estrellas de recompensa (30 dic 2026, Diego): se las da en las asesorías en vivo; aquí ve su total, arriba de los avisos.
+ *  Si tiene más que la última vez que entró, se festeja. */
+function pintarEstrellas() {
+  const e = yo.estrellas; const caja = $("#mis-estrellas");
+  if (!e || !caja) return;
+  let antes = null;
+  try { antes = localStorage.getItem(`td_estrellas_${yo.id}`); localStorage.setItem(`td_estrellas_${yo.id}`, String(e.total)); } catch {}
+  const ganadas = antes != null ? e.total - Number(antes) : 0;
+  const ult = e.historial?.[0];
+  caja.innerHTML = `<div class="num"><span>⭐</span> ${e.total}</div>
+    <div><b>${e.total ? `Tienes ${e.total} estrella${e.total === 1 ? "" : "s"} de recompensa` : "Estrellas de recompensa"}</b>
+    <p>${ganadas > 0 ? `🎉 ¡Ganaste ${ganadas} nueva${ganadas === 1 ? "" : "s"}${ult?.motivo ? ` · ${esc(ult.motivo)}` : ""}! ` : ""}${e.total ? "Gánalas en tus asesorías en vivo con Teacher Diego y junta más para tus premios." : "Gánalas participando en las asesorías en vivo con Teacher Diego y cámbialas por premios."}</p></div>`;
+  caja.classList.toggle("nueva", ganadas > 0);
+  caja.hidden = false;
+}
+
 async function cargarAvisos() {
   let lista = [];
   try { lista = (await api("/api/avisos")).avisos || []; } catch { return; }
