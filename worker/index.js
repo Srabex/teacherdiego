@@ -19,6 +19,7 @@ const SEGURIDAD = {
 
 import { paginaVerificar } from "./certificado.js";
 import { servirJuego, paginaReto } from "./juegos.js";
+import { servirMaterial } from "./material.js";
 
 export default {
   // Recordatorios de vencimiento (nivel y asesorías) una vez al día.
@@ -61,6 +62,10 @@ export default {
     // Minijuegos (30 dic 2026): el .html del juego, solo para quien tiene el nivel y solo dentro de un iframe de este sitio.
     const jv = /^\/juegos\/(\d+)\/?$/.exec(url.pathname);
     if (jv) { await asegurarTablas(env); return servirJuego(env, await sesionActual(env, request), jv[1]); }
+
+    // Material descargable del tema (31 dic 2026): PDF para ver o imprimir; ?bajar=1 lo descarga.
+    const mv = /^\/material\/(\d+)(?:\/[^/]*)?\/?$/.exec(url.pathname);
+    if (mv) { await asegurarTablas(env); return servirMaterial(env, await sesionActual(env, request), mv[1], url); }
 
     // Reto de un juego (30 dic 2026): teacherdiego.com/reto/1/ANA23 → el amigo juega sin cuenta y compara con Ana.
     const rt = /^\/reto\/(\d+)(?:\/([A-Za-z0-9]{2,14}))?\/?$/.exec(url.pathname);

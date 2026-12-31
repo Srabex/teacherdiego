@@ -314,10 +314,19 @@ const esFinal = (t) => /^Examen final/i.test(t.titulo);
 // Temas que solo son examen (ubicación/diagnóstico del nivel, 13 dic 2026): no tienen clase, van solo en Actividades.
 const soloExamen = (t) => /^\s*★?\s*examen/i.test(t.titulo) && !t.videos.length;
 
+// Material descargable del tema (31 dic 2026, Diego): el PDF se abre en otra pestaña para verlo, imprimirlo o descargarlo.
+const TIPO_MAT = { pdf: "PDF", png: "Imagen", jpg: "Imagen", jpeg: "Imagen", webp: "Imagen", doc: "Word", docx: "Word", xls: "Excel", xlsx: "Excel", ppt: "PowerPoint", pptx: "PowerPoint", mp3: "Audio" };
+const pesoMat = (b) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
+const filaMaterial = (m) => `<li><a class="item item-material" href="/material/${m.id}" target="_blank" rel="noopener">
+    <span class="ico material">📄</span>
+    <span class="titulo">${esc(m.titulo)}<small class="sub" style="display:block">${TIPO_MAT[m.ext] || "Archivo"} · ${pesoMat(m.tamano || 0)}${m.ext === "pdf" ? " · para descargar e imprimir" : ""}</small></span>
+    <span class="meta">${["pdf", "png", "jpg", "jpeg", "webp", "mp3"].includes(m.ext) ? "Abrir ↗" : "Descargar ⬇"}</span>
+  </a></li>`;
+
 function pestanaClase(n) {
   return conTemas(n, (t) => `<article class="modulo">${cabTema(n, t)}<ul class="items">
     ${t.videos.map((v) => `<li><a class="item" href="#/video/${v.id}"><span class="ico video">▶</span><span class="titulo">${esc(v.titulo)}</span><span class="meta">${v.minutos ? `${v.minutos} min` : "Clase"}</span></a></li>`).join("")
-      || `<li class="vacio" style="padding:14px 22px;text-align:left">La clase de este tema se sube muy pronto.</li>`}</ul></article>`, (t) => !esFinal(t) && !soloExamen(t));
+      || `<li class="vacio" style="padding:14px 22px;text-align:left">La clase de este tema se sube muy pronto.</li>`}${(t.materiales || []).map(filaMaterial).join("")}</ul></article>`, (t) => !esFinal(t) && !soloExamen(t));
 }
 
 function pestanaActividades(n) {
@@ -335,7 +344,7 @@ function pestanaActividades(n) {
   return conTemas(n, (t) => {
     const acts = t.actividades.filter((l) => l.tipo !== "examen"), exs = t.actividades.filter((l) => l.tipo === "examen");
     const juegos = t.juegos || [];
-    const items = acts.map(fila).join("") + juegos.map(filaJuego).join("") + exs.map(fila).join("");
+    const items = (t.materiales || []).map(filaMaterial).join("") + acts.map(fila).join("") + juegos.map(filaJuego).join("") + exs.map(fila).join("");
     return `<article class="modulo">${cabTema(n, t)}<ul class="items">
     ${items || `<li class="vacio" style="padding:14px 22px;text-align:left">Las actividades de este tema se suben muy pronto.</li>`}</ul></article>`;
   }, (t) => !t.gratis || t.actividades.length > 0);

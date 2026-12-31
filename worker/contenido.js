@@ -14,6 +14,7 @@ import { reproductor } from "./stream.js";
 import { hayPdf, manualPdf } from "./manual-pdf.js";
 import { manualesSubidos, pdfSubido } from "./manual-subido.js";
 import { juegosAlumno, rutasJuegosAlumno } from "./juegos.js";
+import { materialesAlumno } from "./material.js";
 import { parsear, sinRespuestas, calificar, limpiarDatos } from "../public/s/formato.js";
 
 const MAX_INTENTOS_DIA = 60; // por actividad; frena abusos sin estorbar a quien practica mucho
@@ -51,6 +52,7 @@ export async function rutasAlumno(request, env, url, r) {
     ]);
     const subidos = await manualesSubidos(env);
     const juegos = await juegosAlumno(env, r.a.id);
+    const materiales = await materialesAlumno(env);
     const avance = new Map(ints.results.map((x) => [x.leccion_id, { intentos: x.intentos, mejor: x.mejor == null ? null : Math.round(x.mejor) }]));
     // Secciones nuevas de Diego (30 dic 2026): ocultas solo las ve él.
     const visibles = NIVELES_CONTENIDO.filter((n) => r.admin || !esSeccionExtra(n) || SECCIONES.find((x) => x.clave === n)?.publicado);
@@ -66,6 +68,7 @@ export async function rutasAlumno(request, env, url, r) {
           actividades: delTema.filter((l) => l.tipo !== "manual").map((l) => ({ id: l.id, titulo: l.titulo, tipo: l.tipo, ...(avance.get(l.id) || { intentos: 0, mejor: null }) })),
           manual: delTema.some((l) => l.tipo === "manual"),
           juegos: juegos.filter((j) => j.modulo_id === mo.id).map(({ modulo_id, ...j }) => j),
+          materiales: materiales.filter((x) => x.modulo_id === mo.id).map(({ modulo_id, ...x }) => x),
         };
       });
       return {

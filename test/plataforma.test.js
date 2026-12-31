@@ -1215,3 +1215,37 @@ test("estrellas de recompensa (30 dic 2026): Diego da y quita estrellas; el alum
   assert.equal(lista.find((a) => a.id === anaId).estrellas, 5);
   assert.equal((await llamar(`/api/admin/alumnos/${anaId}/detalle`, { cookie: admin })).j.estrellas.total, 5);
 });
+
+test("material descargable por tema (31 dic 2026): Diego sube un PDF y solo quien tiene el nivel lo abre", async () => {
+  const admin = await entrar("diego@demo.mx");
+  const tema = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos.find((m) => m.nivel === "basico" && !m.gratis);
+  const pdf = new Uint8Array(await (await import("node:fs/promises")).readFile(new URL("../public/manuales/basico.pdf", import.meta.url)).catch(() => new TextEncoder().encode("%PDF-1.4\n%prueba\n")));
+  const subir = (ruta, campos, cookie = admin) => {
+    const f = new FormData(); for (const [k, v] of Object.entries(campos)) f.set(k, v);
+    return worker.fetch(new Request(`http://localhost${ruta}`, { method: "POST", body: f, headers: { cookie } }), env);
+  };
+  assert.equal((await subir("/api/admin/materiales", { modulo_id: tema.id, archivo: new File(["hola"], "x.exe") })).status, 400);
+  assert.equal((await subir("/api/admin/materiales", { modulo_id: tema.id, archivo: new File(["hola"], "falso.pdf") })).status, 400);
+  let res = await subir("/api/admin/materiales", { modulo_id: tema.id, archivo: new File([pdf], "100_verbos_-_Manual_Basico.pdf") });
+  assert.equal(res.status, 200);
+  const id = (await res.json()).id;
+  const mat = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos.find((m) => m.id === tema.id).materiales[0];
+  assert.equal(mat.titulo, "100 verbos Manual Basico");
+  const ana = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const anaId = (await llamar("/api/yo", { cookie: ana })).j.id;
+  const ver = (cookie, q = "") => worker.fetch(new Request(`http://localhost/material/${id}${q}`, { headers: cookie ? { cookie } : {}, redirect: "manual" }), env);
+  assert.equal((await ver(null)).status, 302);
+  assert.equal((await ver(ana)).status, 403);
+  env.DB._db.prepare("INSERT OR IGNORE INTO compras (alumno_id, nivel, desde) VALUES (?, 'basico', ?)").run(anaId, hoyLocal());
+  res = await ver(ana);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Content-Type"), "application/pdf");
+  assert.match(res.headers.get("Content-Disposition"), /^inline/);
+  assert.equal((await res.arrayBuffer()).byteLength, pdf.length);
+  assert.match((await ver(ana, "?bajar=1")).headers.get("Content-Disposition"), /^attachment/);
+  const t = (await llamar("/api/catalogo", { cookie: ana })).j.niveles.find((n) => n.nivel === "basico").temas.find((x) => x.id === tema.id);
+  assert.equal(t.materiales[0].ext, "pdf");
+  assert.equal((await subir("/api/admin/materiales", { modulo_id: tema.id, archivo: new File([pdf], "y.pdf") }, ana)).status, 403);
+  assert.equal((await llamar(`/api/admin/materiales/${id}`, { metodo: "DELETE", cookie: admin })).status, 200);
+  assert.equal((await ver(ana)).status, 404);
+});

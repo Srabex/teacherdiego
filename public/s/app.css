@@ -406,3 +406,6 @@ body.juego-lleno { overflow: hidden; }
 .mis-estrellas p { margin: 2px 0 0; color: #6B5A2E; font-size: .9rem; }
 .mis-estrellas.nueva { animation: brillo-estrella 1.2s ease 2; }
 @keyframes brillo-estrella { 50% { box-shadow: 0 0 0 6px rgba(240, 190, 40, .35); transform: scale(1.01); } }
+
+/* Material descargable (31 dic 2026) */
+.ico.material { background: #E8F0FF; color: var(--azul); }

@@ -485,7 +485,7 @@ async function cargarContenido() {
     <section class="mod-admin">
       <header>
         <div><h3>${m.gratis ? "★" : `${temas.filter((x) => !x.gratis).indexOf(m) + 1}.`} ${esc(m.titulo)} ${m.publicado ? "" : `<span class="pill gris">Oculto</span>`}</h3>
-          <div class="ayuda">${m.gratis ? "<b>Gratis</b> · " : ""}${m.videos.length ? "Clase ✓" : "Sin clase"} · ${m.lecciones.filter((l) => l.tipo === "actividad").length} actividades · ${m.lecciones.some((l) => l.tipo === "examen") ? "examen ✓" : "sin examen"} · ${m.lecciones.some((l) => l.tipo === "manual") ? "manual ✓" : "sin manual"}${(m.juegos || []).length ? ` · ${m.juegos.length} juego${m.juegos.length === 1 ? "" : "s"}` : ""}</div></div>
+          <div class="ayuda">${m.gratis ? "<b>Gratis</b> · " : ""}${m.videos.length ? "Clase ✓" : "Sin clase"} · ${m.lecciones.filter((l) => l.tipo === "actividad").length} actividades · ${m.lecciones.some((l) => l.tipo === "examen") ? "examen ✓" : "sin examen"} · ${m.lecciones.some((l) => l.tipo === "manual") ? "manual ✓" : "sin manual"}${(m.juegos || []).length ? ` · ${m.juegos.length} juego${m.juegos.length === 1 ? "" : "s"}` : ""}${(m.materiales || []).length ? ` · ${m.materiales.length} material${m.materiales.length === 1 ? "" : "es"}` : ""}</div></div>
         <div class="fila-btns" style="margin:0">
           <button class="btn btn-claro btn-chico" data-mod="${m.id}">Editar tema</button>
           <button class="btn btn-azul btn-chico" data-nuevo-video="${m.id}">+ Clase</button>
@@ -493,11 +493,13 @@ async function cargarContenido() {
           <button class="btn btn-marino btn-chico" data-nueva-leccion="${m.id}" data-tipo="examen">+ Examen</button>
           <button class="btn btn-claro btn-chico" data-nueva-leccion="${m.id}" data-tipo="manual">+ Manual</button>
           <button class="btn btn-claro btn-chico" data-nuevo-juego="${m.id}">+ Juego</button>
+          <button class="btn btn-claro btn-chico" data-nuevo-material="${m.id}">+ Material</button>
         </div>
       </header>
       ${m.videos.map((v) => `<div class="fila" data-video="${v.id}"><span>▶</span><div><div class="nom">${esc(v.titulo)}</div><div class="sub">Clase · ${v.stream_uid ? "video subido" : String(v.vimeo_id).startsWith("yt:") ? "YouTube" : "Vimeo"}${v.minutos ? ` · ${v.minutos} min` : ""}</div></div><div>${v.stream_uid && !v.stream_listo ? `<span class="pill gracia" data-procesando="${v.id}">Procesando…</span>` : ""} ${v.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
       ${[...m.lecciones].sort((a, b) => Object.keys(TIPO).indexOf(a.tipo) - Object.keys(TIPO).indexOf(b.tipo) || a.orden - b.orden).map((l) => { const [ico, t, c] = TIPO[l.tipo] || TIPO.actividad; return `<div class="fila" data-leccion="${l.id}"><span>${ico}</span><div><div class="nom">${esc(l.titulo)}</div><div class="sub">${t} · ${fechaCorta(l.actualizado)}</div></div><div><span class="pill ${c}">${t}</span> ${l.publicado ? "" : `<span class="pill gris">Oculta</span>`}</div></div>`; }).join("")}
       ${(m.juegos || []).map((j) => `<div class="fila" data-juego="${j.id}"><span>🎮</span><div><div class="nom">${esc(j.titulo)}</div><div class="sub">Juego · ${esc(j.archivo || "")}${j.tamano ? ` · ${(j.tamano / 1e6).toFixed(1)} MB` : ""}${j.subido ? ` · ${fechaCorta(j.subido)}` : ""}</div></div><div><span class="pill vip">Juego</span> ${j.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
+      ${(m.materiales || []).map((x) => `<div class="fila" data-material="${x.id}"><span>📄</span><div><div class="nom">${esc(x.titulo)}</div><div class="sub">Material para descargar · ${esc(x.archivo || "")}${x.tamano ? ` · ${x.tamano >= 1e6 ? `${(x.tamano / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(x.tamano / 1e3))} KB`}` : ""}</div></div><div><span class="pill">Material</span> ${x.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
     </section>`).join("") : `<div class="vacio">Esta sección no tiene temas todavía. Crea el primero con “+ Tema”.</div>`;
   revisarProcesando();
 }
@@ -818,6 +820,44 @@ document.addEventListener("click", (e) => {
   let el;
   if ((el = e.target.closest("[data-nuevo-juego]"))) formJuego({ modulo_id: Number(el.dataset.nuevoJuego) });
   else if ((el = e.target.closest("[data-juego]"))) formJuego(modulos.flatMap((m) => m.juegos || []).find((j) => String(j.id) === el.dataset.juego));
+});
+
+// Material descargable por tema (31 dic 2026, Diego): PDF (lista de verbos, hojas para imprimir), imágenes, Word, Excel, PowerPoint o MP3.
+function formMaterial(x = {}) {
+  dlg(x.id ? "Editar material" : "Agregar material para descargar", `<form id="f-mat">
+    <p class="ayuda">Los alumnos lo ven en el tema, en <b>Clase</b> y en <b>Actividades</b>, y lo pueden abrir, descargar e imprimir.</p>
+    <label>${x.id ? "Reemplazar archivo (opcional)" : "Archivo"}</label>
+    <input type="file" name="archivo" accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.mp3" ${x.id ? "" : "required"}>
+    <p class="ayuda">PDF, imagen, Word, Excel, PowerPoint o MP3 · máximo 15 MB.</p>
+    <label>Nombre que ven los alumnos</label><input name="titulo" value="${esc(x.titulo || "")}" placeholder="Si lo dejas vacío, se usa el nombre del archivo">
+    <div class="dos"><div><label>Tema</label><select name="modulo_id">${opcionesModulo(x.modulo_id)}</select></div><div><label>Orden</label><input name="orden" type="number" value="${x.orden ?? 1}"></div></div>
+    <label class="check"><input type="checkbox" name="publicado" ${x.id && !x.publicado ? "" : "checked"}> Publicado</label>
+    <div class="fila-btns"><button class="btn btn-rojo btn-chico" id="guardar-mat">Guardar</button>
+      ${x.id ? `<a class="btn btn-azul btn-chico" href="/material/${x.id}" target="_blank" rel="noopener">Ver</a><button type="button" class="btn btn-claro btn-chico" id="borrar-mat">Borrar</button>` : ""}</div></form>`);
+  $("#f-mat").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const archivo = f.get("archivo");
+    if (archivo && archivo.size > 15e6) return aviso("El archivo pesa demasiado (máx. 15 MB).", 5000);
+    if (!f.get("publicado")) f.set("publicado", "0");
+    const btn = $("#guardar-mat");
+    btn.disabled = true; btn.textContent = archivo && archivo.size ? "Subiendo…" : "Guardando…";
+    try {
+      const res = await fetch(x.id ? `/api/admin/materiales/${x.id}` : "/api/admin/materiales", { method: "POST", body: f, credentials: "same-origin" });
+      const r = await res.json().catch(() => ({}));
+      if (!res.ok || !r.ok) throw new Error(r.error || "No se pudo guardar.");
+      cerrar(); aviso(x.id ? "Material guardado ✓" : "Material subido ✓"); cargarContenido();
+    } catch (err) { aviso(err.message, 6000); } finally { btn.disabled = false; btn.textContent = "Guardar"; }
+  });
+  $("#borrar-mat")?.addEventListener("click", async () => {
+    if (!confirm("¿Borrar este material?")) return;
+    await api(`/api/admin/materiales/${x.id}`, { metodo: "DELETE" }); cerrar(); aviso("Material borrado"); cargarContenido();
+  });
+}
+document.addEventListener("click", (e) => {
+  let el;
+  if ((el = e.target.closest("[data-nuevo-material]"))) formMaterial({ modulo_id: Number(el.dataset.nuevoMaterial) });
+  else if ((el = e.target.closest("[data-material]"))) formMaterial(modulos.flatMap((m) => m.materiales || []).find((x) => String(x.id) === el.dataset.material));
 });
 
 // ---------- Asesorías ----------

@@ -145,6 +145,9 @@ const MIGRACIONES = [
   // Estrellas de recompensa (30 dic 2026, Diego): un renglón por movimiento; el total es la suma.
   { nombre: "mig_estrellas", sql: "CREATE TABLE IF NOT EXISTS estrellas (id INTEGER PRIMARY KEY AUTOINCREMENT, alumno_id INTEGER NOT NULL, cantidad INTEGER NOT NULL, motivo TEXT, creado TEXT)" },
   { nombre: "mig_estrellas_idx", sql: "CREATE INDEX IF NOT EXISTS idx_estrellas_alumno ON estrellas (alumno_id)" },
+  // Material descargable por tema (31 dic 2026, Diego): PDF, imágenes, Office o MP3 en partes de 900 KB.
+  { nombre: "mig_materiales", sql: "CREATE TABLE IF NOT EXISTS materiales (id INTEGER PRIMARY KEY AUTOINCREMENT, modulo_id INTEGER NOT NULL, titulo TEXT NOT NULL, archivo TEXT, tamano INTEGER DEFAULT 0, partes INTEGER DEFAULT 0, orden INTEGER DEFAULT 1, publicado INTEGER DEFAULT 1, subido TEXT, creado TEXT)" },
+  { nombre: "mig_material_partes", sql: "CREATE TABLE IF NOT EXISTS material_partes (material_id INTEGER NOT NULL, n INTEGER NOT NULL, datos BLOB NOT NULL, PRIMARY KEY (material_id, n))" },
   { nombre: "mig_secciones", sql: "CREATE TABLE IF NOT EXISTS secciones (clave TEXT PRIMARY KEY, nombre TEXT NOT NULL, descripcion TEXT, orden INTEGER DEFAULT 100, publicado INTEGER DEFAULT 1, creado TEXT)" },
   { nombre: "mig_msj_imagen_id", sql: "ALTER TABLE mensajes ADD COLUMN imagen_id INTEGER" },
   // Primer aviso de fábrica (Diego lo pidió así): la promoción de referidos con el botón Recomendar. Él lo edita o lo borra.
