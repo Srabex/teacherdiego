@@ -1157,3 +1157,39 @@ test("minijuegos (30 dic 2026): Diego sube el .html, el alumno con el nivel lo j
   assert.equal((await ver(admin)).status, 404);
   env.SIN_CONTENIDO_BASICO = "1";
 });
+
+test("secciones nuevas (30 dic 2026): Diego crea 'Patrones' y se abre de regalo con cualquier nivel, como Vocabulario", async () => {
+  const admin = await entrar("diego@demo.mx");
+  let r = await llamar("/api/admin/secciones", { metodo: "POST", cookie: admin, datos: { nombre: "Patrones", descripcion: "Estructuras clave", publicado: false } });
+  assert.equal(r.status, 200); assert.equal(r.j.clave, "patrones");
+  assert.equal((await llamar("/api/admin/secciones", { metodo: "POST", cookie: admin, datos: { nombre: "patrones" } })).status, 400);
+  const cont = await llamar("/api/admin/contenido", { cookie: admin });
+  assert.equal(cont.j.secciones[0].nombre, "Patrones");
+  // Tema y actividad dentro de la sección.
+  const t = await llamar("/api/admin/modulos", { metodo: "POST", cookie: admin, datos: { titulo: "Patrón 1 · I want to", nivel: "patrones", orden: 1, publicado: true } });
+  assert.equal(t.status, 200);
+  const mod = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos.find((m) => m.titulo === "Patrón 1 · I want to");
+  assert.equal(mod.nivel, "patrones");
+  const ana = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const anaId = (await llamar("/api/yo", { cookie: ana })).j.id;
+  // Oculta: Ana no la ve; Diego sí.
+  let cat = (await llamar("/api/catalogo", { cookie: ana })).j;
+  assert.ok(!cat.niveles.some((n) => n.nivel === "patrones"));
+  assert.ok((await llamar("/api/catalogo", { cookie: admin })).j.niveles.some((n) => n.nivel === "patrones" && n.oculta));
+  assert.equal((await llamar("/api/admin/secciones/patrones", { metodo: "PUT", cookie: admin, datos: { nombre: "Patrones", descripcion: "Estructuras clave", publicado: true } })).status, 200);
+  cat = (await llamar("/api/catalogo", { cookie: ana })).j;
+  let p = cat.niveles.find((n) => n.nivel === "patrones");
+  assert.equal(p.comprado, false); assert.equal(p.regalo, true); assert.equal(p.extra, true); assert.equal(p.temas.length, 1);
+  // Con cualquier nivel se abre.
+  env.DB._db.prepare("INSERT OR IGNORE INTO compras (alumno_id, nivel, desde) VALUES (?, 'intermedio', ?)").run(anaId, hoyLocal());
+  p = (await llamar("/api/catalogo", { cookie: ana })).j.niveles.find((n) => n.nivel === "patrones");
+  assert.equal(p.comprado, true);
+  // No se borra con temas; sin temas sí.
+  assert.equal((await llamar("/api/admin/secciones/patrones", { metodo: "DELETE", cookie: admin })).status, 400);
+  assert.equal((await llamar(`/api/admin/modulos/${mod.id}`, { metodo: "DELETE", cookie: admin })).status, 200);
+  assert.equal((await llamar("/api/admin/secciones/patrones", { metodo: "DELETE", cookie: admin })).status, 200);
+  assert.ok(!(await llamar("/api/catalogo", { cookie: ana })).j.niveles.some((n) => n.nivel === "patrones"));
+  // Un alumno no crea secciones; no se puede tocar una sección fija.
+  assert.equal((await llamar("/api/admin/secciones", { metodo: "POST", cookie: ana, datos: { nombre: "X" } })).status, 403);
+  assert.equal((await llamar("/api/admin/secciones/vocabulario", { metodo: "DELETE", cookie: admin })).status, 404);
+});

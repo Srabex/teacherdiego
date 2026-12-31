@@ -6,7 +6,7 @@ import { rutasMensajesAdmin } from "./mensajes.js";
 import { rutasManualAdmin, manualesSubidos } from "./manual-subido.js";
 import { rutasJuegosAdmin, juegosAdmin } from "./juegos.js";
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, iso, hoyLocal, esFecha } from "./util.js";
-import { NIVELES, TIPOS, esNivel, esNivelContenido, nivelesDe, proximaAsesoria } from "./db.js";
+import { NIVELES, TIPOS, esNivel, esNivelContenido, nivelesDe, proximaAsesoria, SECCIONES, cargarSecciones, claveSeccion, esSeccionExtra } from "./db.js";
 import { esAdmin } from "./auth.js";
 import { revisarAlumno, registrarCompra, CONCEPTOS } from "./mp.js";
 import { videoDeLiga } from "./contenido.js";
@@ -318,6 +318,7 @@ export async function rutasAdmin(request, env, url, r) {
       stream_listo: streamListo(env),
       manuales: await manualesSubidos(env),
       manual_fabrica: Object.fromEntries(["basico", "intermedio", "avanzado", "vocabulario"].map((n) => [n, hayPdf(n)])),
+      secciones: SECCIONES,
       modulos: mods.results.map((mo) => ({
         ...mo,
         videos: vids.results.filter((v) => v.modulo_id === mo.id),
@@ -325,6 +326,40 @@ export async function rutasAdmin(request, env, url, r) {
         juegos: juegos.filter((j) => j.modulo_id === mo.id),
       })),
     });
+  }
+
+  // ---------- Secciones nuevas (30 dic 2026, Diego: "que también pueda agregar secciones", ej. Patrones) ----------
+  // Funcionan como Vocabulario: de regalo con cualquier nivel vigente, sin precio ni asesorías. Adentro llevan temas
+  // con clase, actividades, examen, manual y juegos, igual que los niveles.
+  if (pathname === "/api/admin/secciones" && m === "POST") {
+    const b = await leerJson(request);
+    const nombre = limpiar(b.nombre, 40);
+    if (!nombre) throw new Publico("Escribe el nombre de la sección.");
+    await cargarSecciones(env, true);
+    if (SECCIONES.some((x) => x.nombre.toLowerCase() === nombre.toLowerCase())) throw new Publico("Ya hay una sección con ese nombre.");
+    const clave = claveSeccion(nombre);
+    const orden = SECCIONES.reduce((mx, x) => Math.max(mx, x.orden || 0), 100) + 1;
+    await env.DB.prepare("INSERT INTO secciones (clave, nombre, descripcion, orden, publicado, creado) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(clave, nombre, limpiar(b.descripcion, 160) || null, orden, b.publicado === false ? 0 : 1, iso()).run();
+    await cargarSecciones(env, true);
+    return json({ ok: true, clave });
+  }
+  if ((mm = /^\/api\/admin\/secciones\/([a-z]+)$/.exec(pathname)) && (m === "PUT" || m === "DELETE")) {
+    await cargarSecciones(env, true);
+    if (!esSeccionExtra(mm[1])) throw new Publico("Esa sección no existe o no se puede cambiar.", 404);
+    if (m === "DELETE") {
+      const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM modulos WHERE nivel = ?").bind(mm[1]).first();
+      if (n?.n) throw new Publico("La sección todavía tiene temas. Bórralos o muévelos a otra sección primero.");
+      await env.DB.prepare("DELETE FROM secciones WHERE clave = ?").bind(mm[1]).run();
+    } else {
+      const b = await leerJson(request);
+      const nombre = limpiar(b.nombre, 40);
+      if (!nombre) throw new Publico("Escribe el nombre de la sección.");
+      await env.DB.prepare("UPDATE secciones SET nombre = ?, descripcion = ?, publicado = ? WHERE clave = ?")
+        .bind(nombre, limpiar(b.descripcion, 160) || null, b.publicado === false ? 0 : 1, mm[1]).run();
+    }
+    await cargarSecciones(env, true);
+    return json({ ok: true });
   }
 
   if ((pathname === "/api/admin/modulos" && m === "POST") || ((mm = /^\/api\/admin\/modulos\/(\d+)$/.exec(pathname)) && m === "PUT")) {

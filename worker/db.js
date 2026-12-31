@@ -141,6 +141,8 @@ const MIGRACIONES = [
   { nombre: "mig_juego_resultados", sql: "CREATE TABLE IF NOT EXISTS juego_resultados (alumno_id INTEGER NOT NULL, juego_id INTEGER NOT NULL, mejor_puntos INTEGER DEFAULT 0, mejores_estrellas INTEGER DEFAULT 0, veces INTEGER DEFAULT 0, completado INTEGER DEFAULT 0, ultima TEXT, ultimo_aciertos INTEGER, ultimo_total INTEGER, PRIMARY KEY (alumno_id, juego_id))" },
   // Reto de juego (30 dic 2026, Sebas): Diego decide qué juegos se pueden jugar gratis, sin cuenta, desde una liga de reto.
   { nombre: "mig_juegos_en_retos", sql: "ALTER TABLE juegos ADD COLUMN en_retos INTEGER DEFAULT 1" },
+  // Secciones nuevas que crea Diego (30 dic 2026, ej. "Patrones"): funcionan como Vocabulario (de regalo con cualquier nivel).
+  { nombre: "mig_secciones", sql: "CREATE TABLE IF NOT EXISTS secciones (clave TEXT PRIMARY KEY, nombre TEXT NOT NULL, descripcion TEXT, orden INTEGER DEFAULT 100, publicado INTEGER DEFAULT 1, creado TEXT)" },
   { nombre: "mig_msj_imagen_id", sql: "ALTER TABLE mensajes ADD COLUMN imagen_id INTEGER" },
   // Primer aviso de fábrica (Diego lo pidió así): la promoción de referidos con el botón Recomendar. Él lo edita o lo borra.
   { nombre: "mig_aviso_referidos", sql: "INSERT INTO avisos (titulo, texto, boton, accion, color, orden, activo, creado) VALUES ('🎁 Invita a un amigo y gana 1 mes GRATIS de asesorías', 'Por cada amigo que se inscriba con tu liga, te regalamos un mes de asesorías en vivo.', 'Recomendar', 'recomendar', 'azul', 0, 1, datetime('now'))" },
@@ -169,7 +171,7 @@ Esta es la parte del manual de este tema: explicación breve y ejemplos. Se junt
 let lista = false;
 
 export async function asegurarTablas(env) {
-  if (lista) return;
+  if (lista) { await cargarSecciones(env); return; }
   const listo = await env.DB.prepare("SELECT valor FROM meta WHERE clave = 'tablas'").first().catch(() => null);
   if (!listo) {
     await env.DB.batch(TABLAS.map((s) => env.DB.prepare(s)));
@@ -193,6 +195,7 @@ export async function asegurarTablas(env) {
   await cargarVocabulario(env);
   await cargarAvanzado(env);
   await cargarDiagnosticoAvanzado(env);
+  await cargarSecciones(env, true);
   lista = true;
 }
 
@@ -358,6 +361,32 @@ export const NIVELES = ["basico", "intermedio", "avanzado"];
 export const REGALO = "vocabulario";
 export const NIVELES_CONTENIDO = [...NIVELES, REGALO];
 export const NOMBRE_NIVEL = { basico: "Básico", intermedio: "Intermedio", avanzado: "Avanzado", vocabulario: "Vocabulario" };
+// Secciones que crea Diego en el panel (30 dic 2026): se suman a NIVELES_CONTENIDO y NOMBRE_NIVEL (los mismos arreglos, para que
+// todo lo que ya revisa "¿existe este nivel?" las reconozca). Se releen de D1 cada 20 s como máximo por si otra instancia las cambió.
+export const SECCIONES = []; // [{ clave, nombre, descripcion, orden, publicado }]
+const FIJAS = [...NIVELES_CONTENIDO];
+let seccionesLeidas = 0;
+export async function cargarSecciones(env, ya = false) {
+  if (!ya && Date.now() - seccionesLeidas < 20_000) return;
+  seccionesLeidas = Date.now();
+  const { results } = await env.DB.prepare("SELECT clave, nombre, descripcion, orden, publicado FROM secciones ORDER BY orden, creado").all().catch(() => ({ results: [] }));
+  for (const s of SECCIONES) if (!FIJAS.includes(s.clave)) delete NOMBRE_NIVEL[s.clave];
+  SECCIONES.length = 0; NIVELES_CONTENIDO.length = 0; NIVELES_CONTENIDO.push(...FIJAS);
+  for (const s of results) {
+    if (FIJAS.includes(s.clave)) continue;
+    SECCIONES.push(s); NIVELES_CONTENIDO.push(s.clave); NOMBRE_NIVEL[s.clave] = s.nombre;
+  }
+}
+export const esSeccionExtra = (n) => SECCIONES.some((s) => s.clave === n);
+export const esRegalo = (n) => n === REGALO || esSeccionExtra(n);
+/** Clave corta para una sección nueva: "Patrones de inglés" → "patrones" (solo letras, para las rutas). */
+export function claveSeccion(nombre) {
+  const base = String(nombre || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "").slice(0, 20) || "seccion";
+  let c = base;
+  const usadas = new Set([...FIJAS, ...SECCIONES.map((s) => s.clave), "combo", "todos", "nivel", "cortesia", "asesorias"]);
+  while (usadas.has(c)) c += "x";
+  return c;
+}
 export const esNivelContenido = (n) => NIVELES_CONTENIDO.includes(n);
 export const TIPOS = ["actividad", "examen", "manual"];
 export const esNivel = (n) => NIVELES.includes(n);
@@ -372,9 +401,10 @@ export const venceNivel = (desde) => (desde ? sumarDias(desde, DIAS_ACCESO) : nu
  */
 export async function nivelesDe(env, a, admin = false, hoy = hoyLocal()) {
   const todo = (desde) => Object.fromEntries(NIVELES.map((n) => [n, { comprado: true, desde, asesorias_hasta: null, asesorias: true }]));
-  if (admin || (a.cortesia && !a.baja)) return { ...todo(null), [REGALO]: { comprado: true, regalo: true, desde: null, asesorias: false } };
-  const out = Object.fromEntries(NIVELES.map((n) => [n, { comprado: false, asesorias: false }]));
-  out[REGALO] = { comprado: false, regalo: true, asesorias: false };
+  const regalos = [REGALO, ...SECCIONES.map((s) => s.clave)];
+  const conRegalos = (base, valor) => { for (const k of regalos) base[k] = { ...valor }; return base; };
+  if (admin || (a.cortesia && !a.baja)) return conRegalos(todo(null), { comprado: true, regalo: true, desde: null, asesorias: false });
+  const out = conRegalos(Object.fromEntries(NIVELES.map((n) => [n, { comprado: false, asesorias: false }])), { comprado: false, regalo: true, asesorias: false });
   if (a.baja) return out;
   const { results } = await env.DB.prepare("SELECT nivel, desde, asesorias_hasta FROM compras WHERE alumno_id = ?").bind(a.id).all();
   for (const c of results) {
@@ -385,7 +415,7 @@ export async function nivelesDe(env, a, admin = false, hoy = hoyLocal()) {
   }
   // Vocabulario de regalo: mientras tenga algún nivel vigente (vence con el último que venza).
   const vigentes = NIVELES.filter((n) => out[n].comprado);
-  if (vigentes.length) out[REGALO] = { comprado: true, regalo: true, vence: vigentes.map((n) => out[n].vence).filter(Boolean).sort().pop() || null, asesorias: false };
+  if (vigentes.length) conRegalos(out, { comprado: true, regalo: true, vence: vigentes.map((n) => out[n].vence).filter(Boolean).sort().pop() || null, asesorias: false });
   return out;
 }
 

@@ -12,6 +12,8 @@ $("#logo").innerHTML = `${LOGO}<span><b>Teacher Diego</b><small>Panel</small></s
 
 const NIVELES = [["basico", "Básico"], ["intermedio", "Intermedio"], ["avanzado", "Avanzado"]];
 const NIVELES_CONT = [...NIVELES, ["vocabulario", "🎁 Vocabulario"]]; // 17 dic 2026: temas del Vocabulario (regalo)
+const FIJAS_CONT = NIVELES_CONT.length;
+let secciones = []; // 30 dic 2026: secciones que crea Diego (ej. Patrones), de regalo como Vocabulario
 const NOMBRE = Object.fromEntries(NIVELES_CONT);
 const DIAS = ["", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const TIPO = { actividad: ["✍", "Actividad", "normal"], examen: ["★", "Examen", "vip"], manual: ["📖", "Manual", "cortesia"] };
@@ -432,7 +434,19 @@ let nivelAdmin = "basico";
 async function cargarContenido() {
   const r = await api("/api/admin/contenido");
   modulos = r.modulos; streamActivo = r.stream_listo;
-  $("#nivel-admin").innerHTML = NIVELES_CONT.map(([k, t]) => `<a href="#" data-nivel-admin="${k}" aria-current="${k === nivelAdmin}">${t} <span class="candado">${modulos.filter((m) => m.nivel === k).length}</span></a>`).join("");
+  secciones = r.secciones || [];
+  NIVELES_CONT.length = FIJAS_CONT;
+  for (const x of secciones) { NIVELES_CONT.push([x.clave, `🎁 ${x.nombre}`]); NOMBRE[x.clave] = `🎁 ${x.nombre}`; }
+  if (!NIVELES_CONT.some(([k]) => k === nivelAdmin)) nivelAdmin = "basico";
+  const sec = secciones.find((x) => x.clave === nivelAdmin);
+  $("#nivel-admin").innerHTML = NIVELES_CONT.map(([k, t]) => `<a href="#" data-nivel-admin="${k}" aria-current="${k === nivelAdmin}">${t}${secciones.find((x) => x.clave === k && !x.publicado) ? " (oculta)" : ""} <span class="candado">${modulos.filter((m) => m.nivel === k).length}</span></a>`).join("")
+    + `<a href="#" id="nueva-seccion" title="Crear una sección nueva, como Vocabulario">+ Sección</a>`;
+  $("#seccion-info").innerHTML = sec ? `<div class="tarjeta" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+      <div style="flex:1;min-width:220px"><b>🎁 ${esc(sec.nombre)}</b> ${sec.publicado ? "" : `<span class="pill gris">Oculta</span>`}
+        <div class="ayuda">Sección de regalo: se abre con cualquier nivel comprado, igual que Vocabulario.${sec.descripcion ? ` · ${esc(sec.descripcion)}` : ""}</div></div>
+      <button class="btn btn-claro btn-chico" id="editar-seccion">Editar sección</button></div>` : "";
+  $("#nueva-seccion").addEventListener("click", (e) => { e.preventDefault(); formSeccion(); });
+  $("#editar-seccion")?.addEventListener("click", () => formSeccion(sec));
   pintarLibroNivel(r);
   const temas = modulos.filter((m) => m.nivel === nivelAdmin);
   $("#lista-modulos").innerHTML = temas.length ? temas.map((m, i) => `
@@ -452,7 +466,7 @@ async function cargarContenido() {
       ${m.videos.map((v) => `<div class="fila" data-video="${v.id}"><span>▶</span><div><div class="nom">${esc(v.titulo)}</div><div class="sub">Clase · ${v.stream_uid ? "video subido" : String(v.vimeo_id).startsWith("yt:") ? "YouTube" : "Vimeo"}${v.minutos ? ` · ${v.minutos} min` : ""}</div></div><div>${v.stream_uid && !v.stream_listo ? `<span class="pill gracia" data-procesando="${v.id}">Procesando…</span>` : ""} ${v.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
       ${[...m.lecciones].sort((a, b) => Object.keys(TIPO).indexOf(a.tipo) - Object.keys(TIPO).indexOf(b.tipo) || a.orden - b.orden).map((l) => { const [ico, t, c] = TIPO[l.tipo] || TIPO.actividad; return `<div class="fila" data-leccion="${l.id}"><span>${ico}</span><div><div class="nom">${esc(l.titulo)}</div><div class="sub">${t} · ${fechaCorta(l.actualizado)}</div></div><div><span class="pill ${c}">${t}</span> ${l.publicado ? "" : `<span class="pill gris">Oculta</span>`}</div></div>`; }).join("")}
       ${(m.juegos || []).map((j) => `<div class="fila" data-juego="${j.id}"><span>🎮</span><div><div class="nom">${esc(j.titulo)}</div><div class="sub">Juego · ${esc(j.archivo || "")}${j.tamano ? ` · ${(j.tamano / 1e6).toFixed(1)} MB` : ""}${j.subido ? ` · ${fechaCorta(j.subido)}` : ""}</div></div><div><span class="pill vip">Juego</span> ${j.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
-    </section>`).join("") : `<div class="vacio">Este nivel no tiene temas todavía. Crea el primero con “+ Tema”.</div>`;
+    </section>`).join("") : `<div class="vacio">Esta sección no tiene temas todavía. Crea el primero con “+ Tema”.</div>`;
   revisarProcesando();
 }
 
@@ -526,6 +540,30 @@ function revisarProcesando() {
 
 const opcionesModulo = (sel) => modulos.filter((m) => m.nivel === (modulos.find((x) => String(x.id) === String(sel))?.nivel || nivelAdmin))
   .map((m) => `<option value="${m.id}" ${String(m.id) === String(sel) ? "selected" : ""}>${esc(m.titulo)}</option>`).join("");
+
+/** Crear o editar una sección (30 dic 2026). Adentro se arman temas como en cualquier nivel. */
+function formSeccion(x = null) {
+  dlg(x ? "Editar sección" : "Nueva sección", `<form id="f-sec">
+    <p class="ayuda">Funciona como <b>Vocabulario</b>: es de regalo y se abre sola a quien tenga cualquier nivel comprado. Adentro le agregas temas, y a cada tema sus clases, actividades, examen y juegos.</p>
+    <label>Nombre</label><input name="nombre" value="${esc(x?.nombre || "")}" required maxlength="40" placeholder="Patrones">
+    <label>Descripción corta (la ven los alumnos)</label><input name="descripcion" value="${esc(x?.descripcion || "")}" maxlength="160" placeholder="Las estructuras que más se usan para armar frases en inglés.">
+    <label class="check"><input type="checkbox" name="publicado" ${x && !x.publicado ? "" : "checked"}> Publicada (si la quitas, solo tú la ves mientras la armas)</label>
+    <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar</button>${x ? `<button type="button" class="btn btn-claro btn-chico" id="borrar-sec">Borrar sección</button>` : ""}</div></form>`);
+  $("#f-sec").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const datos = { nombre: f.get("nombre"), descripcion: f.get("descripcion"), publicado: f.get("publicado") === "on" };
+    try {
+      const r = await api(x ? `/api/admin/secciones/${x.clave}` : "/api/admin/secciones", { metodo: x ? "PUT" : "POST", datos });
+      if (!x) nivelAdmin = r.clave;
+      cerrar(); aviso(x ? "Sección guardada ✓" : "Sección creada ✓ Ahora agrégale temas con “+ Tema”"); cargarContenido();
+    } catch (err) { aviso(err.message); }
+  });
+  $("#borrar-sec")?.addEventListener("click", async () => {
+    if (!confirm(`¿Borrar la sección ${x.nombre}? Solo se puede si ya no tiene temas.`)) return;
+    try { await api(`/api/admin/secciones/${x.clave}`, { metodo: "DELETE" }); nivelAdmin = "basico"; cerrar(); cargarContenido(); } catch (err) { aviso(err.message); }
+  });
+}
 
 function formModulo(m = {}) {
   const n = modulos.filter((x) => x.nivel === nivelAdmin).length;

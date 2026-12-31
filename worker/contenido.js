@@ -6,7 +6,7 @@ import { rutasGrabacionesAlumno } from "./grabaciones.js";
 import { rutasMensajesAlumno } from "./mensajes.js";
 import { rutasCertificadoAlumno } from "./certificado.js";
 import { json, Publico, leerJson, iso, hoyLocal } from "./util.js";
-import { NIVELES_CONTENIDO, NOMBRE_NIVEL, proximaAsesoria } from "./db.js";
+import { NIVELES_CONTENIDO, NOMBRE_NIVEL, proximaAsesoria, SECCIONES, esSeccionExtra } from "./db.js";
 import { publicoYo } from "./auth.js";
 import { precios, datosTransferencia } from "./mp.js";
 import { reproductor } from "./stream.js";
@@ -51,8 +51,11 @@ export async function rutasAlumno(request, env, url, r) {
     const subidos = await manualesSubidos(env);
     const juegos = await juegosAlumno(env, r.a.id);
     const avance = new Map(ints.results.map((x) => [x.leccion_id, { intentos: x.intentos, mejor: x.mejor == null ? null : Math.round(x.mejor) }]));
-    const niveles = NIVELES_CONTENIDO.map((nivel) => {
-      const mio = r.niveles[nivel];
+    // Secciones nuevas de Diego (30 dic 2026): ocultas solo las ve él.
+    const visibles = NIVELES_CONTENIDO.filter((n) => r.admin || !esSeccionExtra(n) || SECCIONES.find((x) => x.clave === n)?.publicado);
+    const niveles = visibles.map((nivel) => {
+      const mio = r.niveles[nivel] || { comprado: false, regalo: true, asesorias: false };
+      const sec = SECCIONES.find((x) => x.clave === nivel);
       const a = ases.results.find((x) => x.nivel === nivel);
       const temas = mods.results.filter((mo) => mo.nivel === nivel).map((mo) => {
         const delTema = lecs.results.filter((l) => l.modulo_id === mo.id);
@@ -65,7 +68,7 @@ export async function rutasAlumno(request, env, url, r) {
         };
       });
       return {
-        nivel, nombre: NOMBRE_NIVEL[nivel], ...mio, temas, manual_pdf: hayPdf(nivel) || !!subidos[nivel],
+        nivel, nombre: NOMBRE_NIVEL[nivel], ...mio, temas, ...(sec ? { extra: true, descripcion: sec.descripcion || "", oculta: !sec.publicado } : {}), manual_pdf: hayPdf(nivel) || !!subidos[nivel],
         asesoria: a ? {
           dia: a.dia, hora_ini: a.hora_ini, hora_fin: a.hora_fin, nota: a.nota || "",
           proxima: proximaAsesoria(a.dia, a.hora_fin),
@@ -156,7 +159,7 @@ export async function rutasAlumno(request, env, url, r) {
 }
 
 function exigirNivel(r, nivel) {
-  if (!r.niveles[nivel]?.comprado) throw new Publico(nivel === "vocabulario" ? "El Vocabulario es de regalo con cualquier nivel: compra el Básico, Intermedio o Avanzado para abrirlo." : `Esto es parte del nivel ${NOMBRE_NIVEL[nivel] || ""}. Cómpralo para abrirlo.`, 403, "sin_nivel");
+  if (!r.niveles[nivel]?.comprado) throw new Publico(nivel === "vocabulario" || esSeccionExtra(nivel) ? `${nivel === "vocabulario" ? "El Vocabulario" : `La sección ${NOMBRE_NIVEL[nivel]}`} es de regalo con cualquier nivel: compra el Básico, Intermedio o Avanzado para abrirlo.` : `Esto es parte del nivel ${NOMBRE_NIVEL[nivel] || ""}. Cómpralo para abrirlo.`, 403, "sin_nivel");
 }
 
 async function leccionPermitida(env, r, id) {
