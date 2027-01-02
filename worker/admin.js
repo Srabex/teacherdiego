@@ -344,6 +344,7 @@ export async function rutasAdmin(request, env, url, r) {
       manuales: await manualesSubidos(env),
       manual_fabrica: Object.fromEntries(["basico", "intermedio", "avanzado", "vocabulario"].map((n) => [n, hayPdf(n)])),
       secciones: SECCIONES,
+      juegos_gratis_mensaje: (await env.DB.prepare("SELECT valor FROM meta WHERE clave = 'juegos_gratis_mensaje'").first())?.valor || "",
       modulos: mods.results.map((mo) => ({
         ...mo,
         videos: vids.results.filter((v) => v.modulo_id === mo.id),

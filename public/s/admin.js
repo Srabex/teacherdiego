@@ -476,6 +476,7 @@ async function cargarContenido() {
   modulos = r.modulos; streamActivo = r.stream_listo;
   if (streamActivo) pintarUsoStream();
   secciones = r.secciones || [];
+  mensajeJuegosGratis = r.juegos_gratis_mensaje || "";
   NIVELES_CONT.length = FIJAS_CONT;
   for (const x of secciones) { const ic = x.acceso === "todos" ? "🆓" : x.acceso === "condicion" ? "⭐" : "🎁"; NIVELES_CONT.push([x.clave, `${ic} ${x.nombre}`]); NOMBRE[x.clave] = `${ic} ${x.nombre}`; }
   if (!NIVELES_CONT.some(([k]) => k === nivelAdmin)) nivelAdmin = "basico";
@@ -507,7 +508,7 @@ async function cargarContenido() {
       </header>
       ${m.videos.map((v) => `<div class="fila" data-video="${v.id}"><span>▶</span><div><div class="nom">${esc(v.titulo)}</div><div class="sub">Clase · ${v.stream_uid ? "video subido" : String(v.vimeo_id).startsWith("yt:") ? "YouTube" : "Vimeo"}${v.minutos ? ` · ${v.minutos} min` : ""}</div></div><div>${v.stream_uid && !v.stream_listo ? `<span class="pill gracia" data-procesando="${v.id}">Procesando…</span>` : ""} ${v.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
       ${[...m.lecciones].sort((a, b) => Object.keys(TIPO).indexOf(a.tipo) - Object.keys(TIPO).indexOf(b.tipo) || a.orden - b.orden).map((l) => { const [ico, t, c] = TIPO[l.tipo] || TIPO.actividad; return `<div class="fila" data-leccion="${l.id}"><span>${ico}</span><div><div class="nom">${esc(l.titulo)}</div><div class="sub">${t} · ${fechaCorta(l.actualizado)}</div></div><div><span class="pill ${c}">${t}</span> ${l.publicado ? "" : `<span class="pill gris">Oculta</span>`}</div></div>`; }).join("")}
-      ${(m.juegos || []).map((j) => `<div class="fila" data-juego="${j.id}"><span>🎮</span><div><div class="nom">${esc(j.titulo)}</div><div class="sub">Juego · ${esc(j.archivo || "")}${j.tamano ? ` · ${(j.tamano / 1e6).toFixed(1)} MB` : ""}${j.subido ? ` · ${fechaCorta(j.subido)}` : ""}</div></div><div><span class="pill vip">Juego</span> ${j.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
+      ${(m.juegos || []).map((j) => `<div class="fila" data-juego="${j.id}"><span>🎮</span><div><div class="nom">${esc(j.titulo)}</div><div class="sub">Juego · ${esc(j.archivo || "")}${j.tamano ? ` · ${(j.tamano / 1e6).toFixed(1)} MB` : ""}${j.subido ? ` · ${fechaCorta(j.subido)}` : ""}</div></div><div><span class="pill vip">Juego</span> ${j.gratis ? `<span class="pill">🎁 Gratis</span>` : ""} ${j.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
       ${(m.materiales || []).map((x) => `<div class="fila" data-material="${x.id}"><span>📄</span><div><div class="nom">${esc(x.titulo)}</div><div class="sub">Material para descargar · ${esc(x.archivo || "")}${x.tamano ? ` · ${x.tamano >= 1e6 ? `${(x.tamano / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(x.tamano / 1e3))} KB`}` : ""}</div></div><div><span class="pill">Material</span> ${x.publicado ? "" : `<span class="pill gris">Oculto</span>`}</div></div>`).join("")}
     </section>`).join("") : `<div class="vacio">Esta sección no tiene temas todavía. Crea el primero con “+ Tema”.</div>`;
   revisarProcesando();
@@ -824,6 +825,7 @@ document.addEventListener("click", (e) => {
 $("#nuevo-modulo").addEventListener("click", () => formModulo());
 
 // ---------- Minijuegos (30 dic 2026) ----------
+let mensajeJuegosGratis = "";
 function formJuego(j = {}) {
   dlg(j.id ? "Editar juego" : "Agregar juego", `<form id="f-juego">
     <label>Título</label><input name="titulo" value="${esc(j.titulo || "")}" required placeholder="Atrapa a los desobedientes">
@@ -832,10 +834,13 @@ function formJuego(j = {}) {
     <p class="ayuda">Un solo archivo .html, máximo 5 MB. ${j.id ? "Si lo reemplazas, los alumnos conservan sus estrellas y su récord." : ""}</p>
     <div class="dos"><div><label>Tema</label><select name="modulo_id">${opcionesModulo(j.modulo_id)}</select></div><div><label>Orden</label><input name="orden" type="number" value="${j.orden ?? 1}"></div></div>
     <label class="check"><input type="checkbox" name="publicado" ${j.publicado ? "checked" : ""}> Publicado (los alumnos lo ven en Actividades)</label>
+    <label class="check"><input type="checkbox" name="gratis" ${j.gratis ? "checked" : ""}> 🎁 Gratis para todos: sale en <b>teacherdiego.com/juegos</b> y cualquiera lo juega sin cuenta (al terminar se le invita al examen de ubicación)</label>
+    <div id="jg-msj" style="${j.gratis ? "" : "display:none"}"><label>Mensaje arriba de la página de juegos gratis (opcional, es el mismo para todos)</label><input name="mensaje_gratis" maxlength="160" value="${esc(mensajeJuegosGratis)}" placeholder="🎂 Regalo de cumpleaños: juega gratis y aprende inglés"></div>
     <label class="check"><input type="checkbox" name="en_retos" ${j.en_retos !== 0 ? "checked" : ""}> Se puede jugar en retos (cuando un alumno reta a un amigo, el amigo lo juega gratis y sin cuenta, y al final se le invita al examen de ubicación)</label>
     <p class="ayuda">Tip: súbelo sin publicar, ábrelo con “Probar” y cuando esté bien, márcalo como publicado.</p>
     <div class="fila-btns"><button class="btn btn-rojo btn-chico" id="guardar-juego">Guardar</button>
       ${j.id ? `<a class="btn btn-azul btn-chico" href="/clases#/juego/${j.id}" target="_blank" rel="noopener">Probar</a><button type="button" class="btn btn-claro btn-chico" id="borrar-juego">Borrar</button>` : ""}</div></form>`);
+  $("#f-juego").querySelector("[name=gratis]").addEventListener("change", (e) => { $("#jg-msj").style.display = e.target.checked ? "" : "none"; });
   $("#f-juego").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -843,6 +848,8 @@ function formJuego(j = {}) {
     if (archivo && archivo.size > 5e6) return aviso("El juego pesa demasiado (máx. 5 MB).", 5000);
     if (!f.get("publicado")) f.set("publicado", "0");
     if (!f.get("en_retos")) f.set("en_retos", "0");
+    if (!f.get("gratis")) { f.set("gratis", "0"); f.delete("mensaje_gratis"); }
+    else mensajeJuegosGratis = String(f.get("mensaje_gratis") || "");
     const btn = $("#guardar-juego");
     btn.disabled = true; btn.textContent = archivo && archivo.size ? "Subiendo…" : "Guardando…";
     try {

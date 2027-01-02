@@ -142,6 +142,8 @@ const MIGRACIONES = [
   { nombre: "mig_juego_resultados", sql: "CREATE TABLE IF NOT EXISTS juego_resultados (alumno_id INTEGER NOT NULL, juego_id INTEGER NOT NULL, mejor_puntos INTEGER DEFAULT 0, mejores_estrellas INTEGER DEFAULT 0, veces INTEGER DEFAULT 0, completado INTEGER DEFAULT 0, ultima TEXT, ultimo_aciertos INTEGER, ultimo_total INTEGER, PRIMARY KEY (alumno_id, juego_id))" },
   // Reto de juego (30 dic 2026, Sebas): Diego decide qué juegos se pueden jugar gratis, sin cuenta, desde una liga de reto.
   { nombre: "mig_juegos_en_retos", sql: "ALTER TABLE juegos ADD COLUMN en_retos INTEGER DEFAULT 1" },
+  // Juegos gratis para todos en teacherdiego.com/juegos (2 ene 2027, Diego: gancho y regalo de cumpleaños).
+  { nombre: "mig_juegos_gratis", sql: "ALTER TABLE juegos ADD COLUMN gratis INTEGER DEFAULT 0" },
   // Secciones nuevas que crea Diego (30 dic 2026, ej. "Patrones"): funcionan como Vocabulario (de regalo con cualquier nivel).
   // Estrellas de recompensa (30 dic 2026, Diego): un renglón por movimiento; el total es la suma.
   { nombre: "mig_estrellas", sql: "CREATE TABLE IF NOT EXISTS estrellas (id INTEGER PRIMARY KEY AUTOINCREMENT, alumno_id INTEGER NOT NULL, cantidad INTEGER NOT NULL, motivo TEXT, creado TEXT)" },

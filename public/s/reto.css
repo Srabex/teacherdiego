@@ -34,3 +34,12 @@ body { background: var(--perla); margin: 0; }
 .juego-caja.lleno .juego-salir { display: block; }
 body.juego-lleno { overflow: hidden; }
 .reto-lleno { margin-top: 8px; }
+
+/* Página de juegos gratis (2 ene 2027) */
+.jg-lista { display: grid; gap: 10px; max-width: 620px; margin: 6px auto 18px; }
+.jg-card { display: flex; align-items: center; gap: 14px; background: #fff; border-radius: 16px; padding: 14px 16px; text-decoration: none; color: var(--marino); box-shadow: 0 6px 18px rgba(19, 35, 63, .07); transition: transform .15s; }
+.jg-card:hover { transform: translateY(-2px); }
+.jg-ico { font-size: 1.8rem; }
+.jg-card b { display: block; font: 700 1.05rem "Poppins", sans-serif; }
+.jg-card small { color: var(--gris); }
+.jg-ir { margin-left: auto; font-weight: 700; color: var(--rojo); white-space: nowrap; }

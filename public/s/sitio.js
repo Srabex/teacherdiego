@@ -3,7 +3,9 @@ import { $, $$, api, ligaWA } from "./comun.js";
 
 $("#anio").textContent = new Date().getFullYear();
 
-api("/api/publico").then(({ whatsapp, pago_en_linea, transferencia, clase_en_vivo, tiktok }) => {
+api("/api/publico").then(({ whatsapp, pago_en_linea, transferencia, clase_en_vivo, tiktok, juegos_gratis }) => {
+  // Juegos gratis para todos (2 ene 2027): el botón sale solo si Diego marcó alguno como gratis.
+  if (juegos_gratis) for (const a of $$("[data-juegos-gratis]")) a.hidden = false;
   // Botones de TikTok: solo salen si hay liga (var TIKTOK en wrangler.jsonc).
   if (/^https:\/\/(www\.)?tiktok\.com\//.test(tiktok || "")) {
     for (const a of $$("[data-red=tiktok]")) { a.href = tiktok; a.hidden = false; }

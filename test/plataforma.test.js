@@ -1359,3 +1359,28 @@ test("secciones con acceso (2 ene 2027): regalo, gratis para todos o solo a quie
   assert.equal((await llamar(`/api/admin/alumnos/${anaId}/secciones/${tt}`, { metodo: "POST", cookie: ana })).status, 403);
   for (const c of [tt, r.j.clave]) await llamar(`/api/admin/secciones/${c}`, { metodo: "DELETE", cookie: admin });
 });
+
+test("juegos gratis (2 ene 2027): Diego marca juegos como gratis y salen en /juegos para jugar sin cuenta", async () => {
+  delete env.SIN_CONTENIDO_BASICO;
+  const admin = await entrar("diego@demo.mx");
+  const tema = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos.find((m) => m.nivel === "basico" && !m.gratis);
+  const subir = (ruta, campos) => { const f = new FormData(); for (const [k, v] of Object.entries(campos)) f.set(k, v); return worker.fetch(new Request(`http://localhost${ruta}`, { method: "POST", body: f, headers: { cookie: admin } }), env); };
+  const html = new File(["<!doctype html><html><body>juego</body></html>"], "j.html");
+  const pub = (ruta) => worker.fetch(new Request(`http://localhost${ruta}`, { redirect: "manual" }), env);
+  // Sin juegos gratis: /juegos manda al examen.
+  assert.equal((await pub("/juegos")).status, 302);
+  let r = await subir("/api/admin/juegos", { titulo: "Atrapa", modulo_id: tema.id, publicado: "on", en_retos: "0", gratis: "on", mensaje_gratis: "🎂 Regalo de cumpleaños", archivo: html });
+  const id = (await r.json()).id;
+  r = await pub("/juegos");
+  assert.equal(r.status, 200);
+  const pag = await r.text();
+  assert.match(pag, /Regalo de cumpleaños/); assert.match(pag, new RegExp(`href="/reto/${id}"`));
+  // Se juega sin cuenta aunque esté apagado en retos, porque es gratis.
+  assert.equal((await pub(`/reto/${id}`)).status, 200);
+  assert.equal((await pub(`/juegos/${id}`)).status, 200);
+  assert.equal((await llamar("/api/publico")).j.juegos_gratis, 1);
+  // Quitarle lo gratis.
+  await subir(`/api/admin/juegos/${id}`, { titulo: "Atrapa", modulo_id: tema.id, publicado: "on", en_retos: "0", gratis: "0" });
+  assert.equal((await pub("/juegos")).status, 302);
+  assert.equal((await pub(`/juegos/${id}`)).status, 401);
+});

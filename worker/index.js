@@ -18,7 +18,7 @@ const SEGURIDAD = {
 };
 
 import { paginaVerificar } from "./certificado.js";
-import { servirJuego, paginaReto } from "./juegos.js";
+import { servirJuego, paginaReto, paginaJuegosGratis, juegosGratis } from "./juegos.js";
 import { servirMaterial } from "./material.js";
 
 export default {
@@ -67,6 +67,9 @@ export default {
     const mv = /^\/material\/(\d+)(?:\/[^/]*)?\/?$/.exec(url.pathname);
     if (mv) { await asegurarTablas(env); return servirMaterial(env, await sesionActual(env, request), mv[1], url); }
 
+    // Juegos gratis para todos (2 ene 2027): teacherdiego.com/juegos
+    if (url.pathname === "/juegos" || url.pathname === "/juegos/") { await asegurarTablas(env); return paginaJuegosGratis(env, url); }
+
     // Reto de un juego (30 dic 2026): teacherdiego.com/reto/1/ANA23 → el amigo juega sin cuenta y compara con Ana.
     const rt = /^\/reto\/(\d+)(?:\/([A-Za-z0-9]{2,14}))?\/?$/.exec(url.pathname);
     if (rt) { await asegurarTablas(env); return paginaReto(env, request, url, rt[1], rt[2]); }
@@ -90,7 +93,8 @@ export default {
       if (url.pathname === "/api/mp/aviso" && request.method === "POST") return await avisoMP(request, env, url);
       // Datos públicos de la landing (precios y WhatsApp salen de wrangler.jsonc, un solo lugar).
       if (url.pathname === "/api/publico" && request.method === "GET") {
-        return json({ precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: !!env.TRANSFERENCIA_CLABE, clase_en_vivo: !!env.CLASE_EN_VIVO, tiktok: env.TIKTOK || "" }, 200, { "Cache-Control": "public, max-age=300" });
+        const jg = (await juegosGratis(env).catch(() => [])).length;
+        return json({ precios: precios(env), whatsapp: env.WHATSAPP || "", pago_en_linea: !!env.MP_ACCESS_TOKEN, transferencia: !!env.TRANSFERENCIA_CLABE, clase_en_vivo: !!env.CLASE_EN_VIVO, tiktok: env.TIKTOK || "", juegos_gratis: jg }, 200, { "Cache-Control": "public, max-age=60" });
       }
 
       // Examen de ubicación y clase gratis: sin cuenta.

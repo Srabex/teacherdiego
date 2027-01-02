@@ -47,6 +47,7 @@ window.addEventListener("message", (e) => {
       <button class="btn btn-claro" id="otra">🔁 Volver a intentar</button>
       <a class="btn btn-wa" target="_blank" rel="noopener" href="${wa(retoTxt)}">💬 ${d.nombre && d.puntos ? `Retar a ${esc(d.nombre)} de regreso` : "Retar a un amigo"}</a>
     </div>
+    ${d.mas_juegos ? `<p style="margin:0 0 12px"><a href="/juegos">🎮 Ver más juegos gratis</a></p>` : ""}
     <a class="reto-examen" href="/ubicacion?utm_source=reto">
       <b>Quiero aprender inglés así →</b>
       <span>Haz tu examen de ubicación gratis · 10 minutos · tu resultado al instante</span>
