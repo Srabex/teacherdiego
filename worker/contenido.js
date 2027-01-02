@@ -13,7 +13,7 @@ import { precios, datosTransferencia } from "./mp.js";
 import { reproductor } from "./stream.js";
 import { hayPdf, manualPdf } from "./manual-pdf.js";
 import { manualesSubidos, pdfSubido } from "./manual-subido.js";
-import { juegosAlumno, rutasJuegosAlumno } from "./juegos.js";
+import { juegosAlumno, rutasJuegosAlumno, juegosGratis } from "./juegos.js";
 import { materialesAlumno } from "./material.js";
 import { parsear, sinRespuestas, calificar, limpiarDatos } from "../public/s/formato.js";
 import { sorteoDe, vistaSorteo, bloquesACalificar } from "./sorteo.js";
@@ -81,7 +81,9 @@ export async function rutasAlumno(request, env, url, r) {
         } : null,
       };
     });
-    return json({ niveles });
+    // Juegos gratis (2 ene 2027, Diego): también salen adentro para quien entra sin haber comprado.
+    const gratis = (await juegosGratis(env)).map((g) => ({ ...g, ...(() => { const x = juegos.find((y) => y.id === g.id); return x ? { estrellas: x.estrellas, puntos: x.puntos, veces: x.veces } : {}; })() }));
+    return json({ niveles, juegos_gratis: gratis });
   }
 
   let mm;

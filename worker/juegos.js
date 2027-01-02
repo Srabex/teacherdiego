@@ -36,7 +36,7 @@ async function juegoConNivel(env, id) {
 
 function exigirJuego(r, j) {
   if (!j || (!j.publicado && !r.admin)) throw new Publico("Ese juego no existe.", 404);
-  if (!r.admin && !r.niveles[j.nivel]?.comprado) throw new Publico("Este juego es parte de un nivel que no tienes.", 403, "sin_nivel");
+  if (!r.admin && !j.gratis && !r.niveles[j.nivel]?.comprado) throw new Publico("Este juego es parte de un nivel que no tienes.", 403, "sin_nivel");
 }
 
 async function bytesJuego(env, j) {

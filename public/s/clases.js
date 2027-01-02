@@ -64,7 +64,23 @@ async function iniciar() {
   if (elegido && (!elegido.comprado || elegido.vencido) && !yo.admin && (elegido.nivel !== "avanzado" || elegido.vencido)) abrirPagar(quiere === "combo" ? "combo" : "nivel", abrir);
 }
 
-async function cargar() { niveles = (await api("/api/catalogo")).niveles; }
+let juegosGratis = [];
+async function cargar() { const c = await api("/api/catalogo"); niveles = c.niveles; juegosGratis = c.juegos_gratis || []; }
+
+/** Juegos gratis (2 ene 2027, Diego): también adentro, para quien entra sin haber comprado. */
+function bloqueJuegosGratis() {
+  if (!juegosGratis.length) return "";
+  return `<div class="tarjeta juegos-gratis-dentro" style="margin-bottom:16px">
+    <span class="kicker">🎁 Gratis para ti</span>
+    <h2 style="margin:4px 0 6px">🎮 Juegos para practicar</h2>
+    <p class="ayuda" style="margin:0 0 8px">Juega gratis y mira cuántos puntos haces.</p>
+    <ul class="items">${juegosGratis.map((j) => `<li><a class="item item-juego" href="#/juego/${j.id}">
+      <span class="ico juego">🎮</span>
+      <span class="titulo">${esc(j.titulo)}<small class="sub" style="display:block">${esc(j.tema || "")}</small></span>
+      <span class="meta">${j.veces ? `<span class="estrellas">${"★".repeat(j.estrellas || 0)}<span class="apagada">${"★".repeat(3 - (j.estrellas || 0))}</span></span> · ${j.puntos} pts` : "Jugar →"}</span>
+    </a></li>`).join("")}</ul>
+  </div>`;
+}
 
 /** Al volver de Mercado Pago: preguntamos unas veces hasta que aparezca el pago. */
 async function confirmarPago(paymentId) {
@@ -149,6 +165,7 @@ function pintarSinNiveles() {
   const rec = (REC[yo.examen?.nivel] || {}).nivel;
   $("#nivel").innerHTML = `
     ${bloqueExamen()}
+    ${bloqueJuegosGratis()}
     <div class="comprar-nivel">
       <span class="kicker">${yo.examen ? "Paso 2" : "Después"} · Empieza en tu nivel</span>
       <h2>${yo.examen ? "Ya sabes tu nivel: compra tu paquete" : "Elige tu nivel y paga solo ese"}</h2>
@@ -226,6 +243,7 @@ function pintarComprar(n) {
   const cerrado = n.nivel === "avanzado" && !n.vencido; // 12 dic 2026: el Avanzado no se vende en línea todavía
   const tieneAmbos = basico?.comprado && intermedio?.comprado;
   $("#nivel").innerHTML = `
+    ${niveles.some((x) => x.comprado && !x.extra) ? "" : bloqueJuegosGratis()}
     <div class="comprar-nivel">
       <span class="kicker">Nivel ${esc(n.nombre)}</span>
       <h2>${PARA[n.nivel]}</h2>

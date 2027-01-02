@@ -1379,8 +1379,16 @@ test("juegos gratis (2 ene 2027): Diego marca juegos como gratis y salen en /jue
   assert.equal((await pub(`/reto/${id}`)).status, 200);
   assert.equal((await pub(`/juegos/${id}`)).status, 200);
   assert.equal((await llamar("/api/publico")).j.juegos_gratis, 1);
+  // Adentro: alguien que entra sin comprar lo ve y lo juega.
+  const pepe = await entrar("pepe@demo.mx", { nombre: "Pepe", whatsapp: "6141112244" });
+  const cat = (await llamar("/api/catalogo", { cookie: pepe })).j;
+  assert.equal(cat.juegos_gratis.length, 1); assert.equal(cat.juegos_gratis[0].id, id);
+  assert.equal((await llamar(`/api/juego/${id}`, { cookie: pepe })).status, 200);
+  assert.equal((await llamar(`/api/juegos/${id}/resultado`, { metodo: "POST", cookie: pepe, datos: { estrellas: 2, puntos: 100, aciertos: 8, total: 10, completado: true } })).status, 200);
+  assert.equal((await llamar("/api/catalogo", { cookie: pepe })).j.juegos_gratis[0].puntos, 100);
   // Quitarle lo gratis.
   await subir(`/api/admin/juegos/${id}`, { titulo: "Atrapa", modulo_id: tema.id, publicado: "on", en_retos: "0", gratis: "0" });
   assert.equal((await pub("/juegos")).status, 302);
   assert.equal((await pub(`/juegos/${id}`)).status, 401);
+  assert.equal((await llamar(`/api/juego/${id}`, { cookie: pepe })).status, 403);
 });
