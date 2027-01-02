@@ -1,5 +1,6 @@
 // Base D1: las tablas se crean solas la primera vez (no hay que correr SQL a mano en la Console).
 // Columnas nuevas: agregar un ALTER en MIGRACIONES con su nombre; se corre una vez y queda marcado en `meta`.
+import { ampliarBancos } from "./sorteo.js";
 import { hoyLocal, sumarDias } from "./util.js";
 import { BASICO, examenFinalBasico } from "./contenido-basico.js";
 import { VOCABULARIO, examenDiagnosticoVocabulario, examenFinalVocabulario } from "./contenido-vocabulario.js";
@@ -148,6 +149,8 @@ const MIGRACIONES = [
   // Material descargable por tema (31 dic 2026, Diego): PDF, imágenes, Office o MP3 en partes de 900 KB.
   { nombre: "mig_materiales", sql: "CREATE TABLE IF NOT EXISTS materiales (id INTEGER PRIMARY KEY AUTOINCREMENT, modulo_id INTEGER NOT NULL, titulo TEXT NOT NULL, archivo TEXT, tamano INTEGER DEFAULT 0, partes INTEGER DEFAULT 0, orden INTEGER DEFAULT 1, publicado INTEGER DEFAULT 1, subido TEXT, creado TEXT)" },
   { nombre: "mig_material_partes", sql: "CREATE TABLE IF NOT EXISTS material_partes (material_id INTEGER NOT NULL, n INTEGER NOT NULL, datos BLOB NOT NULL, PRIMARY KEY (material_id, n))" },
+  // Banco de preguntas en exámenes (1 ene 2027): el sorteo de cada alumno para calificar lo que vio.
+  { nombre: "mig_sorteos", sql: "CREATE TABLE IF NOT EXISTS sorteos (alumno_id INTEGER NOT NULL, leccion_id INTEGER NOT NULL, ids TEXT NOT NULL, ordenes TEXT, creado TEXT, texto_de TEXT, PRIMARY KEY (alumno_id, leccion_id))" },
   { nombre: "mig_secciones", sql: "CREATE TABLE IF NOT EXISTS secciones (clave TEXT PRIMARY KEY, nombre TEXT NOT NULL, descripcion TEXT, orden INTEGER DEFAULT 100, publicado INTEGER DEFAULT 1, creado TEXT)" },
   { nombre: "mig_msj_imagen_id", sql: "ALTER TABLE mensajes ADD COLUMN imagen_id INTEGER" },
   // Primer aviso de fábrica (Diego lo pidió así): la promoción de referidos con el botón Recomendar. Él lo edita o lo borra.
@@ -201,6 +204,7 @@ export async function asegurarTablas(env) {
   await cargarVocabulario(env);
   await cargarAvanzado(env);
   await cargarDiagnosticoAvanzado(env);
+  await ampliarBancos(env);
   await cargarSecciones(env, true);
   lista = true;
 }

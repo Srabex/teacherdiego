@@ -16,6 +16,7 @@ import { manualesSubidos, pdfSubido } from "./manual-subido.js";
 import { juegosAlumno, rutasJuegosAlumno } from "./juegos.js";
 import { materialesAlumno } from "./material.js";
 import { parsear, sinRespuestas, calificar, limpiarDatos } from "../public/s/formato.js";
+import { sorteoDe, vistaSorteo, bloquesACalificar } from "./sorteo.js";
 
 const MAX_INTENTOS_DIA = 60; // por actividad; frena abusos sin estorbar a quien practica mucho
 
@@ -97,9 +98,12 @@ export async function rutasAlumno(request, env, url, r) {
 
   if ((mm = /^\/api\/leccion\/(\d+)$/.exec(pathname)) && m === "GET") {
     const l = await leccionPermitida(env, r, mm[1]);
+    const todos = parsear(l.texto);
+    const sorteo = await sorteoDe(env, r.a.id, l, todos); // banco de preguntas (1 ene 2027)
     return json({
       id: l.id, titulo: l.titulo, tipo: l.tipo, nivel: l.nivel, tema: l.tema,
-      bloques: sinRespuestas(parsear(l.texto)),
+      bloques: sinRespuestas(sorteo ? vistaSorteo(todos, sorteo) : todos),
+      ...(sorteo ? { sorteo: true } : {}),
       intentos: await historial(env, r.a.id, l.id),
       marca: `${r.a.correo} · ${hoyLocal()}`,
     });
@@ -112,7 +116,7 @@ export async function rutasAlumno(request, env, url, r) {
     const hoy = await env.DB.prepare("SELECT COUNT(*) AS n FROM intentos WHERE alumno_id = ? AND leccion_id = ? AND fecha > ?").bind(r.a.id, l.id, iso(-864e5)).first();
     if ((hoy?.n || 0) >= MAX_INTENTOS_DIA) throw new Publico("Ya practicaste mucho esta actividad hoy. Descansa y sigue mañana.", 429);
     const b = await leerJson(request, 60_000);
-    const bloques = parsear(l.texto);
+    const bloques = await bloquesACalificar(env, r.a.id, l.id, parsear(l.texto));
     const datos = limpiarDatos(bloques, b.datos);
     const res = calificar(bloques, datos);
     const ahora = iso();

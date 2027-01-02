@@ -415,8 +415,12 @@ export async function rutasAdmin(request, env, url, r) {
     const titulo = limpiar(b.titulo, 160);
     if (!titulo) throw new Publico("Escribe el título del video.");
     const previo = mm ? await env.DB.prepare("SELECT * FROM videos WHERE id = ?").bind(mm[1]).first() : null;
-    const uid = /^[a-f0-9]{32}$/i.test(String(b.stream_uid || "")) ? String(b.stream_uid) : previo?.stream_uid || null;
-    const v = uid ? null : videoDeLiga(b.liga);
+    // 1 ene 2027 (Diego): si el video estaba en Stream y pega una liga de YouTube, manda la liga y el de Stream se borra
+    // (antes la liga se ignoraba y el video subido seguía ocupando espacio).
+    const subidaNueva = /^[a-f0-9]{32}$/i.test(String(b.stream_uid || ""));
+    const ligaNueva = !subidaNueva && String(b.liga || "").trim() ? videoDeLiga(b.liga) : null;
+    const uid = subidaNueva ? String(b.stream_uid) : ligaNueva ? null : previo?.stream_uid || null;
+    const v = uid ? null : ligaNueva || videoDeLiga(b.liga);
     if (!uid && !v) throw new Publico("Pega la liga del video de YouTube (o sube el archivo).");
     const listo = uid ? (uid === previo?.stream_uid ? previo.stream_listo : 0) : 0;
     const vals = [num(b.modulo_id), titulo, limpiar(b.descripcion, 600) || null, v?.id || "", v?.h || null, uid, listo, num(b.minutos) || null, "normal", num(b.orden), bit(b.publicado ?? 1)];

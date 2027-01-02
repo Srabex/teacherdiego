@@ -8,6 +8,7 @@
 //   ? Pregunta | opción | *opción correcta | opción     (opción múltiple)
 //   _ I [am] a teacher. She [is|'s] happy.             (completar; [respuesta] o [respuesta|otra válida])
 //   > Pregunta abierta                                 (el alumno escribe; Diego la revisa)
+//   @ preguntas 36      (banco: cada intento muestra 36 al azar, repartidas entre los temas y revueltas)
 
 export function parsear(texto) {
   const bloques = [];
@@ -57,6 +58,7 @@ export function parsear(texto) {
       bloques.push({ t: "huecos", id: `e${++n}`, partes });
       continue;
     }
+    if ((m = /^@\s*preguntas\s+(\d+)/i.exec(l))) { cerrar(); bloques.push({ t: "sorteo", n: Number(m[1]) }); continue; }
     if ((m = /^>\s*(.+)/.exec(l))) { cerrar(); bloques.push({ t: "abierta", id: `e${++n}`, q: m[1] }); continue; }
     parrafo.push(l);
   }
@@ -66,8 +68,8 @@ export function parsear(texto) {
 
 /** Lo que ve el alumno: sin las respuestas correctas (se califican en el servidor). */
 export function sinRespuestas(bloques) {
-  return bloques.map((b) => {
-    if (b.t === "opcion") return { t: b.t, id: b.id, q: b.q, ops: b.ops };
+  return bloques.filter((b) => b.t !== "sorteo").map((b) => {
+    if (b.t === "opcion") return { t: b.t, id: b.id, q: b.q, ops: b.ops, ...(b.orden ? { orden: b.orden } : {}) };
     if (b.t === "huecos") return { t: b.t, id: b.id, partes: b.partes.map((p) => (typeof p === "string" ? p : { hueco: true })) };
     return b;
   });

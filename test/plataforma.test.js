@@ -1265,3 +1265,57 @@ test("espacio de videos en Stream (1 ene 2027): el panel ve minutos usados contr
     assert.equal((await llamar("/api/admin/stream-uso", { cookie: ana })).status, 403);
   } finally { delete env.CF_ACCOUNT_ID; delete env.CF_STREAM_TOKEN; }
 });
+
+test("banco de preguntas (1 ene 2027): finales y diagnósticos muestran N al azar de un banco más grande", async () => {
+  delete env.SIN_CONTENIDO_BASICO;
+  const admin = await entrar("diego@demo.mx");
+  const ana = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const anaId = (await llamar("/api/yo", { cookie: ana })).j.id;
+  for (const n of ["basico", "intermedio", "avanzado"]) env.DB._db.prepare("INSERT OR IGNORE INTO compras (alumno_id, nivel, desde) VALUES (?, ?, ?)").run(anaId, n, hoyLocal());
+  const exs = env.DB._db.prepare("SELECT l.id, l.titulo, l.texto FROM lecciones l JOIN modulos mo ON mo.id = l.modulo_id WHERE l.tipo = 'examen' AND (mo.titulo LIKE 'Examen final%' OR mo.titulo LIKE 'Examen de diagnóstico%') AND mo.titulo NOT LIKE '%(anterior)%'").all();
+  assert.ok(exs.length >= 6, `exámenes: ${exs.length}`);
+  for (const ex of exs) {
+    const m = /^@ preguntas (\d+)/m.exec(ex.texto);
+    assert.ok(m, `${ex.titulo} sin banco`);
+    const banco = ex.texto.split("\n").filter((l) => /^[?_] /.test(l)).length;
+    assert.ok(banco >= Number(m[1]) * 2 - 5, `${ex.titulo}: banco ${banco} para ${m[1]}`);
+    if (process.env.VER_BANCOS) console.log("BANCO", ex.titulo, m[1], banco);
+  }
+  const fin = exs.find((x) => x.titulo === "Examen final · Nivel Básico" || /Examen final.*B[aá]sico/.test(x.titulo));
+  const a = (await llamar(`/api/leccion/${fin.id}`, { cookie: ana })).j;
+  const preg = a.bloques.filter((b) => ["opcion", "huecos", "abierta"].includes(b.t));
+  assert.equal(preg.length, 36);
+  assert.ok(a.bloques.every((b) => b.t !== "sorteo" && b.t !== "h2"));
+  assert.ok(preg.filter((b) => b.t === "opcion").every((b) => Array.isArray(b.orden) && b.orden.length === b.ops.length && b.ok === undefined));
+  // Recargar antes de calificar: mismo examen.
+  const a2 = (await llamar(`/api/leccion/${fin.id}`, { cookie: ana })).j;
+  assert.deepEqual(a2.bloques.map((b) => b.id), a.bloques.map((b) => b.id));
+  // Califica solo las 36 que vio.
+  const r = (await llamar(`/api/leccion/${fin.id}/respuestas`, { metodo: "POST", cookie: ana, datos: { datos: {} } })).j;
+  assert.equal(r.resultado.total, preg.reduce((s, b) => s + (b.t === "huecos" ? b.partes.filter((p) => typeof p !== "string").length : b.t === "opcion" ? 1 : 0), 0));
+  // El siguiente intento es otro sorteo.
+  const a3 = (await llamar(`/api/leccion/${fin.id}`, { cookie: ana })).j;
+  assert.notDeepEqual(a3.bloques.map((b) => b.id), a.bloques.map((b) => b.id));
+});
+
+test("video (1 ene 2027): pegar liga de YouTube a un video de Stream lo cambia y borra el de Stream", async () => {
+  const admin = await entrar("diego@demo.mx");
+  const tema = (await llamar("/api/admin/contenido", { cookie: admin })).j.modulos.find((m) => m.nivel === "basico");
+  env.CF_ACCOUNT_ID = "cuenta"; env.CF_STREAM_TOKEN = "token";
+  const borrados = [];
+  globalThis.fetch = async (url, opts = {}) => { if ((opts.method || "GET") === "DELETE") borrados.push(String(url)); return Response.json({ success: true, result: {} }); };
+  try {
+    const uid = "a".repeat(32);
+    await llamar("/api/admin/videos", { metodo: "POST", cookie: admin, datos: { modulo_id: tema.id, titulo: "Clase Stream", stream_uid: uid } });
+    const v = env.DB._db.prepare("SELECT id FROM videos WHERE stream_uid = ?").get(uid);
+    // Editar sin liga: sigue en Stream.
+    await llamar(`/api/admin/videos/${v.id}`, { metodo: "PUT", cookie: admin, datos: { modulo_id: tema.id, titulo: "Clase Stream", liga: "" } });
+    assert.equal(env.DB._db.prepare("SELECT stream_uid FROM videos WHERE id = ?").get(v.id).stream_uid, uid);
+    // Con liga de YouTube: cambia y se borra de Stream.
+    const r = await llamar(`/api/admin/videos/${v.id}`, { metodo: "PUT", cookie: admin, datos: { modulo_id: tema.id, titulo: "Clase Stream", liga: "https://youtu.be/dQw4w9WgXcQ" } });
+    assert.equal(r.status, 200);
+    const d = env.DB._db.prepare("SELECT stream_uid, vimeo_id FROM videos WHERE id = ?").get(v.id);
+    assert.equal(d.stream_uid, null); assert.equal(d.vimeo_id, "yt:dQw4w9WgXcQ");
+    assert.ok(borrados.some((u) => u.endsWith(`/stream/${uid}`)));
+  } finally { delete env.CF_ACCOUNT_ID; delete env.CF_STREAM_TOKEN; }
+});

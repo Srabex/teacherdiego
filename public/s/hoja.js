@@ -15,8 +15,8 @@ export function pintarHoja(titulo, bloques, datos = {}) {
     else if (b.t === "lista") html += `<ul>${b.items.map((i) => `<li>${enLinea(i)}</li>`).join("")}</ul>`;
     else if (b.t === "vocab") html += `<table>${b.items.map(([a, c]) => `<tr><td>${esc(a)}</td><td>${esc(c)}</td></tr>`).join("")}</table>`;
     else if (b.t === "opcion") {
-      html += `<div class="ej" data-id="${b.id}" data-t="opcion"><div class="q">${enLinea(b.q)}</div><div class="ops">${b.ops.map((o, i) =>
-        `<label><input type="radio" name="${b.id}" value="${i}" ${Number(datos[b.id]) === i && datos[b.id] !== undefined ? "checked" : ""}> ${esc(o)}</label>`).join("")}</div></div>`;
+      html += `<div class="ej" data-id="${b.id}" data-t="opcion"><div class="q">${enLinea(b.q)}</div><div class="ops">${(b.orden || b.ops.map((_, i) => i)).map((i) =>
+        `<label><input type="radio" name="${b.id}" value="${i}" ${Number(datos[b.id]) === i && datos[b.id] !== undefined ? "checked" : ""}> ${esc(b.ops[i])}</label>`).join("")}</div></div>`;
     } else if (b.t === "huecos") {
       let k = 0;
       const prev = Array.isArray(datos[b.id]) ? datos[b.id] : [];
