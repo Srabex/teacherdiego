@@ -114,7 +114,7 @@ async function ruta() {
 
 function pintarTabs(actual) {
   $("#niveles-tabs").innerHTML = niveles.map((n) => `<a href="#/n/${n.nivel}/clase" aria-current="${n === actual}">
-    ${esRegalo(n) ? "🎁 " : ""}${esc(n.nombre)}${n.oculta ? " (oculta)" : ""} ${n.comprado ? "" : `<span class="comprar">${esRegalo(n) ? "Regalo" : n.nivel === "avanzado" && !n.vencido ? "Pronto" : "Comprar"}</span>`}</a>`).join("");
+    ${esRegalo(n) ? "🎁 " : n.extra && n.acceso === "condicion" ? "⭐ " : ""}${esc(n.nombre)}${n.oculta ? " (oculta)" : ""} ${n.comprado ? "" : `<span class="comprar">${esRegalo(n) ? "Regalo" : n.extra ? "🔒" : n.nivel === "avanzado" && !n.vencido ? "Pronto" : "Comprar"}</span>`}</a>`).join("");
 }
 
 // ---------- Sin niveles: elegir el primero ----------
@@ -154,7 +154,7 @@ function pintarSinNiveles() {
       <h2>${yo.examen ? "Ya sabes tu nivel: compra tu paquete" : "Elige tu nivel y paga solo ese"}</h2>
       <p class="ayuda">Un solo pago por nivel: las clases grabadas, las actividades, los exámenes y tu libro digital por un año. Las asesorías en vivo son una suscripción aparte.</p>
       <div class="planes" style="margin-top:18px">
-        ${niveles.filter((n) => !esRegalo(n)).map((n, i) => { const top = rec ? n.nivel === rec : i === 0; return `<article class="plan ${top ? "vip" : ""}">
+        ${niveles.filter((n) => !esRegalo(n) && !n.extra).map((n, i) => { const top = rec ? n.nivel === rec : i === 0; return `<article class="plan ${top ? "vip" : ""}">
           ${top ? `<span class="etiqueta">${rec ? "Tu nivel" : "Empieza aquí"}</span>` : ""}
           <h3>${esc(n.nombre)}</h3>
           <div class="precio">${pesos(yo.precios.nivel)} <small>pago único</small></div>
@@ -162,7 +162,7 @@ function pintarSinNiveles() {
           <a class="btn ${top ? "btn-rojo" : "btn-azul"}" href="#/n/${n.nivel}/clase">Ver el ${esc(n.nombre)}</a>
         </article>`; }).join("")}
       </div>
-      <p class="regalo-nota">🎁 <b>De regalo con cualquier nivel:</b> el <b>Manual de Vocabulario</b> (18 temas con actividades y exámenes)${niveles.filter((x) => x.extra && !x.oculta).map((x) => ` y la sección <b>${esc(x.nombre)}</b>`).join("")}.</p>
+      <p class="regalo-nota">🎁 <b>De regalo con cualquier nivel:</b> el <b>Manual de Vocabulario</b> (18 temas con actividades y exámenes)${niveles.filter((x) => x.extra && x.regalo && !x.oculta).map((x) => ` y la sección <b>${esc(x.nombre)}</b>`).join("")}.</p>
     </div>`;
 }
 
@@ -171,6 +171,23 @@ function pintarSinNiveles() {
 function pintarRegalo(n) {
   const temas = n.temas.filter((t) => !esFinal(t) && !soloExamen(t)).map((t) => t.titulo);
   const basico = niveles.find((x) => x.nivel === "basico");
+  if (n.extra && n.acceso === "condicion") { // sección especial: solo con permiso de Diego o con ciertos niveles (2 ene 2027)
+    const NOMBRES = { basico: "Básico", intermedio: "Intermedio", avanzado: "Avanzado" };
+    const con = (n.con_niveles || []).map((k) => NOMBRES[k]).filter(Boolean);
+    const clases = n.temas.reduce((s, t) => s + t.videos.length, 0);
+    $("#nivel").innerHTML = `
+    <div class="comprar-nivel">
+      <span class="kicker">⭐ Curso especial</span>
+      <h2>${esc(n.nombre)}</h2>
+      <p>${n.descripcion ? `${esc(n.descripcion)} ` : ""}${con.length ? `Se abre solo al comprar el ${con.join(" o el ")}, o ` : "Se abre "}con el permiso de Teacher Diego.</p>
+      ${clases ? `<ul><li>${clases} clases en video</li></ul>` : ""}
+      <div class="fila-btns"><button class="btn btn-rojo" id="pedir-seccion">💬 Pedírselo a Teacher Diego</button>${con.length ? `<a class="btn btn-claro" href="#/n/${(n.con_niveles || [])[0]}/clase">Ver el ${con[0]}</a>` : ""}</div>
+      ${temas.length ? `<div class="temas-previa"><b>Lo que vas a ver</b><ol>${temas.map((t) => `<li>${esc(t)}</li>`).join("")}</ol></div>` : ""}
+    </div>`;
+    $("#pedir-seccion").addEventListener("click", abrirMensajes);
+    return;
+  }
+  if (n.extra && n.acceso !== "regalo") { $("#nivel").innerHTML = `<div class="vacio">Esta sección se abre muy pronto.</div>`; return; }
   if (n.extra) { // sección nueva de Diego (30 dic 2026)
     const clases = n.temas.reduce((s, t) => s + t.videos.length, 0);
     $("#nivel").innerHTML = `
@@ -200,7 +217,7 @@ function pintarRegalo(n) {
 }
 
 function pintarComprar(n) {
-  if (esRegalo(n)) return pintarRegalo(n);
+  if (esRegalo(n) || n.extra) return pintarRegalo(n);
   const a = n.asesoria;
   const temas = n.temas.filter((t) => !t.gratis && !esFinal(t) && !soloExamen(t)).map((t) => t.titulo);
   const basico = niveles.find((x) => x.nivel === "basico");

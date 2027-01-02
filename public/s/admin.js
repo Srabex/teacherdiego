@@ -256,6 +256,8 @@ async function fichaAlumno(id) {
       <dt>Sesión</dt><dd>${d.sesiones.length ? `Abierta (${esc((d.sesiones[0].dispositivo || "").slice(0, 40))}…)` : "Sin sesión"}</dd>
     </dl>
     <div class="estrellas-admin" id="estrellas-admin"></div>
+    ${(d.secciones_especiales || []).length ? `<div class="tarjeta" style="padding:10px 14px;margin:0 0 12px"><b>⭐ Secciones especiales</b><div class="ayuda" style="margin:2px 0 6px">Solo las ve si se las habilitas aquí${d.secciones_especiales.some((x) => x.por_nivel) ? " (o si ya se le abren por el nivel que compró)" : ""}.</div>
+      ${d.secciones_especiales.map((x) => `<label class="check"><input type="checkbox" data-sec-esp="${x.clave}" ${x.habilitada ? "checked" : ""}> ${esc(x.nombre)}${x.por_nivel ? ` <span class="pill">ya se le abre por su nivel</span>` : ""}</label>`).join("")}</div>` : ""}
     <h3 style="margin-top:8px">Niveles</h3>
     <div class="lista">${NIVELES.map(([n, t]) => {
       const c = compras[n];
@@ -313,6 +315,12 @@ async function fichaAlumno(id) {
       ${e.historial.length ? `<div class="est-hist">${e.historial.map((h) => `<div><span class="${h.cantidad < 0 ? "menos" : ""}">${h.cantidad > 0 ? "+" : ""}${h.cantidad} ⭐</span> ${esc(h.motivo || "")} <small>${fechaCorta(h.creado)}</small> <button type="button" class="est-quitar" data-est-borrar="${h.id}" title="Deshacer este movimiento">✕</button></div>`).join("")}</div>` : `<p class="ayuda" style="margin:6px 0 0">Todavía no tiene estrellas. Dáselas al final de su asesoría en vivo; las ve arriba de sus avisos.</p>`}`;
   };
   pintarEstrellas(d.estrellas || { total: 0, historial: [] });
+  document.querySelectorAll("[data-sec-esp]").forEach((c) => c.addEventListener("change", async () => {
+    try {
+      await api(`/api/admin/alumnos/${id}/secciones/${c.dataset.secEsp}`, { metodo: c.checked ? "POST" : "DELETE" });
+      aviso(c.checked ? "Sección habilitada ✓" : "Sección quitada");
+    } catch (err) { c.checked = !c.checked; aviso(err.message); }
+  }));
   $("#estrellas-admin").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-est],[data-est-borrar]");
     if (!b) return;
@@ -469,14 +477,14 @@ async function cargarContenido() {
   if (streamActivo) pintarUsoStream();
   secciones = r.secciones || [];
   NIVELES_CONT.length = FIJAS_CONT;
-  for (const x of secciones) { NIVELES_CONT.push([x.clave, `🎁 ${x.nombre}`]); NOMBRE[x.clave] = `🎁 ${x.nombre}`; }
+  for (const x of secciones) { const ic = x.acceso === "todos" ? "🆓" : x.acceso === "condicion" ? "⭐" : "🎁"; NIVELES_CONT.push([x.clave, `${ic} ${x.nombre}`]); NOMBRE[x.clave] = `${ic} ${x.nombre}`; }
   if (!NIVELES_CONT.some(([k]) => k === nivelAdmin)) nivelAdmin = "basico";
   const sec = secciones.find((x) => x.clave === nivelAdmin);
   $("#nivel-admin").innerHTML = NIVELES_CONT.map(([k, t]) => `<a href="#" data-nivel-admin="${k}" aria-current="${k === nivelAdmin}">${t}${secciones.find((x) => x.clave === k && !x.publicado) ? " (oculta)" : ""} <span class="candado">${modulos.filter((m) => m.nivel === k).length}</span></a>`).join("")
     + `<a href="#" id="nueva-seccion" title="Crear una sección nueva, como Vocabulario">+ Sección</a>`;
   $("#seccion-info").innerHTML = sec ? `<div class="tarjeta" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
-      <div style="flex:1;min-width:220px"><b>🎁 ${esc(sec.nombre)}</b> ${sec.publicado ? "" : `<span class="pill gris">Oculta</span>`}
-        <div class="ayuda">Sección de regalo: se abre con cualquier nivel comprado, igual que Vocabulario.${sec.descripcion ? ` · ${esc(sec.descripcion)}` : ""}</div></div>
+      <div style="flex:1;min-width:220px"><b>${sec.acceso === "todos" ? "🆓" : sec.acceso === "condicion" ? "⭐" : "🎁"} ${esc(sec.nombre)}</b> ${sec.publicado ? "" : `<span class="pill gris">Oculta</span>`}
+        <div class="ayuda">${sec.acceso === "todos" ? "🆓 Gratis para todos los alumnos con cuenta." : sec.acceso === "condicion" ? `⭐ Solo a quien habilites en su ficha${sec.con_niveles ? ` o a quien compre: ${sec.con_niveles.split(",").map((k) => ({ basico: "Básico", intermedio: "Intermedio", avanzado: "Avanzado" })[k]).join(", ")}` : ""}.` : "🎁 De regalo con cualquier nivel comprado, igual que Vocabulario."}${sec.descripcion ? ` · ${esc(sec.descripcion)}` : ""}</div></div>
       <button class="btn btn-claro btn-chico" id="editar-seccion">Editar sección</button></div>` : "";
   $("#nueva-seccion").addEventListener("click", (e) => { e.preventDefault(); formSeccion(); });
   $("#editar-seccion")?.addEventListener("click", () => formSeccion(sec));
@@ -599,16 +607,27 @@ async function pintarUsoStream(fresco = false) {
 }
 
 function formSeccion(x = null) {
+  const acc = x?.acceso || "regalo";
+  const con = String(x?.con_niveles || "").split(",");
   dlg(x ? "Editar sección" : "Nueva sección", `<form id="f-sec">
-    <p class="ayuda">Funciona como <b>Vocabulario</b>: es de regalo y se abre sola a quien tenga cualquier nivel comprado. Adentro le agregas temas, y a cada tema sus clases, actividades, examen y juegos.</p>
+    <p class="ayuda">Adentro le agregas temas, y a cada tema sus clases, actividades, examen, juegos y material.</p>
     <label>Nombre</label><input name="nombre" value="${esc(x?.nombre || "")}" required maxlength="40" placeholder="Patrones">
     <label>Descripción corta (la ven los alumnos)</label><input name="descripcion" value="${esc(x?.descripcion || "")}" maxlength="160" placeholder="Las estructuras que más se usan para armar frases en inglés.">
+    <label>¿Quién la puede ver?</label>
+    <label class="check"><input type="radio" name="acceso" value="regalo" ${acc === "regalo" ? "checked" : ""}> 🎁 De regalo con cualquier nivel (como Vocabulario)</label>
+    <label class="check"><input type="radio" name="acceso" value="todos" ${acc === "todos" ? "checked" : ""}> 🆓 Gratis para todos los alumnos con cuenta, aunque no hayan comprado</label>
+    <label class="check"><input type="radio" name="acceso" value="condicion" ${acc === "condicion" ? "checked" : ""}> ⭐ Solo a quien yo habilite (ej. un curso que cobras aparte)</label>
+    <div id="sec-con" class="ayuda" style="margin:4px 0 8px 26px;${acc === "condicion" ? "" : "display:none"}">
+      Se habilita en la ficha de cada alumno. Y si quieres, también se abre sola si compran:
+      ${[["basico", "Básico"], ["intermedio", "Intermedio"], ["avanzado", "Avanzado"]].map(([k, t]) => `<label class="check" style="display:inline-flex;margin-right:10px"><input type="checkbox" name="con_niveles" value="${k}" ${con.includes(k) ? "checked" : ""}> ${t}</label>`).join("")}
+    </div>
     <label class="check"><input type="checkbox" name="publicado" ${x && !x.publicado ? "" : "checked"}> Publicada (si la quitas, solo tú la ves mientras la armas)</label>
     <div class="fila-btns"><button class="btn btn-rojo btn-chico">Guardar</button>${x ? `<button type="button" class="btn btn-claro btn-chico" id="borrar-sec">Borrar sección</button>` : ""}</div></form>`);
+  $("#f-sec").addEventListener("change", () => { $("#sec-con").style.display = $("#f-sec").querySelector("input[name=acceso]:checked")?.value === "condicion" ? "" : "none"; });
   $("#f-sec").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const datos = { nombre: f.get("nombre"), descripcion: f.get("descripcion"), publicado: f.get("publicado") === "on" };
+    const datos = { nombre: f.get("nombre"), descripcion: f.get("descripcion"), publicado: f.get("publicado") === "on", acceso: f.get("acceso") || "regalo", con_niveles: f.getAll("con_niveles") };
     try {
       const r = await api(x ? `/api/admin/secciones/${x.clave}` : "/api/admin/secciones", { metodo: x ? "PUT" : "POST", datos });
       if (!x) nivelAdmin = r.clave;

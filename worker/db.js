@@ -152,6 +152,11 @@ const MIGRACIONES = [
   // Banco de preguntas en exámenes (1 ene 2027): el sorteo de cada alumno para calificar lo que vio.
   { nombre: "mig_sorteos", sql: "CREATE TABLE IF NOT EXISTS sorteos (alumno_id INTEGER NOT NULL, leccion_id INTEGER NOT NULL, ids TEXT NOT NULL, ordenes TEXT, creado TEXT, texto_de TEXT, PRIMARY KEY (alumno_id, leccion_id))" },
   { nombre: "mig_secciones", sql: "CREATE TABLE IF NOT EXISTS secciones (clave TEXT PRIMARY KEY, nombre TEXT NOT NULL, descripcion TEXT, orden INTEGER DEFAULT 100, publicado INTEGER DEFAULT 1, creado TEXT)" },
+  // Quién ve cada sección (2 ene 2027, Diego): regalo con cualquier nivel · todos los alumnos · solo a quien él habilite
+  // (y, si quiere, también se abre sola con ciertos niveles). Los permisos a mano van en seccion_accesos.
+  { nombre: "mig_secciones_acceso", sql: "ALTER TABLE secciones ADD COLUMN acceso TEXT DEFAULT 'regalo'" },
+  { nombre: "mig_secciones_con_niveles", sql: "ALTER TABLE secciones ADD COLUMN con_niveles TEXT" },
+  { nombre: "mig_seccion_accesos", sql: "CREATE TABLE IF NOT EXISTS seccion_accesos (alumno_id INTEGER NOT NULL, clave TEXT NOT NULL, desde TEXT, PRIMARY KEY (alumno_id, clave))" },
   { nombre: "mig_msj_imagen_id", sql: "ALTER TABLE mensajes ADD COLUMN imagen_id INTEGER" },
   // Primer aviso de fábrica (Diego lo pidió así): la promoción de referidos con el botón Recomendar. Él lo edita o lo borra.
   { nombre: "mig_aviso_referidos", sql: "INSERT INTO avisos (titulo, texto, boton, accion, color, orden, activo, creado) VALUES ('🎁 Invita a un amigo y gana 1 mes GRATIS de asesorías', 'Por cada amigo que se inscriba con tu liga, te regalamos un mes de asesorías en vivo.', 'Recomendar', 'recomendar', 'azul', 0, 1, datetime('now'))" },
@@ -379,7 +384,7 @@ let seccionesLeidas = 0;
 export async function cargarSecciones(env, ya = false) {
   if (!ya && Date.now() - seccionesLeidas < 20_000) return;
   seccionesLeidas = Date.now();
-  const { results } = await env.DB.prepare("SELECT clave, nombre, descripcion, orden, publicado FROM secciones ORDER BY orden, creado").all().catch(() => ({ results: [] }));
+  const { results } = await env.DB.prepare("SELECT * FROM secciones ORDER BY orden, creado").all().catch(() => ({ results: [] }));
   for (const s of SECCIONES) if (!FIJAS.includes(s.clave)) delete NOMBRE_NIVEL[s.clave];
   SECCIONES.length = 0; NIVELES_CONTENIDO.length = 0; NIVELES_CONTENIDO.push(...FIJAS);
   for (const s of results) {
@@ -388,6 +393,9 @@ export async function cargarSecciones(env, ya = false) {
   }
 }
 export const esSeccionExtra = (n) => SECCIONES.some((s) => s.clave === n);
+export const ACCESOS_SECCION = ["regalo", "todos", "condicion"];
+export const accesoDe = (x) => (ACCESOS_SECCION.includes(x?.acceso) ? x.acceso : "regalo");
+export const nivelesDeSeccion = (x) => String(x?.con_niveles || "").split(",").filter((n) => NIVELES.includes(n));
 export const esRegalo = (n) => n === REGALO || esSeccionExtra(n);
 /** Clave corta para una sección nueva: "Patrones de inglés" → "patrones" (solo letras, para las rutas). */
 export function claveSeccion(nombre) {
@@ -425,7 +433,24 @@ export async function nivelesDe(env, a, admin = false, hoy = hoyLocal()) {
   }
   // Vocabulario de regalo: mientras tenga algún nivel vigente (vence con el último que venza).
   const vigentes = NIVELES.filter((n) => out[n].comprado);
-  if (vigentes.length) conRegalos(out, { comprado: true, regalo: true, vence: vigentes.map((n) => out[n].vence).filter(Boolean).sort().pop() || null, asesorias: false });
+  const venceDe = (ns) => ns.map((n) => out[n].vence).filter(Boolean).sort().pop() || null;
+  if (vigentes.length) out[REGALO] = { comprado: true, regalo: true, vence: venceDe(vigentes), asesorias: false };
+  // Secciones de Diego (2 ene 2027): cada una con su regla de acceso.
+  const manuales = SECCIONES.some((x) => accesoDe(x) === "condicion")
+    ? new Set((await env.DB.prepare("SELECT clave FROM seccion_accesos WHERE alumno_id = ?").bind(a.id).all()).results.map((x) => x.clave))
+    : new Set();
+  for (const x of SECCIONES) {
+    const acc = accesoDe(x);
+    let abre = false, vence = null;
+    if (acc === "todos") abre = true;
+    else if (acc === "regalo") { abre = vigentes.length > 0; vence = venceDe(vigentes); }
+    else {
+      const con = nivelesDeSeccion(x).filter((n) => out[n]?.comprado);
+      if (con.length) { abre = true; vence = venceDe(con); }
+      if (manuales.has(x.clave)) { abre = true; vence = null; }
+    }
+    out[x.clave] = { comprado: abre, regalo: acc === "regalo", acceso: acc, ...(vence ? { vence } : {}), asesorias: false };
+  }
   return out;
 }
 

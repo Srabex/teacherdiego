@@ -7,7 +7,7 @@ import { rutasGrabacionesAlumno } from "./grabaciones.js";
 import { rutasMensajesAlumno } from "./mensajes.js";
 import { rutasCertificadoAlumno } from "./certificado.js";
 import { json, Publico, leerJson, iso, hoyLocal } from "./util.js";
-import { NIVELES_CONTENIDO, NOMBRE_NIVEL, proximaAsesoria, SECCIONES, esSeccionExtra } from "./db.js";
+import { NIVELES_CONTENIDO, NOMBRE_NIVEL, proximaAsesoria, SECCIONES, esSeccionExtra, accesoDe, nivelesDeSeccion } from "./db.js";
 import { publicoYo } from "./auth.js";
 import { precios, datosTransferencia } from "./mp.js";
 import { reproductor } from "./stream.js";
@@ -73,7 +73,7 @@ export async function rutasAlumno(request, env, url, r) {
         };
       });
       return {
-        nivel, nombre: NOMBRE_NIVEL[nivel], ...mio, temas, ...(sec ? { extra: true, descripcion: sec.descripcion || "", oculta: !sec.publicado } : {}), manual_pdf: hayPdf(nivel) || !!subidos[nivel],
+        nivel, nombre: NOMBRE_NIVEL[nivel], ...mio, temas, ...(sec ? { extra: true, descripcion: sec.descripcion || "", oculta: !sec.publicado, acceso: accesoDe(sec), regalo: accesoDe(sec) === "regalo", con_niveles: nivelesDeSeccion(sec) } : {}), manual_pdf: hayPdf(nivel) || !!subidos[nivel],
         asesoria: a ? {
           dia: a.dia, hora_ini: a.hora_ini, hora_fin: a.hora_fin, nota: a.nota || "",
           proxima: proximaAsesoria(a.dia, a.hora_fin),
@@ -167,6 +167,8 @@ export async function rutasAlumno(request, env, url, r) {
 }
 
 function exigirNivel(r, nivel) {
+  if (!r.niveles[nivel]?.comprado && esSeccionExtra(nivel) && accesoDe(SECCIONES.find((x) => x.clave === nivel)) === "condicion")
+    throw new Publico(`La sección ${NOMBRE_NIVEL[nivel]} se abre con permiso de Teacher Diego. Escríbele por mensajito para pedirla.`, 403);
   if (!r.niveles[nivel]?.comprado) throw new Publico(nivel === "vocabulario" || esSeccionExtra(nivel) ? `${nivel === "vocabulario" ? "El Vocabulario" : `La sección ${NOMBRE_NIVEL[nivel]}`} es de regalo con cualquier nivel: compra el Básico, Intermedio o Avanzado para abrirlo.` : `Esto es parte del nivel ${NOMBRE_NIVEL[nivel] || ""}. Cómpralo para abrirlo.`, 403, "sin_nivel");
 }
 

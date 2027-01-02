@@ -8,7 +8,7 @@ import { rutasJuegosAdmin, juegosAdmin } from "./juegos.js";
 import { rutasEstrellasAdmin, estrellasDe } from "./estrellas.js";
 import { rutasMaterialAdmin, materialesAdmin } from "./material.js";
 import { json, Publico, leerJson, limpiar, correoValido, whatsapp, iso, hoyLocal, esFecha } from "./util.js";
-import { NIVELES, TIPOS, esNivel, esNivelContenido, nivelesDe, proximaAsesoria, SECCIONES, cargarSecciones, claveSeccion, esSeccionExtra } from "./db.js";
+import { NIVELES, TIPOS, esNivel, esNivelContenido, nivelesDe, proximaAsesoria, SECCIONES, cargarSecciones, claveSeccion, esSeccionExtra, ACCESOS_SECCION, accesoDe, nivelesDeSeccion } from "./db.js";
 import { esAdmin } from "./auth.js";
 import { revisarAlumno, registrarCompra, CONCEPTOS } from "./mp.js";
 import { videoDeLiga } from "./contenido.js";
@@ -172,6 +172,14 @@ export async function rutasAdmin(request, env, url, r) {
       alumno: a, niveles: await nivelesDe(env, a, false, hoy), compras: compras.results,
       pagos: pagos.results, actividades: acts.results.map((x) => ({ ...x, mejor: x.mejor == null ? null : Math.round(x.mejor) })), sesiones: ses.results,
       estrellas: await estrellasDe(env, a.id),
+      // Secciones "solo a quien yo habilite" (2 ene 2027): si la tiene a mano o se le abre por nivel.
+      secciones_especiales: await (async () => {
+        const esp = SECCIONES.filter((x) => accesoDe(x) === "condicion");
+        if (!esp.length) return [];
+        const mias = new Set((await env.DB.prepare("SELECT clave FROM seccion_accesos WHERE alumno_id = ?").bind(a.id).all()).results.map((x) => x.clave));
+        const niv = await nivelesDe(env, a, false, hoy);
+        return esp.map((x) => ({ clave: x.clave, nombre: x.nombre, habilitada: mias.has(x.clave), por_nivel: nivelesDeSeccion(x).some((n) => niv[n]?.comprado) }));
+      })(),
     });
   }
 
@@ -357,10 +365,20 @@ export async function rutasAdmin(request, env, url, r) {
     if (SECCIONES.some((x) => x.nombre.toLowerCase() === nombre.toLowerCase())) throw new Publico("Ya hay una sección con ese nombre.");
     const clave = claveSeccion(nombre);
     const orden = SECCIONES.reduce((mx, x) => Math.max(mx, x.orden || 0), 100) + 1;
-    await env.DB.prepare("INSERT INTO secciones (clave, nombre, descripcion, orden, publicado, creado) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(clave, nombre, limpiar(b.descripcion, 160) || null, orden, b.publicado === false ? 0 : 1, iso()).run();
+    const { acceso, con } = reglaSeccion(b);
+    await env.DB.prepare("INSERT INTO secciones (clave, nombre, descripcion, orden, publicado, creado, acceso, con_niveles) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .bind(clave, nombre, limpiar(b.descripcion, 160) || null, orden, b.publicado === false ? 0 : 1, iso(), acceso, con).run();
     await cargarSecciones(env, true);
     return json({ ok: true, clave });
+  }
+  // Habilitar o quitar a mano una sección "solo a quien yo habilite" a un alumno (2 ene 2027).
+  if ((mm = /^\/api\/admin\/alumnos\/(\d+)\/secciones\/([a-z]+)$/.exec(pathname)) && (m === "POST" || m === "DELETE")) {
+    await cargarSecciones(env, true);
+    if (!esSeccionExtra(mm[2])) throw new Publico("Esa sección no existe.", 404);
+    if (!(await env.DB.prepare("SELECT id FROM alumnos WHERE id = ?").bind(mm[1]).first())) throw new Publico("No encontré a ese alumno.", 404);
+    if (m === "POST") await env.DB.prepare("INSERT OR IGNORE INTO seccion_accesos (alumno_id, clave, desde) VALUES (?, ?, ?)").bind(mm[1], mm[2], iso()).run();
+    else await env.DB.prepare("DELETE FROM seccion_accesos WHERE alumno_id = ? AND clave = ?").bind(mm[1], mm[2]).run();
+    return json({ ok: true });
   }
   if ((mm = /^\/api\/admin\/secciones\/([a-z]+)$/.exec(pathname)) && (m === "PUT" || m === "DELETE")) {
     await cargarSecciones(env, true);
@@ -373,8 +391,9 @@ export async function rutasAdmin(request, env, url, r) {
       const b = await leerJson(request);
       const nombre = limpiar(b.nombre, 40);
       if (!nombre) throw new Publico("Escribe el nombre de la sección.");
-      await env.DB.prepare("UPDATE secciones SET nombre = ?, descripcion = ?, publicado = ? WHERE clave = ?")
-        .bind(nombre, limpiar(b.descripcion, 160) || null, b.publicado === false ? 0 : 1, mm[1]).run();
+      const { acceso, con } = reglaSeccion(b);
+      await env.DB.prepare("UPDATE secciones SET nombre = ?, descripcion = ?, publicado = ?, acceso = ?, con_niveles = ? WHERE clave = ?")
+        .bind(nombre, limpiar(b.descripcion, 160) || null, b.publicado === false ? 0 : 1, acceso, con, mm[1]).run();
     }
     await cargarSecciones(env, true);
     return json({ ok: true });
@@ -649,4 +668,11 @@ async function alumno(env, id) {
 /** Áreas guardadas de un examen de ubicación ([area, aciertos, total]) con su nombre, para la tarjeta. */
 function areasDe(txt) {
   try { return (JSON.parse(txt || "[]") || []).map(([area, aciertos, total]) => ({ nombre: AREAS[area] || area, aciertos, total })); } catch { return []; }
+}
+
+/** Regla de acceso de una sección (2 ene 2027): regalo · todos · condicion (+ niveles que la abren solos). */
+function reglaSeccion(b) {
+  const acceso = ACCESOS_SECCION.includes(b.acceso) ? b.acceso : "regalo";
+  const con = acceso === "condicion" ? (Array.isArray(b.con_niveles) ? b.con_niveles : String(b.con_niveles || "").split(",")).filter((n) => NIVELES.includes(n)).join(",") || null : null;
+  return { acceso, con };
 }

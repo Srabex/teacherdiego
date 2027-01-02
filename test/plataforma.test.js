@@ -1319,3 +1319,43 @@ test("video (1 ene 2027): pegar liga de YouTube a un video de Stream lo cambia y
     assert.ok(borrados.some((u) => u.endsWith(`/stream/${uid}`)));
   } finally { delete env.CF_ACCOUNT_ID; delete env.CF_STREAM_TOKEN; }
 });
+
+test("secciones con acceso (2 ene 2027): regalo, gratis para todos o solo a quien Diego habilite (y por nivel)", async () => {
+  const admin = await entrar("diego@demo.mx");
+  const ana = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+  const anaId = (await llamar("/api/yo", { cookie: ana })).j.id;
+  const sec = async (clave) => (await llamar("/api/catalogo", { cookie: ana })).j.niveles.find((n) => n.nivel === clave);
+  // Teachers Training: solo a quien Diego habilite, o a quien compre el Avanzado.
+  let r = await llamar("/api/admin/secciones", { metodo: "POST", cookie: admin, datos: { nombre: "Teachers Training", acceso: "condicion", con_niveles: ["avanzado", "xx"] } });
+  assert.equal(r.status, 200);
+  const tt = r.j.clave;
+  let s = await sec(tt);
+  assert.equal(s.comprado, false); assert.equal(s.acceso, "condicion"); assert.equal(s.regalo, false); assert.deepEqual(s.con_niveles, ["avanzado"]);
+  // Un nivel cualquiera no la abre.
+  env.DB._db.prepare("INSERT OR IGNORE INTO compras (alumno_id, nivel, desde) VALUES (?, 'basico', ?)").run(anaId, hoyLocal());
+  assert.equal((await sec(tt)).comprado, false);
+  // Diego la habilita a mano.
+  let d = (await llamar(`/api/admin/alumnos/${anaId}/detalle`, { cookie: admin })).j;
+  assert.deepEqual(d.secciones_especiales, [{ clave: tt, nombre: "Teachers Training", habilitada: false, por_nivel: false }]);
+  assert.equal((await llamar(`/api/admin/alumnos/${anaId}/secciones/${tt}`, { metodo: "POST", cookie: admin })).status, 200);
+  assert.equal((await sec(tt)).comprado, true);
+  assert.equal((await llamar(`/api/admin/alumnos/${anaId}/secciones/${tt}`, { metodo: "DELETE", cookie: admin })).status, 200);
+  assert.equal((await sec(tt)).comprado, false);
+  // Comprar el Avanzado la abre sola.
+  env.DB._db.prepare("INSERT OR IGNORE INTO compras (alumno_id, nivel, desde) VALUES (?, 'avanzado', ?)").run(anaId, hoyLocal());
+  assert.equal((await sec(tt)).comprado, true);
+  d = (await llamar(`/api/admin/alumnos/${anaId}/detalle`, { cookie: admin })).j;
+  assert.equal(d.secciones_especiales[0].por_nivel, true);
+  // Gratis para todos: la ve alguien sin comprar.
+  r = await llamar("/api/admin/secciones", { metodo: "POST", cookie: admin, datos: { nombre: "Bienvenida", acceso: "todos" } });
+  const pepe = await entrar("pepe@demo.mx", { nombre: "Pepe", whatsapp: "6141112244" });
+  const bien = (await llamar("/api/catalogo", { cookie: pepe })).j.niveles.find((n) => n.nivel === r.j.clave);
+  assert.equal(bien.comprado, true); assert.equal(bien.acceso, "todos");
+  const ttPepe = (await llamar("/api/catalogo", { cookie: pepe })).j.niveles.find((n) => n.nivel === tt);
+  assert.equal(ttPepe.comprado, false);
+  // Cambiar la regla con PUT; un alumno no puede habilitarse solo.
+  assert.equal((await llamar(`/api/admin/secciones/${tt}`, { metodo: "PUT", cookie: admin, datos: { nombre: "Teachers Training", acceso: "regalo" } })).status, 200);
+  assert.equal((await sec(tt)).regalo, true);
+  assert.equal((await llamar(`/api/admin/alumnos/${anaId}/secciones/${tt}`, { metodo: "POST", cookie: ana })).status, 403);
+  for (const c of [tt, r.j.clave]) await llamar(`/api/admin/secciones/${c}`, { metodo: "DELETE", cookie: admin });
+});
