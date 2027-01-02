@@ -466,6 +466,7 @@ let nivelAdmin = "basico";
 async function cargarContenido() {
   const r = await api("/api/admin/contenido");
   modulos = r.modulos; streamActivo = r.stream_listo;
+  if (streamActivo) pintarUsoStream();
   secciones = r.secciones || [];
   NIVELES_CONT.length = FIJAS_CONT;
   for (const x of secciones) { NIVELES_CONT.push([x.clave, `🎁 ${x.nombre}`]); NOMBRE[x.clave] = `🎁 ${x.nombre}`; }
@@ -576,6 +577,27 @@ const opcionesModulo = (sel) => modulos.filter((m) => m.nivel === (modulos.find(
   .map((m) => `<option value="${m.id}" ${String(m.id) === String(sel) ? "selected" : ""}>${esc(m.titulo)}</option>`).join("");
 
 /** Crear o editar una sección (30 dic 2026). Adentro se arman temas como en cualquier nivel. */
+/** 🎥 Espacio de videos (1 ene 2027, Diego: "¿cómo sé cómo va mi límite de minutos para no pasarme?").
+ *  Stream cobra por bloques de 1,000 minutos guardados; los videos de YouTube no cuentan. */
+let usoStream = null;
+async function pintarUsoStream(fresco = false) {
+  const caja = $("#stream-uso");
+  if (!caja) return;
+  try { usoStream = await api(`/api/admin/stream-uso${fresco ? "?fresco=1" : ""}`); } catch { usoStream = null; }
+  if (!usoStream?.disponible || !usoStream.limite) { caja.innerHTML = ""; return; }
+  const { minutos, limite, videos } = usoStream;
+  const pct = Math.min(100, Math.round((minutos / limite) * 100));
+  const quedan = Math.max(0, limite - minutos);
+  const horas = (n) => (n >= 60 ? `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60} min` : ""}` : `${n} min`);
+  const color = pct >= 95 ? "var(--rojo)" : pct >= 80 ? "#E0A100" : "#2E9E5B";
+  caja.innerHTML = `<div class="tarjeta uso-stream">
+    <div class="uso-cab"><b>🎥 Espacio de tus videos</b><span><b>${minutos.toLocaleString("es-MX")}</b> de ${limite.toLocaleString("es-MX")} minutos (${pct}%)</span></div>
+    <div class="uso-barra"><i style="width:${pct}%;background:${color}"></i></div>
+    <div class="ayuda">Te quedan <b>${quedan.toLocaleString("es-MX")} minutos</b> (como ${horas(quedan)}) · ${videos} video${videos === 1 ? "" : "s"} subido${videos === 1 ? "" : "s"} · Los videos de YouTube no cuentan.
+      ${pct >= 95 ? "<br><b style=\"color:var(--rojo)\">Ya casi se llena: avísale a Sebas para agregar otro bloque de 1,000 minutos antes de subir más.</b>" : pct >= 80 ? "<br><b>Vas en más del 80%: si vas a subir más clases, avísale a Sebas para agregar otro bloque.</b>" : ""}</div>
+  </div>`;
+}
+
 function formSeccion(x = null) {
   dlg(x ? "Editar sección" : "Nueva sección", `<form id="f-sec">
     <p class="ayuda">Funciona como <b>Vocabulario</b>: es de regalo y se abre sola a quien tenga cualquier nivel comprado. Adentro le agregas temas, y a cada tema sus clases, actividades, examen y juegos.</p>
@@ -634,7 +656,7 @@ function formVideo(v = {}) {
     ${streamActivo ? `
       <label>${v.stream_uid ? "Reemplazar archivo (opcional)" : "Archivo del video"}</label>
       <input type="file" name="archivo" accept="video/*">
-      <p class="ayuda">MP4 o MOV, idealmente en 1080p. Puedes subirlo desde el celular; no cierres esta ventana hasta que termine.</p>
+      <p class="ayuda">MP4 o MOV, idealmente en 1080p. Puedes subirlo desde el celular; no cierres esta ventana hasta que termine.${usoStream?.disponible && usoStream.limite ? ` <b>Te quedan ${Math.max(0, usoStream.limite - usoStream.minutos).toLocaleString("es-MX")} minutos de espacio.</b>` : ""}</p>
       <div id="progreso" hidden><div style="height:10px;background:var(--perla2);border-radius:99px;overflow:hidden"><div id="barra" style="height:100%;width:0;background:var(--rojo);transition:width .3s"></div></div><p class="ayuda" id="progreso-txt"></p></div>` : ""}
     ${streamActivo ? `<details ${conVimeo ? "open" : ""} style="margin-top:8px"><summary class="ayuda" style="cursor:pointer">O pega una liga de YouTube</summary>
       ${campoLiga}</details>` : `<label>Liga del video en YouTube</label>${campoLiga}`}

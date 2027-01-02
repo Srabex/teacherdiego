@@ -13,7 +13,7 @@ import { esAdmin } from "./auth.js";
 import { revisarAlumno, registrarCompra, CONCEPTOS } from "./mp.js";
 import { videoDeLiga } from "./contenido.js";
 import { PREGUNTAS, AREAS, TEMA_DE_AREA } from "./ubicacion.js";
-import { crearSubida, estadoVideo, borrarVideo, streamListo } from "./stream.js";
+import { crearSubida, estadoVideo, borrarVideo, streamListo, usoStream, olvidarUsoStream } from "./stream.js";
 import { parsear } from "../public/s/formato.js";
 import { plantillasDe } from "../public/s/seguimiento.js";
 import { armarZip } from "./zip.js";
@@ -312,6 +312,14 @@ export async function rutasAdmin(request, env, url, r) {
        ON CONFLICT(nivel) DO UPDATE SET dia = ?2, hora_ini = ?3, hora_fin = ?4, liga = ?5, nota = ?6`,
     ).bind(mm[1], dia, hora(b.hora_ini, "20:00"), hora(b.hora_fin, "21:00"), liga || null, limpiar(b.nota, 300) || null).run();
     return json({ ok: true });
+  }
+
+  // Espacio de videos en Stream (1 ene 2027): minutos guardados contra el límite de los bloques contratados.
+  if (pathname === "/api/admin/stream-uso" && m === "GET") {
+    if (!streamListo(env)) return json({ disponible: false });
+    if (url.searchParams.has("fresco")) olvidarUsoStream();
+    try { return json({ disponible: true, ...(await usoStream(env)) }); }
+    catch { return json({ disponible: false, error: "No se pudo leer el espacio de Stream ahorita." }); }
   }
 
   // ---------- Contenido ----------

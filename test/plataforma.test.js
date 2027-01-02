@@ -1249,3 +1249,19 @@ test("material descargable por tema (31 dic 2026): Diego sube un PDF y solo quie
   assert.equal((await llamar(`/api/admin/materiales/${id}`, { metodo: "DELETE", cookie: admin })).status, 200);
   assert.equal((await ver(ana)).status, 404);
 });
+
+test("espacio de videos en Stream (1 ene 2027): el panel ve minutos usados contra el límite", async () => {
+  const admin = await entrar("diego@demo.mx");
+  assert.equal((await llamar("/api/admin/stream-uso", { cookie: admin })).j.disponible, false);
+  env.CF_ACCOUNT_ID = "cuenta"; env.CF_STREAM_TOKEN = "token";
+  globalThis.fetch = async (url) => {
+    if (String(url).endsWith("/stream/storage-usage")) return Response.json({ success: true, result: { totalStorageMinutes: 612.4, totalStorageMinutesLimit: 1000, videoCount: 9 } });
+    return Response.json({});
+  };
+  try {
+    const r = (await llamar("/api/admin/stream-uso?fresco=1", { cookie: admin })).j;
+    assert.deepEqual(r, { disponible: true, minutos: 612, limite: 1000, videos: 9 });
+    const ana = await entrar("ana@demo.mx", { nombre: "Ana López", whatsapp: "6141112233" });
+    assert.equal((await llamar("/api/admin/stream-uso", { cookie: ana })).status, 403);
+  } finally { delete env.CF_ACCOUNT_ID; delete env.CF_STREAM_TOKEN; }
+});

@@ -68,8 +68,24 @@ export async function estadoVideo(env, uid) {
   };
 }
 
+/** Espacio usado en Stream (1 ene 2027, Diego: "¿cómo sé cómo va mi límite de minutos?"). Se guarda 1 min en memoria. */
+let usoCache = null;
+export async function usoStream(env) {
+  if (usoCache && Date.now() - usoCache.t < 60_000) return usoCache.uso;
+  const r = await cfJson(env, "/storage-usage");
+  const uso = {
+    minutos: Math.round(Number(r.totalStorageMinutes) || 0),
+    limite: Math.round(Number(r.totalStorageMinutesLimit) || 0),
+    videos: Number(r.videoCount) || 0,
+  };
+  usoCache = { t: Date.now(), uso };
+  return uso;
+}
+export const olvidarUsoStream = () => { usoCache = null; };
+
 export async function borrarVideo(env, uid) {
   if (!uid || !streamListo(env)) return;
+  usoCache = null;
   const res = await cf(env, `/${encodeURIComponent(uid)}`, { method: "DELETE" });
   if (!res.ok && res.status !== 404) console.error("stream borrar", uid, res.status);
 }
